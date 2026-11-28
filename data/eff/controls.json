@@ -1,0 +1,1132 @@
+{
+  "empty":{
+    "ctrls":[]
+  },
+  "bouncingballs":{
+    "ctrls":[
+      {"label":"speed", "smin":2000, "smax":500},
+      {"label":"scale", "min":0, "max":25},
+      {"label":"halo", "value":1, "min":0, "max":1},
+      {"label":"radius", "value":3, "smin":1, "smax":32},
+      {"label":"fade", "value":0, "min":0, "smin":0, "smax":200}
+    ]
+  },
+  "fire2012":{
+    "ctrls":[
+      {"label":"speed", "smin":0, "smax":255},
+      {"label":"scale", "smin":55, "smax":200},
+      {"label":"pallete", "min":0, "max":9},
+      {"label":"cooling", "smin":55, "smax":200},
+      {"label":"deviation", "smin":5, "smax":50}
+    ]
+  },
+  "fireveil":{
+    "ctrls":[
+      {"label":"speed", "smin":1, "smax":400},
+      {"label":"effect", "min":0, "max":5},
+      {"label":"shift", "value":0, "min":-10, "max":10, "smin":-200, "smax":200},
+      {"label":"color", "min":0, "max":32, "smin":0, "smax":255},
+      {"label":"smooth", "smin":1, "smax":20},
+      {"label":"blur", "value":0, "min":0, "smax":50},
+      {"label":"amp", "smin":-15, "smax":15},
+      {"label":"nsmooth", "smin":100, "smax":255}
+    ]
+  },
+  "liquidlamp":{
+    "ctrls":[
+      {"label":"speed", "smin":20, "smax":250},
+      {"label":"scale", "min":5, "max":50},
+      {"label":"pallete", "min":0, "max":16},
+      {"label":"hue", "min":0, "max":255},
+      {"label":"filter", "min":0, "max":4},
+      {"label":"physics", "min":0, "max":1}
+    ]
+  },
+  "magma":{
+    "ctrls":[
+      {"label":"speed"},
+      {"label":"scale"},
+      {"label":"pallete", "min":0, "max":11}
+    ]
+  },
+  "metaballs":{
+    "ctrls":[
+      {"label":"speed"},
+      {"label":"scale", "smin":0, "smax":255},
+      {"label":"pallete", "min":0, "max":22}
+    ]
+  },
+  "nexus":{
+    "ctrls":[
+      {"label":"speed"},
+      {"label":"scale"},
+      {"label":"pallete", "min":0, "max":22},
+      {"label":"fade"},
+      {"label":"style", "min":0, "max":1}
+    ]
+  },
+  "picassoBalls":{
+    "ctrls":[
+      {"label":"speed", "smin":5, "smax":30},
+      {"label":"scale", "smin":5, "smax":50},
+      {"label":"pallete", "min":0, "max":9}
+    ]
+  },
+  "picassoShapes":{
+    "ctrls":[
+      {"label":"speed", "smin":5, "smax":30},
+      {"label":"scale", "smin":5, "smax":50},
+      {"label":"dimming", "smin":1, "smax":255},
+      {"label":"blur", "smin":1, "smax":255},
+      {"label":"shape", "min":0, "max":2}
+    ]
+  },
+  "radialfire":{
+    "ctrls":[
+      {"label":"speed", "smin":5, "smax":30},
+      {"label":"scale", "max":20, "smin":0, "smax":50},
+      {"label":"pallete", "value":8, "min":0, "max":22},
+      {"label":"invert", "min":0, "max":1},
+      {"label":"raduis", "smin":-50, "smax":500}
+    ]
+  },
+  "smokeballs":{
+    "ctrls":[
+      {"label":"speed"},
+      {"label":"scale", "max":20, "smin":1, "smax":40},
+      {"label":"pallete", "min":0, "max":22},
+      {"label":"fade", "smin":1, "smax":30},
+      {"label":"blur", "smin":20, "smax":80},
+      {"label":"invert", "value":1, "min":0, "max":1}
+    ]
+  },
+  "whirls":{
+    "ctrls":[
+      {"label":"speed", "smin":5, "smax":150},
+      {"label":"scale", "min":5, "max":150},
+      {"label":"fade", "smin":5, "smax":100},
+      {"label":"blur", "smin":0, "smax":200},
+      {"label":"objects", "smin":1, "smax":35}
+    ]
+  },
+  "noise3d":{
+    "ctrls":[
+      {"label":"speed", "smin":1, "smax":30},
+      {"label":"scale", "smin":5, "smax":30},
+      {"label":"pallete", "min":0, "max":22},
+      {"label":"blur", "min":0, "max":1},
+      {"label":"colorCycle", "min":0, "max":1}
+    ]
+  },
+  "flock":{
+    "ctrls":[
+      {"label":"speed", "smin":1},
+      {"label":"scale", "smin":5, "smax":40},
+      {"label":"pallete", "min":0, "max":22},
+      {"label":"predator", "min":0, "max":1},
+      {"label":"fade", "smin":30, "smax":100},
+      {"label":"force", "smin":0, "smax":200}
+    ]
+  },
+  "whitelight":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Оттенок (холодный - теплый)", "min":1, "max":255, "value":128},
+      {"label":"scale", "title":"Ширина полосы (<126 - гориз., >128 - вертик.)", "min":1, "max":255, "value":127},
+      {"label":"shift", "title":"Смещение", "min":1, "max":255, "value":128}
+    ]
+  },
+  "colors":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":128},
+      {"label":"scale", "title":"Цвет", "min":1, "max":255, "value":128},
+      {"label":"mode", "title":"Режим (1 - мигание, 2 - плавная смена, 3 - чередование)", "min":1, "max":3, "value":2}
+    ]
+  },
+  "attractor":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":128},
+      {"label":"energy", "title":"Энергия", "min":1, "max":255, "value":127},
+      {"label":"mass", "title":"Масса", "min":1, "max":255, "value":127},
+      {"label":"palette", "title":"Палитра", "type":"palette", "min":0, "max":22, "value":0}
+    ]
+  },
+  "balls":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":128},
+      {"label":"scale", "title":"Количество", "min":1, "max":255, "value":128},
+      {"label":"palette", "title":"Палитра", "type":"palette", "min":0, "max":22, "value":0}
+    ]
+  },
+  "bubbles":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":128},
+      {"label":"scale", "title":"Количество", "min":1, "max":255, "value":128},
+      {"label":"palette", "title":"Палитра", "type":"palette", "min":0, "max":22, "value":0}
+    ]
+  },
+  "cells":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":128},
+      {"label":"scale", "title":"Масштаб", "min":1, "max":255, "value":128},
+      {"label":"mode", "title":"Режим (0 - смена каждую минуту)", "min":0, "max":6, "value":0}
+    ]
+  },
+  "cube":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":128},
+      {"label":"scale", "title":"Размер", "min":1, "max":255, "value":128},
+      {"label":"palette", "title":"Палитра", "type":"palette", "min":0, "max":22, "value":0}
+    ]
+  },
+  "DNA":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":128},
+      {"label":"scale", "title":"Масштаб", "min":1, "max":255, "value":128},
+      {"label":"type", "title":"Вариант (0 - смена)", "min":0, "max":3, "value":0},
+      {"label":"width", "title":"Плотность", "min":1, "max":32, "value":16},
+      {"label":"balls", "title":"Шарики", "type":"checkbox", "min":0, "max":1, "value":0}
+    ]
+  },
+  "fairy":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":128},
+      {"label":"scale", "title":"Количество", "min":1, "max":255, "value":128},
+      {"label":"type", "title":"Вариант поведения", "type":"checkbox", "min":0, "max":1, "value":0},
+      {"label":"blur", "title":"Размытие", "min":0, "max":25, "value":0}
+    ]
+  },
+  "fountain":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":128},
+      {"label":"scale", "title":"Количество", "min":1, "max":255, "value":128},
+      {"label":"type", "title":"Вариант поведения", "type":"checkbox", "min":0, "max":1, "value":0},
+      {"label":"blur", "title":"Размытие", "min":0, "max":25, "value":0}
+    ]
+  },
+  "fireflies":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":128},
+      {"label":"scale", "title":"Масштаб", "min":1, "max":255, "value":128},
+      {"label":"count", "title":"Количество", "min":1, "max":16, "value":8}
+    ]
+  },
+  "flags":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":128},
+      {"label":"scale", "title":"Масштаб", "min":1, "max":255, "value":128},
+      {"label":"flag", "title":"Флаг", "min":0, "max":9, "value":0},
+      {"label":"random", "title":"Случайная смена флагов", "type":"checkbox", "min":0, "max":1, "value":1}
+    ]
+  },
+  "frizzles":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":128},
+      {"label":"scale", "title":"Масштаб", "min":1, "max":255, "value":128}
+    ]
+  },
+  "maze":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":128}
+    ]
+  },
+  "oscillator":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":128},
+      {"label":"scale", "title":"Масштаб", "min":1, "max":255, "value":128},
+      {"label":"palette", "title":"Палитра", "type":"palette", "min":0, "max":22, "value":0}
+    ]
+  },
+  "paintball":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":128},
+      {"label":"scale", "title":"Масштаб", "min":1, "max":255, "value":128}
+    ]
+  },
+  "pile":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":128},
+      {"label":"scale", "title":"Размер", "min":1, "max":255, "value":128},
+      {"label":"palette", "title":"Палитра", "type":"palette", "min":0, "max":22, "value":0}
+    ]
+  },
+  "pulse":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":128},
+      {"label":"scale", "title":"Режим (1 - случайные диски ... 100 - случайные пузыри)", "min":1, "max":100, "value":20}
+    ]
+  },
+  "rainbow2d":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":128},
+      {"label":"scale", "title":"Тип / масштаб", "min":1, "max":255, "value":128}
+    ]
+  },
+  "rubik":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":128},
+      {"label":"scale", "title":"Масштаб", "min":1, "max":255, "value":128},
+      {"label":"palette", "title":"Палитра", "type":"palette", "min":0, "max":22, "value":0},
+      {"label":"sizex", "title":"Размер блока по X", "min":1, "max":8, "value":4},
+      {"label":"sizey", "title":"Размер блока по Y", "min":1, "max":8, "value":4},
+      {"label":"classic", "title":"Классический режим", "type":"checkbox", "min":0, "max":1, "value":0}
+    ]
+  },
+  "sinusoid":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":128},
+      {"label":"scale", "title":"Масштаб", "min":1, "max":255, "value":128},
+      {"label":"size", "title":"Размер", "min":1, "max":255, "value":128},
+      {"label":"type", "title":"Вариант", "min":0, "max":3, "value":0}
+    ]
+  },
+  "smoker":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":128},
+      {"label":"color", "title":"Цвет", "min":1, "max":255, "value":1},
+      {"label":"saturation", "title":"Насыщенность", "min":1, "max":255, "value":200}
+    ]
+  },
+  "sparkles":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":128},
+      {"label":"scale", "title":"Затухание", "min":1, "max":255, "value":128}
+    ]
+  },
+  "spballs":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":128},
+      {"label":"scale", "title":"Масштаб", "min":1, "max":255, "value":128},
+      {"label":"count", "title":"Количество", "min":1, "max":3, "value":3},
+      {"label":"palette", "title":"Палитра", "type":"palette", "min":0, "max":22, "value":0}
+    ]
+  },
+  "spiral":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":128},
+      {"label":"scale", "title":"Масштаб", "min":1, "max":255, "value":128},
+      {"label":"palette", "title":"Палитра", "type":"palette", "min":0, "max":22, "value":0}
+    ]
+  },
+  "starfall":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":128},
+      {"label":"scale", "title":"Масштаб", "min":1, "max":255, "value":128},
+      {"label":"count", "title":"Количество", "min":1, "max":10, "value":5},
+      {"label":"mode", "title":"Режим (метель / звездопад / смешанный)", "min":1, "max":3, "value":1},
+      {"label":"new", "title":"Плавное появление", "type":"checkbox", "min":0, "max":1, "value":1}
+    ]
+  },
+  "stars":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":128},
+      {"label":"scale", "title":"Масштаб", "min":1, "max":255, "value":128},
+      {"label":"palette", "title":"Палитра", "type":"palette", "min":0, "max":22, "value":0}
+    ]
+  },
+  "starships":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":128},
+      {"label":"scale", "title":"Масштаб", "min":1, "max":255, "value":128},
+      {"label":"count", "title":"Количество", "min":1, "max":8, "value":4},
+      {"label":"dir", "title":"Направление (0 - смена)", "min":0, "max":8, "value":0},
+      {"label":"palette", "title":"Палитра", "type":"palette", "min":0, "max":22, "value":0}
+    ]
+  },
+  "twinkles":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":128},
+      {"label":"scale", "title":"Количество", "min":1, "max":255, "value":128},
+      {"label":"palette", "title":"Палитра", "type":"palette", "min":0, "max":22, "value":0}
+    ]
+  },
+  "watercolors":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":128},
+      {"label":"scale", "title":"Масштаб", "min":1, "max":255, "value":128},
+      {"label":"blots", "title":"Количество пятен", "min":1, "max":8, "value":4},
+      {"label":"mode", "title":"Шумовое движение", "type":"checkbox", "min":0, "max":1, "value":0}
+    ]
+  },
+  "waves":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":128},
+      {"label":"scale", "title":"Масштаб", "min":1, "max":255, "value":128},
+      {"label":"type", "title":"Тип волн", "min":1, "max":8, "value":1},
+      {"label":"palette", "title":"Палитра", "type":"palette", "min":0, "max":22, "value":0}
+    ]
+  },
+  "spectrum":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость падения пиков", "min":1, "max":255, "value":128},
+      {"label":"scale", "title":"Масштаб", "min":1, "max":255, "value":128},
+      {"label":"palette", "title":"Палитра", "type":"palette", "min":0, "max":22, "value":0},
+      {"label":"peaks", "title":"Показывать пики", "type":"checkbox", "min":0, "max":1, "value":1},
+      {"label":"mirror", "title":"Рост от центра", "type":"checkbox", "min":0, "max":1, "value":0}
+    ]
+  },
+  "fy_avrora":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":90},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":50}
+    ]
+  },
+  "fy_flowerruta":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":215},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":60}
+    ]
+  },
+  "fy_butterfly":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":11},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":3}
+    ]
+  },
+  "fy_pool":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":185},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":63}
+    ]
+  },
+  "fy_bamboo":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":215},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":90}
+    ]
+  },
+  "fy_madness":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":20},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":60}
+    ]
+  },
+  "fy_waterfall":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":212},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":54}
+    ]
+  },
+  "fy_waterfall4":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":195},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":22}
+    ]
+  },
+  "fy_magiclantern":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":175},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":60}
+    ]
+  },
+  "fy_wine":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":205},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":40}
+    ]
+  },
+  "fy_whirlmulti":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":210},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":86}
+    ]
+  },
+  "fy_stormyrain":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":210},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":8}
+    ]
+  },
+  "fy_smokecolor":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":190},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":30}
+    ]
+  },
+  "fy_swirl":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":195},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":30}
+    ]
+  },
+  "fy_newstars":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":18},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":26}
+    ]
+  },
+  "fy_zebra":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":8},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":21}
+    ]
+  },
+  "fy_tixyland":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":212},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":76}
+    ]
+  },
+  "fy_snakes":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":40},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":15}
+    ]
+  },
+  "fy_dropinwater":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":200},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":55}
+    ]
+  },
+  "fy_drops":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":40},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":59}
+    ]
+  },
+  "fy_lland":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":240},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":18}
+    ]
+  },
+  "fy_rings":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":205},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":91}
+    ]
+  },
+  "fy_comet":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":205},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":28}
+    ]
+  },
+  "fy_cometcolor":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":212},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":69}
+    ]
+  },
+  "fy_comettwo":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":186},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":19}
+    ]
+  },
+  "fy_cometthree":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":186},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":9}
+    ]
+  },
+  "fy_contacts":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":200},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":60}
+    ]
+  },
+  "fy_lava":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":9},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":24}
+    ]
+  },
+  "fy_lavalamp":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":240},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":1}
+    ]
+  },
+  "fy_butterflylamp":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":61},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":20}
+    ]
+  },
+  "fy_forest":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":15},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":95}
+    ]
+  },
+  "fy_lumenjer":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":200},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":40}
+    ]
+  },
+  "fy_paints":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":195},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":50}
+    ]
+  },
+  "fy_matrix":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":186},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":23}
+    ]
+  },
+  "fy_webtools":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":70},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":20}
+    ]
+  },
+  "fy_mosaic":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":205},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":50}
+    ]
+  },
+  "fy_butterflys":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":61},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":20}
+    ]
+  },
+  "fy_ballsbounce":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":255},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":85}
+    ]
+  },
+  "fy_xmastree":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":165},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":30}
+    ]
+  },
+  "fy_nightcity":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":50},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":25}
+    ]
+  },
+  "fy_fire":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":210},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":1}
+    ]
+  },
+  "fy_fire2018":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":220},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":15}
+    ]
+  },
+  "fy_fire2020":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":225},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":11}
+    ]
+  },
+  "fy_fire2021":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":150},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":22}
+    ]
+  },
+  "fy_firefly_top":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":190},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":15}
+    ]
+  },
+  "fy_firefly":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":200},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":15}
+    ]
+  },
+  "fy_firesparks":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":80},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":64}
+    ]
+  },
+  "fy_colorrain":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":205},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":149, "value":149}
+    ]
+  },
+  "fy_clouds":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":15},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":34}
+    ]
+  },
+  "fy_ocean":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":8},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":12}
+    ]
+  },
+  "fy_octopus":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":200},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":51}
+    ]
+  },
+  "fy_peacock":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":5},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":12}
+    ]
+  },
+  "fy_hourglass":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":150},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":1}
+    ]
+  },
+  "fy_plasma":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":20},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":35}
+    ]
+  },
+  "fy_spider":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":30},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":82}
+    ]
+  },
+  "fy_plasmawaves":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":15},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":50}
+    ]
+  },
+  "fy_flame":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":45},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":3}
+    ]
+  },
+  "fy_planetearth":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":128},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":75}
+    ]
+  },
+  "fy_byeffect":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":165},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":30}
+    ]
+  },
+  "fy_popcorn":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":70},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":16}
+    ]
+  },
+  "fy_prismata":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":100},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":88}
+    ]
+  },
+  "fy_leapers":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":203},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":5}
+    ]
+  },
+  "fy_pulsewhite":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":179},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":11}
+    ]
+  },
+  "fy_pulserainbow":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":185},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":31}
+    ]
+  },
+  "fy_radialwave":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":220},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":50}
+    ]
+  },
+  "fy_rainbow3d":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":13},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":60}
+    ]
+  },
+  "fy_rainbowspot":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":200},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":40}
+    ]
+  },
+  "fy_rainbowrings":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":128},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":25}
+    ]
+  },
+  "fy_rainbowsnake":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":205},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":100}
+    ]
+  },
+  "fy_rain":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":205},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":1}
+    ]
+  },
+  "fy_dandelions":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":50},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":90}
+    ]
+  },
+  "fy_rivers":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":175},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":50}
+    ]
+  },
+  "fy_lighters":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":180},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":23}
+    ]
+  },
+  "fy_candle":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":220},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":8}
+    ]
+  },
+  "fy_aurora":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":160},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":64}
+    ]
+  },
+  "fy_serpentine":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":75},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":50}
+    ]
+  },
+  "fy_scanner":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":230},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":40}
+    ]
+  },
+  "fy_snow":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":205},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":90}
+    ]
+  },
+  "fy_fyspectrum":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":175},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":100}
+    ]
+  },
+  "fy_arrows":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":165},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":40}
+    ]
+  },
+  "fy_strobe":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":1},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":45}
+    ]
+  },
+  "fy_shadows":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":160},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":1}
+    ]
+  },
+  "fy_pacific":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":127},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":100}
+    ]
+  },
+  "fy_tornado":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":127},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":50}
+    ]
+  },
+  "fy_simplerain":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":210},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":2}
+    ]
+  },
+  "fy_firework":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":180},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":70}
+    ]
+  },
+  "fy_firework2":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":240},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":75}
+    ]
+  },
+  "fy_fontan":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":250},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":75}
+    ]
+  },
+  "fy_tricolor":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":55},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":13}
+    ]
+  },
+  "fy_color":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":240},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":65}
+    ]
+  },
+  "fy_python":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":127},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":92}
+    ]
+  },
+  "fy_lotus":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":150},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":45}
+    ]
+  },
+  "fy_turbulence":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":215},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":35}
+    ]
+  },
+  "fy_spheres":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":50},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":5}
+    ]
+  },
+  "fy_colorfaded":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":1},
+      {"label":"scale", "title":"Масштаб / Цвет", "min":1, "max":100, "value":3}
+    ]
+  },
+  "tetris":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":170},
+      {"label":"scale", "title":"Ошибки бота, %", "min":0, "max":100, "value":4},
+      {"label":"palette", "title":"Палитра", "type":"palette", "min":0, "max":22, "value":0}
+    ]
+  },
+  "snakegame":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":180},
+      {"label":"scale", "title":"Начальная длина", "min":1, "max":16, "value":3},
+      {"label":"palette", "title":"Палитра", "type":"palette", "min":0, "max":22, "value":0}
+    ]
+  },
+  "arkanoid":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":90},
+      {"label":"scale", "title":"Промахи ракетки, %", "min":0, "max":100, "value":5},
+      {"label":"palette", "title":"Палитра", "type":"palette", "min":0, "max":22, "value":0}
+    ]
+  },
+  "traffic":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":90},
+      {"label":"scale", "title":"Плотность, %", "min":5, "max":100, "value":40},
+      {"label":"palette", "title":"Палитра", "type":"palette", "min":0, "max":22, "value":0},
+      {"label":"vertical", "title":"Вертикальные полосы", "type":"checkbox", "min":0, "max":1, "value":0}
+    ]
+  },
+  "curtain":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":60},
+      {"label":"scale", "title":"Количество складок", "min":1, "max":100, "value":30},
+      {"label":"palette", "title":"Палитра", "type":"palette", "min":0, "max":22, "value":0},
+      {"label":"drops", "title":"Частота бегущих огней", "min":0, "max":100, "value":30}
+    ]
+  },
+  "dawn":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Длительность рассвета, мин", "min":1, "max":60, "value":5},
+      {"label":"scale", "title":"Размер солнца", "min":1, "max":100, "value":50},
+      {"label":"center", "title":"Солнце в центре панели", "type":"checkbox", "min":0, "max":1, "value":0},
+      {"label":"repeat", "title":"Повторять", "type":"checkbox", "min":0, "max":1, "value":1}
+    ]
+  },
+  "patchwork":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":100},
+      {"label":"scale", "title":"Размер лоскутов", "min":1, "max":100, "value":30},
+      {"label":"palette", "title":"Палитра", "type":"palette", "min":0, "max":22, "value":0}
+    ]
+  },
+  "patterns":{
+    "ui":"auto",
+    "ctrls":[
+      {"label":"speed", "title":"Скорость", "min":1, "max":255, "value":60},
+      {"label":"scale", "title":"Яркость фона, %", "min":0, "max":100, "value":10},
+      {"label":"palette", "title":"Палитра", "type":"palette", "min":0, "max":22, "value":0},
+      {"label":"picture", "title":"Рисунок (0 - менять автоматически)", "min":0, "max":9, "value":0}
+    ]
+  }
+}

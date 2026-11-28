@@ -1,0 +1,117 @@
+# FireLamp_JeeUI_S3 firmware builds
+# - every push to main / pull request: build firmware and LittleFS images, store them as workflow artifacts
+# - tag vX.Y.Z: also publish a GitHub Release, tag must match LAMPFW_VERSION in src/main.h
+#   (GitHub updater module compares release tag with firmware version, a mismatch would cause endless updates)
+
+name: Build firmware
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+    paths-ignore:
+      - '**.md'
+      - 'doc/**'
+  pull_request:
+    branches: [ main ]
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - env: esp32
+            chip: esp32
+            boot_offset: '0x1000'
+            partitions: extra/esp32_4MiB.csv
+          - env: esp32S3_16MiB
+            chip: esp32s3
+            boot_offset: '0x0'
+            partitions: extra/default_16MB.csv
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Platformio cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/pip
+            ~/.platformio/platforms
+            ~/.platformio/packages
+          key: ${{ runner.os }}-pio-${{ hashFiles('platformio.ini') }}
+          restore-keys: ${{ runner.os }}-pio-
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'    # Tasmota platform supports Python 3.10 - 3.14 only
+
+      - name: Install Platformio
+        run: pip install --upgrade platformio zopfli esptool
+
+      - name: Build firmware
+        run: pio run -e ${{ matrix.env }}
+
+      - name: Build LittleFS image
+        run: pio run -e ${{ matrix.env }} -t buildfs
+
+      - name: Collect images
+        run: |
+          B=.pio/build/${{ matrix.env }}
+          mkdir -p out
+          cp $B/firmware.bin   out/firmware-${{ matrix.chip }}.bin
+          cp $B/littlefs.bin   out/littlefs-${{ matrix.chip }}.bin
+          # single image for the first flash over USB at address 0x0 (e.g. with ESP Web Flasher)
+          FS_OFFSET=$(grep -E '^spiffs' ${{ matrix.partitions }} | cut -d, -f4 | tr -d ' ')
+          BOOT_APP0=$(find ~/.platformio/packages/framework-arduinoespressif32 -name boot_app0.bin | head -1)
+          esptool --chip ${{ matrix.chip }} merge-bin -o out/factory-${{ matrix.chip }}.bin \
+            ${{ matrix.boot_offset }} $B/bootloader.bin \
+            0x8000 $B/partitions.bin \
+            0xe000 $BOOT_APP0 \
+            0x10000 $B/firmware.bin \
+            $FS_OFFSET $B/littlefs.bin
+          ls -l out
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-${{ matrix.chip }}
+          path: out/*.bin
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Check tag matches firmware version
+        run: |
+          V=$(awk '/#define LAMPFW_VERSION_(MAJOR|MINOR|REVISION)/{printf "%s%s", sep, $3; sep="."}' src/main.h)
+          if [ "v$V" != "${GITHUB_REF_NAME}" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not match firmware version v$V from src/main.h"
+            exit 1
+          fi
+
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${GITHUB_REF_NAME}" out/*.bin --title "${GITHUB_REF_NAME}" --generate-notes

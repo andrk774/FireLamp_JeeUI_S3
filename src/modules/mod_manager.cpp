@@ -71,6 +71,7 @@
 #endif
 
 #include "log.h"
+#include "pin_plan.hpp"
 
 
 // array with all available module names (labels) we can run
@@ -98,6 +99,28 @@ static constexpr const char* wdg_list[] = {
   T_mic,
 #endif
 };
+
+#ifdef FIRELAMP_PRO
+#include "health.hpp"
+namespace health {
+struct ModuleStat {std::atomic<bool> started{false};std::atomic<int> delta{0};};
+static ModuleStat metrics[std::size(wdg_list)];
+static size_t moduleIndex(const char* label){
+    size_t i=0;
+    while(i<std::size(wdg_list)&&strcmp(wdg_list[i],label))++i;
+    return i;
+}
+void moduleStatus(JsonObject o){
+    if(priorModule && priorModule<=std::size(wdg_list))o["lastModule"]=wdg_list[priorModule-1];
+    auto list=o["modules"].to<JsonObject>();
+    for(size_t i=0;i<std::size(wdg_list);++i){
+        auto m=list[wdg_list[i]].to<JsonObject>();
+        m["started"]=metrics[i].started.load();
+        m["heapDelta"]=metrics[i].delta.load();
+    }
+}
+}
+#endif
 
 // optional modules that are available only if enabled at build time, they are added to the modules list page dynamically
 struct optional_module_t { const char* label; const char* title; };
@@ -486,6 +509,10 @@ void ModuleManager::stop(const char* label){
   auto i = std::find_if(_modules.cbegin(), _modules.cend(), MatchLabel<module_pt>(label));
   if ( i != _modules.cend() ){
     LOGI(T_ModMGR, printf, "deactivate %s\n", label);
+#ifdef FIRELAMP_PRO
+    const auto idx=health::moduleIndex(label);
+    if(idx<std::size(wdg_list))health::metrics[idx].started=false;
+#endif
     _modules.erase(i);
     // remove state flag from NVS
     std::unique_ptr<nvs::NVSHandle> handle = nvs::open_nvs_handle(T_module, NVS_READWRITE);
@@ -508,7 +535,7 @@ void ModuleManager::getConfig(JsonObject obj, const char* label){
 
   // module instance is not created, spawn a module and call to return it's config again
   _spawn(label);
-  getConfig(obj, label);
+  if (getModuleStatus(label)) getConfig(obj, label);
 }
 
 void ModuleManager::setConfig(const char* label, JsonVariantConst cfg){
@@ -519,7 +546,7 @@ void ModuleManager::setConfig(const char* label, JsonVariantConst cfg){
     LOGV(T_ModMGR, println, "module does not exist, spawn a new one");
     // such module does not exist currently, spawn a new one and run same call again
     _spawn(label);
-    setConfig(label, cfg);
+    if (getModuleStatus(label)) setConfig(label, cfg);
     return;
   }
 
@@ -529,6 +556,12 @@ void ModuleManager::setConfig(const char* label, JsonVariantConst cfg){
 
 void ModuleManager::_spawn(const char* label){
   LOGD(T_ModMGR, printf, "spawn: %s\n", label);
+#ifdef FIRELAMP_PRO
+  const auto idx=health::moduleIndex(label);
+  if(idx==std::size(wdg_list))return;
+  health::moduleMark=0x4c410000u|uint32_t(idx+1);
+  const int heapBefore=ESP.getFreeHeap();
+#endif
   // spawn a new module based on label
   std::unique_ptr<GenericModule> w;
 
@@ -575,6 +608,10 @@ void ModuleManager::_spawn(const char* label){
   w->load();
   // move it into container
   _modules.emplace_back(std::move(w));
+#ifdef FIRELAMP_PRO
+  health::metrics[idx].delta=heapBefore-int(ESP.getFreeHeap());
+  health::metrics[idx].started=true;
+#endif
 
   esp_err_t err;
   std::unique_ptr<nvs::NVSHandle> handle = nvs::open_nvs_handle(T_module, NVS_READWRITE, &err);
@@ -657,6 +694,11 @@ void ModuleManager::_set_module_state(Interface *interf, JsonVariantConst data, 
 void ModuleManager::_set_module_cfg(Interface *interf, JsonVariantConst data, const char* action){
   std::string_view lbl(action);
   lbl.remove_prefix(std::string_view(A_set_mod_cfg).length()-1);    // chop off prefix before '*'
+  if (lbl==T_irremote || lbl==T_mic){
+    JsonDocument screen;
+    if (embuifs::deserializeFile(screen,TCONST_fcfg_display)) screen.clear();
+    if (!check_pins(interf,screen.as<JsonVariantConst>(),lbl.data(),data)) return;
+  }
   setConfig(lbl.data(), data);
 }
 

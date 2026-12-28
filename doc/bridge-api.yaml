@@ -1,0 +1,259 @@
+openapi: 3.0.3
+info:
+  title: FireLamp LAN
+  version: 1.1.0
+  description: Управление в доверенной локальной сети. Набор расширений зависит от профиля устройства.
+paths:
+  /state:
+    get:
+      summary: Текущее состояние
+      responses:
+        '200': {$ref: '#/components/responses/State'}
+  /cmd:
+    get:
+      summary: Изменить настройки лампы
+      description: Команды выполняются через очередь событий. Для проверки повторно запросите /state.
+      parameters:
+        - {in: query, name: 'on', schema: {type: integer, enum: [0, 1]}}
+        - {in: query, name: 'off', allowEmptyValue: true, schema: {type: string}}
+        - {in: query, name: toggle, allowEmptyValue: true, schema: {type: string}}
+        - {in: query, name: next, allowEmptyValue: true, schema: {type: string}}
+        - {in: query, name: prev, allowEmptyValue: true, schema: {type: string}}
+        - {in: query, name: rnd, allowEmptyValue: true, schema: {type: string}}
+        - {in: query, name: bright, description: Не выше brtscale, schema: {type: integer, minimum: 0}}
+        - {in: query, name: brtpct, schema: {type: integer, minimum: 0, maximum: 100}}
+        - {in: query, name: demo, schema: {type: integer, enum: [0, 1]}}
+        - {in: query, name: effect, description: Идентификатор из /catalog, schema: {type: integer, minimum: 0}}
+        - {in: query, name: sleep, schema: {type: integer, minimum: 0, maximum: 1440}}
+        - {in: query, name: msg, description: В Pro до 384 байт UTF-8, schema: {type: string}}
+        - {in: query, name: blockStream, description: Приёмник Pro, schema: {type: integer, enum: [0, 1]}}
+      responses:
+        '200': {$ref: '#/components/responses/State'}
+        '400': {description: Неверный аргумент команды Pro}
+  /catalog:
+    get:
+      parameters:
+        - {in: header, name: If-None-Match, schema: {type: string}}
+      responses:
+        '304': {description: Каталог без изменений}
+        '200':
+          description: Доступные эффекты
+          headers:
+            ETag: {schema: {type: string}}
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, name, favorite]
+                  properties:
+                    id: {type: integer}
+                    name: {type: string}
+                    favorite: {type: boolean}
+  /bridge/info:
+    get:
+      responses:
+        '200':
+          description: Возможности устройства
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [compat, writes, segments, profile]
+                properties:
+                  compat: {type: string}
+                  profile: {type: string}
+                  writes: {type: array, items: {type: string}}
+                  segments: {type: integer, minimum: 1, maximum: 2}
+                  mqtt: {type: boolean}
+                  text: {type: boolean}
+                  realtime: {type: boolean}
+                  multicastGroups: {type: integer, minimum: 0, maximum: 7}
+                  sync:
+                    type: object
+                    properties:
+                      conflict: {type: boolean}
+                      missing: {type: integer}
+                      stale: {type: integer}
+                      peers:
+                        type: array
+                        maxItems: 12
+                        items:
+                          type: object
+                          properties:
+                            id: {type: integer}
+                            name: {type: string}
+                            leader: {type: boolean}
+                            ageMs: {type: integer}
+  /json/state:
+    get:
+      responses:
+        '200':
+          description: Состояние в формате WLED
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WledState'}
+    post:
+      description: Для Pro ps и psave принимаются по отдельности с необязательными rev и v.
+      parameters:
+        - {in: query, name: debug, schema: {type: integer, enum: [1]}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                'on': {oneOf: [{type: boolean}, {type: string, enum: [t]}]}
+                bri: {$ref: '#/components/schemas/Byte'}
+                rev: {type: integer, minimum: 0, maximum: 4294967295}
+                transition: {type: integer, minimum: 0, maximum: 600, description: Pro в десятых долях секунды}
+                ps: {type: integer, minimum: 1, maximum: 8}
+                psave: {type: integer, minimum: 1, maximum: 8}
+                seg: {$ref: '#/components/schemas/Segments'}
+                nl:
+                  type: object
+                  properties:
+                    'on': {type: boolean}
+                    dur: {type: integer, minimum: 0, maximum: 1440}
+                v: {type: boolean}
+      responses:
+        '200': {description: Запрос принят. Изменения через очередь могут завершиться позднее.}
+        '400': {description: Недопустимый параметр}
+        '404': {description: Пресет отсутствует}
+        '409': {description: Несовместимая палитра или состояние. Проверьте rev и наличие активного перехода.}
+        '503': {description: Недоступна запись пресета}
+  /json:
+    get:
+      responses:
+        '200':
+          description: Общие сведения и каталоги WLED
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [state, info, effects, palettes]
+                properties:
+                  state: {$ref: '#/components/schemas/WledState'}
+                  info: {$ref: '#/components/schemas/Info'}
+                  effects: {type: array, items: {type: string}}
+                  palettes: {type: array, items: {type: string}}
+    post:
+      description: Для Pro ps и psave принимаются по отдельности с необязательными rev и v.
+      parameters:
+        - {in: query, name: debug, schema: {type: integer, enum: [1]}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                'on': {oneOf: [{type: boolean}, {type: string, enum: [t]}]}
+                bri: {$ref: '#/components/schemas/Byte'}
+                rev: {type: integer, minimum: 0, maximum: 4294967295}
+                transition: {type: integer, minimum: 0, maximum: 600, description: Pro в десятых долях секунды}
+                ps: {type: integer, minimum: 1, maximum: 8}
+                psave: {type: integer, minimum: 1, maximum: 8}
+                seg: {$ref: '#/components/schemas/Segments'}
+                nl:
+                  type: object
+                  properties:
+                    'on': {type: boolean}
+                    dur: {type: integer, minimum: 0, maximum: 1440}
+                v: {type: boolean}
+      responses:
+        '200': {description: Запрос принят. Изменения через очередь могут завершиться позднее.}
+        '400': {description: Недопустимый параметр}
+        '404': {description: Пресет отсутствует}
+        '409': {description: Несовместимая палитра или состояние. Проверьте rev и наличие активного перехода.}
+        '503': {description: Недоступна запись пресета}
+  /json/info:
+    get:
+      responses:
+        '200':
+          description: Сведения для клиента WLED
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Info'}
+  /json/si:
+    get:
+      responses:
+        '200':
+          description: Состояние и сведения
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [state, info]
+                properties:
+                  state: {$ref: '#/components/schemas/WledState'}
+                  info: {$ref: '#/components/schemas/Info'}
+  /json/eff:
+    get:
+      responses:
+        '200': {$ref: '#/components/responses/Names'}
+  /json/pal:
+    get:
+      responses:
+        '200': {$ref: '#/components/responses/Names'}
+components:
+  responses:
+    State:
+      description: Состояние после обработки предыдущих событий
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [pwr, effect, bright, brtscale, engine_bri]
+            properties:
+              pwr: {type: boolean}
+              effect: {type: integer}
+              bright: {type: integer}
+              brtscale: {type: integer}
+              engine_bri: {$ref: '#/components/schemas/Byte'}
+              stream: {type: boolean}
+              sleep: {type: integer}
+    Names:
+      description: Упорядоченные имена
+      content:
+        application/json:
+          schema: {type: array, items: {type: string}}
+  schemas:
+    Byte: {type: integer, minimum: 0, maximum: 255}
+    Info:
+      type: object
+      required: [ver, fxcount, palcount]
+      properties:
+        ver: {type: string}
+        fxcount: {type: integer}
+        palcount: {type: integer}
+    WledState:
+      type: object
+      required: ['on', bri, seg]
+      properties:
+        'on': {type: boolean}
+        bri: {$ref: '#/components/schemas/Byte'}
+        rev: {type: integer}
+        ps: {type: integer}
+        seg: {$ref: '#/components/schemas/Segments'}
+    Segments:
+      type: array
+      description: Для двух сегментов Pro передайте разные id и col с RGB. Тогда fx ограничен значениями 0, 1, 2.
+      minItems: 1
+      maxItems: 2
+      items:
+        type: object
+        properties:
+          id: {type: integer, enum: [0, 1]}
+          fx: {type: integer, minimum: 0}
+          sx: {$ref: '#/components/schemas/Byte'}
+          pal: {type: integer, minimum: 0, maximum: 22}
+          col:
+            type: array
+            items:
+              type: array
+              minItems: 3
+              maxItems: 3
+              items: {$ref: '#/components/schemas/Byte'}

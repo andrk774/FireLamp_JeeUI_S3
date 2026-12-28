@@ -18,6 +18,10 @@
 #pragma once
 #include "modules/mod_manager.hpp"
 #include "freertos/queue.h"
+#include "gear_logic.hpp"
+#ifdef FIRELAMP_PRO
+#include "gear_rc5.hpp"
+#endif
 
 /**
  * @brief IR remote control (NEC protocol) with key learning from WebUI
@@ -34,6 +38,14 @@ public:
     demo,
     sleep30,
     clock,
+#ifdef FIRELAMP_PRO
+    red, green, blue, white, warm, orange, yellow, mint, cyan, sky, violet, pink,
+    redUp, redDown, greenUp, greenDown, blueUp, blueDown,
+    garland, flame, music, stairsUp, stairsDown, sunset, ambient, endShow,
+#ifdef LAMP_FEATURE_RADIO
+    radioToggle, radioPrev, radioNext, radioDown, radioUp,
+#endif
+#endif
     count       // number of actions
   };
 
@@ -52,6 +64,15 @@ private:
   volatile bool _rx{false};
   volatile int64_t _last_frame{0};
 
+  gear::Key _key;
+  uint32_t _lastToggle{0};
+#ifdef FIRELAMP_PRO
+  gear::RC5 _rc5;
+  int64_t _change=0;
+  decltype(_codes) _before{};
+  bool _hasUndo=false;
+  void _snapshot() const;
+#endif
   // learning
   action_t _learn{action_t::none};
   uint32_t _learn_until{0};

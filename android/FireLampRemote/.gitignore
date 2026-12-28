@@ -1,0 +1,10 @@
+build/
+*.apk
+*.idsig
+*.jks
+*.keystore
+local.properties
+.idea/
+.firelamp-signing/
+*.p12
+pass

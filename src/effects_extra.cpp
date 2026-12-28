@@ -472,7 +472,7 @@ void EffectArkanoid::newLevel(){
 void EffectArkanoid::serve(){
   _px = (_w - _pw) / 2.0f;
   _bx = _w / 2.0f;
-  _by = _h - 2.0f;
+  _by = std::max(0.0f, _h - 2.0f);
   float angle = mapf(random8(), 0, 255, -0.6f, 0.6f);
   _vx = sinf(angle);
   _vy = -cosf(angle);
@@ -500,7 +500,7 @@ void EffectArkanoid::bounceOffPaddle(){
   if (fabsf(angle) < 0.2f) angle = random8(2) ? 0.2f : -0.2f;
   _vx = sinf(angle);
   _vy = -cosf(angle);
-  _by = _h - 1.01f;
+  _by = std::max(0.0f, _h - 1.01f);
   // pick next hit point, sometimes it is too far off and the ball would be missed
   _aim = mapf(random8(), 0, 255, -0.8f, 0.8f);
   if (random8(100) < std::clamp<int32_t>(scale, 0, 100))
@@ -762,7 +762,8 @@ void EffectDawn::build(){
   const float reach = hypotf(cx, std::max(cy, h - 1 - cy));
   for (uint16_t y = 0; y != h; ++y)
     for (uint16_t x = 0; x != w; ++x)
-      _dist[y * w + x] = hypotf(x - cx, y - cy) * 255 / reach;
+      // For a single LED the source and the farthest pixel coincide.
+      _dist[y * w + x] = reach > 0.0f ? hypotf(x - cx, y - cy) * 255 / reach : 0;
 }
 
 bool EffectDawn::run(){

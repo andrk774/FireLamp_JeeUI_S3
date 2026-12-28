@@ -22,3 +22,6 @@ compile_commands.json
 !data/omnicron.json
 !data/sensors.json
 !data/txtscroll.json
+
+__pycache__/
+*.pyc

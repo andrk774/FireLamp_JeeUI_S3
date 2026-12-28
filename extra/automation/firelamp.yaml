@@ -1,0 +1,96 @@
+# HA package. Substitute the actual addresses and entity IDs before enabling.
+input_boolean:
+  firelamp_away:
+    name: FireLamp · имитация присутствия
+  firelamp_auto:
+    name: FireLamp · автоматический свет
+  firelamp_messages:
+    name: FireLamp · сообщения
+rest_command:
+  firelamp_sign:
+    url: "http://192.168.1.42/cmd?msg={{ message | urlencode }}"
+automation:
+  - alias: FireLamp · свет по движению и солнцу
+    id: firelamp_sun_presence
+    mode: restart
+    trigger:
+      - platform: state
+        entity_id: binary_sensor.room_occupancy
+        to: "on"
+      - platform: state
+        entity_id: binary_sensor.room_occupancy
+        to: "off"
+        for: "00:05:00"
+      - platform: sun
+        event: sunset
+      - platform: sun
+        event: sunrise
+    condition:
+      - condition: state
+        entity_id: input_boolean.firelamp_auto
+        state: "on"
+      - condition: state
+        entity_id: input_boolean.firelamp_away
+        state: "off"
+    action:
+      - if: "{{ is_state('sun.sun','below_horizon') and is_state('binary_sensor.room_occupancy','on') }}"
+        then:
+          - service: light.turn_on
+            target: {entity_id: light.firelamp}
+            data: {brightness_pct: 25}
+        else:
+          - service: light.turn_off
+            target: {entity_id: light.firelamp}
+  - alias: FireLamp · вечером в отъезде
+    id: firelamp_away_demo
+    mode: restart
+    trigger:
+      - platform: sun
+        event: sunset
+      - platform: state
+        entity_id: input_boolean.firelamp_away
+        to: "off"
+        id: stop
+    action:
+      - if: "{{ trigger.id == 'stop' }}"
+        then:
+          - service: light.turn_off
+            target: {entity_id: light.firelamp}
+          - stop: Отъезд завершён
+      - condition: state
+        entity_id: input_boolean.firelamp_away
+        state: "on"
+      - repeat:
+          count: 3
+          sequence:
+            - delay:
+                minutes: "{{ range(3,18)|random }}"
+            - service: light.turn_on
+              target: {entity_id: light.firelamp}
+              data:
+                brightness_pct: "{{ range(12,31)|random }}"
+            - delay:
+                minutes: "{{ range(12,32)|random }}"
+            - service: light.turn_off
+              target: {entity_id: light.firelamp}
+  - alias: FireLamp · погода и звонки
+    id: firelamp_messages
+    trigger:
+      - platform: state
+        entity_id: sensor.phone_phone_state
+        to: ringing
+        id: phone
+      - platform: time
+        at: "08:00:00"
+    condition:
+      - condition: state
+        entity_id: input_boolean.firelamp_messages
+        state: "on"
+    action:
+      - service: rest_command.firelamp_sign
+        data:
+          message: >-
+            {{ 'Входящий звонок' if trigger.id == 'phone' else
+               ('На улице ' ~ state_attr('weather.home','temperature') ~ ' ' ~
+                state_attr('weather.home','temperature_unit')) if has_value('weather.home')
+               else 'Нет данных о погоде' }}

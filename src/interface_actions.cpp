@@ -44,6 +44,7 @@ JeeUI2 lib used under MIT License Copyright (c) 2019 Marsel Akhkamov
 #include "traits.hpp"               // embui traits
 #include "evtloop.h"
 #include "log.h"
+#include "pin_plan.hpp"
 
 /**
  * @brief Set device display brightness
@@ -171,6 +172,8 @@ void set_ledstrip(Interface *interf, JsonVariantConst data, const char* action){
         doc[T_display_type] = data[T_display_type];   // move led type key to the root of the object
         dst.remove(T_display_type);
 
+        if (!check_pins(interf,doc.as<JsonVariantConst>())) return;
+        if (!display.fitsStripe(dst[T_width],dst[T_height],dst[T_wcnt],dst[T_hcnt])) return;
         // save new led strip config to file
         serializeJson(doc, Serial);
         embuifs::serialize2file(doc, TCONST_fcfg_display);
@@ -251,6 +254,7 @@ void set_hub75(Interface *interf, JsonVariantConst data, const char* action){
         doc[T_display_type] = data[T_display_type];    // move display type key to the root of the object
         dst.remove(T_display_type);
 
+        if (!check_pins(interf,doc.as<JsonVariantConst>())) return;
         // save new led strip config to file
         embuifs::serialize2file(doc, TCONST_fcfg_display);
     }
@@ -281,6 +285,9 @@ void getset_tm1637(Interface *interf, JsonVariantConst data, const char* action)
         for (JsonPairConst kvp : jo)
             dst[kvp.key()] = kvp.value();
 
+#ifdef FIRELAMP_PRO
+        if(!check_pins(interf,doc.as<JsonVariantConst>()))return;
+#endif
         embuifs::serialize2file(doc, TCONST_fcfg_display);
 
         JsonVariantConst cfg(dst);

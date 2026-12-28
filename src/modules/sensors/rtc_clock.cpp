@@ -36,6 +36,7 @@
 */
 
 #include "rtc_clock.hpp"
+#include "../../health.hpp"
 #include "timeProcessor.h"
 #include <chrono>
 #include "log.h"
@@ -99,7 +100,11 @@ void RTC_Clock::_init_from_utc_rtc(){
     // convert RTC's UTC to localtime
     std::time_t rtc_time{timegm(rtc_tm)};
     timeval tv{rtc_time, 0};
-    settimeofday(&tv, NULL);
+    if(settimeofday(&tv, NULL)==0){
+#ifdef FIRELAMP_PRO
+      health::clockChecked(1);
+#endif
+    }
 
     std::strftime(std::data(buff), std::size(buff), "%FT%T", std::localtime(&rtc_time));
     LOGI(T_clock, printf, "Sync local clock to RTC:%s\n", buff);
@@ -110,6 +115,16 @@ void RTC_Clock::_set_rtc_to_utc(){
   if (!online) return;
 
   std::time_t t{std::time({})};
+#ifdef FIRELAMP_PRO
+  std::tm previous{};
+  _rtc->get_tm(&previous);
+  if(previous.tm_year>=120 && previous.tm_year<200){
+    const double delta=difftime(timegm(previous),t);
+    if(delta>-2147483647.0 && delta<2147483647.0){
+      health::rtcError=int(delta);health::rtcSync=millis();
+    }
+  }
+#endif
   // update RTC to UTC time
   _rtc->set(std::gmtime(&t));
 

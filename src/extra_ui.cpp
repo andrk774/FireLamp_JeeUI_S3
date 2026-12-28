@@ -26,6 +26,8 @@
 #include "extra_ui.hpp"
 #include "lamp.h"
 #include "display.hpp"
+#include "profile.hpp"
+#include "restore_plan.hpp"
 #include "embuifs.hpp"
 #include "nvs_flash.h"
 #include "nvs_handle.hpp"
@@ -44,9 +46,9 @@ static constexpr const char* A_set_efflist      = "set_efflist";
 // backup
 static constexpr const char* URI_backup         = "/backup";
 static constexpr const char* URI_restore        = "/restore";
-static constexpr size_t BACKUP_MAX_FILE_SIZE    = 32 * 1024;
+static constexpr size_t BACKUP_MAX_FILE_SIZE = restore_plan::file_limit;
 static constexpr const char* effects_manifest   = "/eff/controls.json";        // files larger than this are not included into backup
-static constexpr size_t RESTORE_MAX_SIZE        = 256 * 1024;       // max size of a backup file to restore
+static constexpr size_t RESTORE_MAX_SIZE = restore_plan::limit;       // max size of a backup file to restore
 // NVS namespaces to backup
 static constexpr std::array<const char*, 2> nvs_namespaces = { T_lamp, T_module };
 
@@ -89,7 +91,13 @@ static void ui_page_diag(Interface *interf, JsonVariantConst data, const char* a
 
   char buff[64];
 
+  interf->comment("<a href=\"/pro.html\">Открыть пульт FireLamp</a>");
   interf->spacer("Прошивка");
+  diag_line(interf, "Профиль", lamp_profile);
+#ifdef FIRELAMP_PRO
+  if (!psramFound() || ESP.getPsramSize() < 8U * 1024 * 1024 || ESP.getFlashChipSize() < 16U * 1024 * 1024)
+    diag_line(interf, "Память", "Проверьте Flash 16 МиБ и Octal PSRAM 8 МиБ");
+#endif
   diag_line(interf, "Версия FireLamp", LAMPFW_VERSION_STRING);
   diag_line(interf, "Версия EmbUI", EMBUI_VERSION_STRING);
   diag_line(interf, "Сборка", __DATE__ " " __TIME__);
@@ -135,6 +143,7 @@ static void ui_page_diag(Interface *interf, JsonVariantConst data, const char* a
   diag_line(interf, "FPS (среднее за 10 с)", String(myLamp.effwrkr.getFPS()));
   diag_line(interf, "Запас стека задачи эффектов, байт", String(myLamp.effwrkr.getStackFree()));
   diag_line(interf, "Яркость", String(myLamp.getBrightness()) + " / " + String(myLamp.getBrightnessScale()));
+  diag_line(interf, display.get_engine_type() == engine_t::hub75 ? "HUB75 после ограничения (0–255)" : "Команда до лимита FastLED (0–255)", String(display.engineBrightness()));
   uint32_t sleep = myLamp.getSleepTimer();
   diag_line(interf, "Таймер сна", sleep ? String(sleep) + " мин" : String("выкл."));
 
@@ -216,7 +225,7 @@ static void set_efflist(Interface *interf, JsonVariantConst data, const char* ac
 // ****  Backup / restore  ****
 
 // add all *.json files from a directory (recursively) into backup object
-static void backup_dir(const char* path, JsonObject files, int depth = 0){
+static void backup_dir(const char* path, JsonObject files, JsonArray skipped, int depth = 0){
   File dir = LittleFS.open(path);
   if (!dir || !dir.isDirectory()) return;
 
@@ -225,10 +234,14 @@ static void backup_dir(const char* path, JsonObject files, int depth = 0){
     if (!fname.endsWith("/")) fname += "/";
     fname += f.name();
     if (f.isDirectory()){
-      if (depth < 3) backup_dir(fname.c_str(), files, depth + 1);
+      if (depth < 3) backup_dir(fname.c_str(), files, skipped, depth + 1);
       continue;
     }
-    if (!fname.endsWith(".json") || f.size() > BACKUP_MAX_FILE_SIZE) continue;
+    if (!fname.endsWith(".json")) continue;
+    if (f.size() > BACKUP_MAX_FILE_SIZE) {
+      if(skipped.size()<32) skipped.add(fname);
+      continue;
+    }
     // effects manifest is a part of firmware's FS image, restoring an old copy would break effects from newer firmware
     if (fname == effects_manifest) continue;
     files[fname] = f.readString();
@@ -278,92 +291,148 @@ static void backup_nvs(const char* ns, JsonObject obj){
   nvs_release_iterator(it);
 }
 
-static void restore_nvs(const char* ns, JsonObjectConst obj){
+static bool restore_nvs(const char* ns, JsonObjectConst obj){
+  if (!obj.size()) return true;
   esp_err_t err;
   std::unique_ptr<nvs::NVSHandle> handle = nvs::open_nvs_handle(ns, NVS_READWRITE, &err);
-  if (err != ESP_OK) return;
+  if (err != ESP_OK) return false;
 
   for (JsonPairConst kv : obj){
     const char* key = kv.key().c_str();
     JsonVariantConst v = kv.value()["v"];
     switch (static_cast<nvs_type_t>(kv.value()["t"].as<int>())){
-      case NVS_TYPE_U8 :  handle->set_item(key, v.as<uint8_t>()); break;
-      case NVS_TYPE_I8 :  handle->set_item(key, v.as<int8_t>()); break;
-      case NVS_TYPE_U16 : handle->set_item(key, v.as<uint16_t>()); break;
-      case NVS_TYPE_I16 : handle->set_item(key, v.as<int16_t>()); break;
-      case NVS_TYPE_U32 : handle->set_item(key, v.as<uint32_t>()); break;
-      case NVS_TYPE_I32 : handle->set_item(key, v.as<int32_t>()); break;
-      case NVS_TYPE_U64 : handle->set_item(key, v.as<uint64_t>()); break;
-      case NVS_TYPE_I64 : handle->set_item(key, v.as<int64_t>()); break;
-      case NVS_TYPE_STR : handle->set_string(key, v.as<const char*>()); break;
-      default:;
+      case NVS_TYPE_U8 :  if (!v.is<uint8_t>()) return false; err = handle->set_item(key, v.as<uint8_t>()); break;
+      case NVS_TYPE_I8 :  if (!v.is<int8_t>()) return false; err = handle->set_item(key, v.as<int8_t>()); break;
+      case NVS_TYPE_U16 : if (!v.is<uint16_t>()) return false; err = handle->set_item(key, v.as<uint16_t>()); break;
+      case NVS_TYPE_I16 : if (!v.is<int16_t>()) return false; err = handle->set_item(key, v.as<int16_t>()); break;
+      case NVS_TYPE_U32 : if (!v.is<uint32_t>()) return false; err = handle->set_item(key, v.as<uint32_t>()); break;
+      case NVS_TYPE_I32 : if (!v.is<int32_t>()) return false; err = handle->set_item(key, v.as<int32_t>()); break;
+      case NVS_TYPE_U64 : if (!v.is<uint64_t>()) return false; err = handle->set_item(key, v.as<uint64_t>()); break;
+      case NVS_TYPE_I64 : if (!v.is<int64_t>()) return false; err = handle->set_item(key, v.as<int64_t>()); break;
+      case NVS_TYPE_STR : if (!v.is<const char*>()) return false; err = handle->set_string(key, v.as<const char*>()); break;
+      default: return false;
     }
+    if (err != ESP_OK) return false;
   }
-  handle->commit();
+  return handle->commit() == ESP_OK;
 }
 
 static void http_backup(AsyncWebServerRequest *request){
   JsonDocument doc;
   doc["fw"] = LAMPFW_VERSION_STRING;
-  doc["host"] = embui.hostname();
-  backup_dir("/", doc["files"].to<JsonObject>());
-  JsonObject nvs = doc["nvs"].to<JsonObject>();
-  for (auto ns : nvs_namespaces)
-    backup_nvs(ns, nvs[ns].to<JsonObject>());
-
+  const bool full = request->hasParam("full") && request->getParam("full")->value() == "1";
+  doc["format"] = 2;
+  doc["scope"] = full ? "full" : "presets";
+  doc["profile"] = lamp_profile;
+  doc["width"]=0;doc["height"]=0;
+  if (auto canvas = display.getCanvas()){
+    doc["width"] = canvas->w();
+    doc["height"] = canvas->h();
+  }
+  JsonObject files = doc["files"].to<JsonObject>();
+  auto skipped=doc["skipped"].to<JsonArray>();
+  doc["chip"]=ESP.getChipModel();
+  doc["flash"]=ESP.getFlashChipSize();
+  doc["board"]=ARDUINO_BOARD;
+  if (full){
+    doc["host"] = embui.hostname();
+    backup_dir("/", files, skipped);
+    JsonObject nvs = doc["nvs"].to<JsonObject>();
+    for (auto ns : nvs_namespaces) backup_nvs(ns, nvs[ns].to<JsonObject>());
+  } else {
+    // Only direct preset files, never network or module configuration.
+    backup_dir("/eff", files, skipped, 3);
+  }
+  if (doc.overflowed()) return request->send(503, "text/plain", "not enough RAM");
+  if (measureJson(doc) > RESTORE_MAX_SIZE)
+    return request->send(413, "text/plain", "backup exceeds restore limit (256 KiB)");
   AsyncResponseStream *response = request->beginResponseStream(asyncsrv::T_application_json);
   String disp("attachment; filename=\"");
   disp += embui.hostname();
-  disp += "_backup.json\"";
+  disp += full ? "_private.json\"" : "_presets.json\"";
+  response->addHeader("Cache-Control", "no-store");
   response->addHeader("Content-Disposition", disp);
   serializeJson(doc, *response);
   request->send(response);
 }
 
-// buffer for incoming restore file, only one upload at a time is supported
-static std::unique_ptr<std::string> restore_buff;
+// The request owns this allocation, including on disconnect. Do not share an upload
+// buffer between clients. Reject a second multipart file or discontinuous chunks.
+struct RestoreUpload {
+  size_t length;
+  bool complete, invalid;
+};
 
-static void http_restore_upload(AsyncWebServerRequest *request, const String& filename, size_t index, uint8_t *data, size_t len, bool final){
-  if (!index){
-    restore_buff = std::make_unique<std::string>();
-    restore_buff->reserve(request->contentLength() < RESTORE_MAX_SIZE ? request->contentLength() : RESTORE_MAX_SIZE);
+static void http_restore_upload(AsyncWebServerRequest *request, const String&, size_t index, uint8_t *data, size_t len, bool final){
+  auto *upload = static_cast<RestoreUpload*>(request->_tempObject);
+  if (!upload && !index){
+    const size_t size = std::min<size_t>(request->contentLength(), RESTORE_MAX_SIZE);
+    upload = static_cast<RestoreUpload*>(calloc(1, sizeof(RestoreUpload)+size));
+    request->_tempObject = upload;
   }
-  if (!restore_buff) return;
-  if (restore_buff->size() + len > RESTORE_MAX_SIZE){
-    LOGW(T_ExtUI, println, "restore file is too large");
-    restore_buff.reset();
+  if (!upload || upload->invalid) return;
+  if (upload->complete || index != upload->length ||
+      len > std::min<size_t>(request->contentLength(),RESTORE_MAX_SIZE)-upload->length){
+    upload->invalid = true;
     return;
   }
-  restore_buff->append(reinterpret_cast<const char*>(data), len);
+  memcpy(reinterpret_cast<uint8_t*>(upload+1)+index,data,len);
+  upload->length += len;
+  upload->complete = final;
 }
 
 static void http_restore(AsyncWebServerRequest *request){
-  if (!restore_buff)
-    return request->send(400, asyncsrv::T_text_plain, "no backup data or file is too large");
-
+  auto *upload = static_cast<RestoreUpload*>(request->_tempObject);
+  if (!upload || !upload->complete || upload->invalid)
+    return request->send(400, asyncsrv::T_text_plain, "invalid upload or file exceeds 256 KiB");
   JsonDocument doc;
-  DeserializationError err = deserializeJson(doc, *restore_buff);
-  restore_buff.reset();
-  if (err || !doc["files"].is<JsonObject>())
+  auto err = deserializeJson(doc, reinterpret_cast<const char*>(upload+1), upload->length);
+  free(upload);
+  request->_tempObject = nullptr;
+  if (err || !doc["files"].is<JsonObject>() || (doc["format"] | 1) > 2)
     return request->send(400, asyncsrv::T_text_plain, "bad backup file");
-
-  size_t cnt{0};
-  for (JsonPair kv : doc["files"].as<JsonObject>()){
-    const char* fname = kv.key().c_str();
-    if (fname[0] != '/' || !kv.value().is<const char*>()) continue;
-    // make sure directory exists
-    String dir(fname);
-    dir = dir.substring(0, dir.lastIndexOf('/'));
-    if (dir.length() && !LittleFS.exists(dir)) LittleFS.mkdir(dir);
-    File f = LittleFS.open(fname, "w");
-    if (!f) continue;
-    f.print(kv.value().as<const char*>());
-    f.close();
-    ++cnt;
+  const bool presets = doc["scope"] == "presets";
+  std::vector<restore_plan::Entry> entries;
+  if (!restore_plan::parse(doc["files"].as<JsonObjectConst>(),presets,entries))
+    return request->send(400,"text/plain","invalid JSON file or path in backup");
+  const size_t cnt=entries.size();
+  if (!cnt && (presets || !doc["nvs"].size()))
+    return request->send(400,"text/plain","empty backup");
+  size_t needed=0;
+  for (const auto &e: entries) needed += e.body.size();
+  if (needed > LittleFS.totalBytes()-LittleFS.usedBytes())
+    return request->send(507,"text/plain","not enough space for restore");
+  if (request->url() == "/restore-preview"){
+    JsonDocument plan;
+    plan["count"]=cnt;
+    plan["bytes"]=needed;
+    plan["includes_nvs"]=!presets && doc["nvs"].size()>0;
+    plan["network_may_change"]=!presets;
+    plan["different_profile"]=doc["profile"].is<const char*>() && doc["profile"] != lamp_profile;
+    auto files=plan["paths"].to<JsonArray>();
+    auto changes=plan["changes"].to<JsonObject>();
+    for (const auto &e:entries){
+      files.add(e.path);
+      File current=LittleFS.open(e.path.c_str(),"r");
+      if(!current) {changes[e.path]="add";continue;}
+      bool same=current.size()==e.body.size();
+      char block[256];
+      for(size_t off=0; same && off<e.body.size(); off+=sizeof(block)){
+        const size_t n=std::min(sizeof(block),e.body.size()-off);
+        same=current.readBytes(block,n)==n && !memcmp(block,e.body.c_str()+off,n);
+      }
+      changes[e.path]=same?"same":"replace";
+    }
+    auto *response=request->beginResponseStream(asyncsrv::T_application_json);
+    serializeJson(plan,*response);
+    return request->send(response);
   }
-
-  for (auto ns : nvs_namespaces)
-    restore_nvs(ns, doc["nvs"][ns]);
+  const char *failure = restore_plan::apply(LittleFS,entries,[&](){
+    if (!presets) for (auto ns:nvs_namespaces)
+      if (!restore_nvs(ns,doc["nvs"][ns].as<JsonObjectConst>())) return false;
+    return true;
+  });
+  if (failure) return request->send(500,"text/plain",failure);
 
   LOGI(T_ExtUI, printf, "restored %u files from backup, rebooting\n", cnt);
   request->send(200, asyncsrv::T_text_plain, "Restored " + String(cnt) + " files, rebooting...");
@@ -376,11 +445,12 @@ static void ui_page_backup(Interface *interf, JsonVariantConst data, const char*
   if (!interf) return;
   interf->json_frame_interface();
   interf->json_section_main(A_ui_page_backup, "💾 Резервная копия");
-  interf->comment("Резервная копия содержит все файлы настроек (включая настройки WiFi/MQTT с паролями), пресеты эффектов и модулей, а также состояние лампы. Храните файл в надежном месте.");
+  interf->comment("Для переноса эффектов скачайте пресеты. Личная копия также содержит настройки сети, пароли и токены. Не публикуйте её.");
   String link("<a href=\"");
   link += URI_backup;
-  link += "\" download>⬇ Скачать резервную копию</a>";
+  link += "\" download>⬇ Скачать пресеты</a>";
   interf->comment(link);
+  interf->comment("<a href=\"/backup?full=1\" download>Скачать личную копию с паролями</a>");
   interf->spacer("Восстановление");
   interf->comment("После восстановления лампа перезагрузится");
   interf->file_form("restore", URI_restore, "Файл резервной копии (.json)");
@@ -399,6 +469,7 @@ void extra_ui_register(){
   embui.action.add(A_ui_page_backup, ui_page_backup);
 
   embui.server.on(URI_backup, HTTP_GET, http_backup);
+  embui.server.on("/restore-preview", HTTP_POST, http_restore, http_restore_upload);
   embui.server.on(URI_restore, HTTP_POST, http_restore, http_restore_upload);
 }
 

@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Сцена · FireLamp Pro</title>
+<style>
+:root{color-scheme:dark;--mint:#70efc0;--gold:#ffbf6b;--soft:#adc1cc;--line:#2c4051;--chip:#192b3b;--panel:#101e2b;font:15px/1.4 system-ui,sans-serif;color:#f0f7ff;background:#08121c;accent-color:var(--mint)}
+*{box-sizing:border-box;min-width:0}body{max-width:1240px;margin:auto;padding:0 22px 60px;background:radial-gradient(ellipse at 10% 20%,#10504b3b,transparent 46%)}[hidden]{display:none!important}
+header,.row,nav{display:flex;gap:10px;align-items:center;flex-wrap:wrap}header{padding:24px 0}header a{display:flex;gap:10px;align-items:center;text-decoration:none;font-weight:750;color:inherit}header svg{color:var(--mint)}
+main{display:grid;grid-template-columns:minmax(300px,.75fr) 1.5fr;align-items:start;gap:20px}
+aside{position:sticky;top:12px}aside,article{padding:18px;border:1px solid var(--line);border-radius:20px;background:var(--panel);box-shadow:0 10px 28px #00101a27}
+article+article,nav+section{margin-top:12px}article>div+div,aside>div+div,details{margin-top:12px}
+h1,h2,h3,p{margin:0}h1{font-size:1.25rem;font-weight:550;border-left:1px solid var(--line);padding-left:14px}h2{font-size:1.3rem}h3{font-size:1.07rem;margin-bottom:12px}summary{cursor:pointer;color:var(--mint);padding:6px 0}details[open] summary{margin-bottom:8px}
+p,small,.muted,label{color:var(--soft);font-size:.91rem;overflow-wrap:anywhere}p{margin-top:9px}strong,output{color:var(--mint)}.warn{color:var(--gold)}.wide{flex:1 1 120px}.end{margin-left:auto}
+label{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}input,select,button{font:inherit;max-width:100%;border-radius:10px;background:var(--chip);color:inherit;border:1px solid var(--line);padding:9px 12px;min-height:42px}select,input{background:#0a1622;color:#eff7ff}
+input[type=range]{flex:1;min-width:45px;padding:0}input[type=number]{width:83px}input[type=checkbox]{margin:0;min-height:22px;width:19px}input[type=color]{padding:4px}
+button{font-weight:550;cursor:pointer;transition:background .15s}button:disabled{opacity:.47;cursor:default}button:enabled:hover,button[aria-pressed=true]{border-color:var(--mint);color:var(--mint)}
+button.primary,nav button[aria-pressed=true]{background:var(--mint);color:#022b25;border-color:transparent}button.primary:enabled:hover{background:#a0ffdb;color:#071a15}button.live{background:var(--gold);color:#320f02}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}nav button{min-height:47px}
+.board{background:#03090e;display:grid;place-items:center;border:1px solid #263d49;border-radius:14px;min-height:105px;padding:12px}
+canvas{image-rendering:pixelated;display:block;max-width:100%;cursor:crosshair}
+#screen{max-height:36vh}.meters{display:grid;grid-template-columns:1fr;gap:4px}.meters label{display:grid;grid-template-columns:65px 1fr 48px 40px}.meters output{text-align:right;font-variant-numeric:tabular-nums}
+#tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:9px}
+.tile{text-align:left;position:relative;padding:10px;display:flex;flex-direction:column;gap:6px;align-items:flex-start;overflow-wrap:anywhere}.tile canvas{width:100%;aspect-ratio:2;border-radius:6px;cursor:pointer}.tile em{position:absolute;right:15px;top:14px;font:600 11px/1.2 system-ui;padding:3px 5px;background:#06161bcc;border-radius:6px}.tile small{font-size:.8rem}
+#queue>div,#frames>button{margin-bottom:6px}.slot{border:1px solid var(--line);border-radius:12px;padding:10px}.slot.current{border-color:var(--mint)}.slot input[type=number]{width:68px;padding:6px}
+#film,#library{display:flex;gap:8px;overflow:auto;padding-bottom:8px}#film button,#library button{flex:none;padding:6px;font-size:.83rem;max-width:125px;overflow-wrap:anywhere}#film canvas,#library canvas,#ends canvas{width:64px;margin:auto}
+#pad{touch-action:none;max-height:300px;max-width:100%;margin:auto}#toast{position:fixed;bottom:15px;left:50%;transform:translateX(-50%);z-index:5;background:#ecf6ff;color:#061b2a;border-radius:12px;padding:12px 16px;box-shadow:0 6px 20px #0009;max-width:94vw;width:max-content;overflow-wrap:anywhere}
+@media(max-width:860px){main{display:block}aside{position:static;margin-bottom:15px}#screen{max-height:26vh}header{padding:14px 0}body{padding:0 12px 50px}aside,article{padding:13px}nav button{font-size:.88rem;padding:8px 3px}#tiles{grid-template-columns:repeat(auto-fill,minmax(127px,1fr))}}
+@media(max-width:370px){#tiles{grid-template-columns:1fr 1fr}.tile{padding:7px;font-size:.88rem}.row{gap:6px}nav{gap:4px}nav button{font-size:.79rem}.meters label{grid-template-columns:60px 1fr 42px 38px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header><a href="pro.html" title="Вернуться на главную"><svg width="31" height="31" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="28" height="28" rx="9"/><path d="M20 9l-7 7 7 7"/></svg>FireLamp Pro</a><h1>Сцена</h1><small class="end" id="device">Локальный просмотр</small></header>
+<main>
+<aside>
+<div class="row"><h2 id="title" class="wide"></h2><small id="size"></small></div>
+<div class="board"><canvas id="screen" tabindex="0" role="button" aria-label="Матрица, нажмите для волны"></canvas></div>
+<div class="row"><button id="transfer" class="primary wide" disabled>На лампу</button><button id="pause">Пауза</button><button id="star" aria-label="Добавить в избранное">☆</button></div>
+<p id="status"></p><p id="warning" class="warn"></p>
+<div class="row"><select id="palette" class="wide" aria-label="Палитра"></select><select id="room" aria-label="Комната"><option>Гостиная</option><option>Спальня</option><option>Детская</option><option>Кабинет</option></select></div>
+<div class="meters">
+<label>Яркость<input type="range" id="level" min="1" value="50"><output for="level"></output><button data-reset="level" aria-label="Вернуть яркость" title="Вернуть яркость">↺</button></label>
+<label>Скорость<input type="range" id="rate" min="10" max="300" value="100"><output for="rate"></output><button data-reset="rate" aria-label="Вернуть скорость" title="Вернуть скорость">↺</button></label>
+<label>Наклон<input type="range" id="tilt" min="-90" max="90" value="0"><output for="tilt"></output><button data-reset="tilt" aria-label="Вернуть наклон" title="Вернуть наклон">↺</button></label>
+</div>
+<div class="row"><input id="preset" maxlength="36" placeholder="Имя сцены" aria-label="Имя сцены" class="wide"><button id="save">+ В очередь</button></div>
+<details><summary>Матрица и источники</summary>
+<div class="row"><label>Ширина<input id="w" type="number" min="1" max="128" value="16"></label><label>Высота<input id="h" type="number" min="1" max="128" value="16"></label><button id="geometry">Применить</button><button id="native">Как на лампе</button></div>
+<p id="load"></p><p>Локально до 128 × 128. Прямая передача через Pro до 32 × 32 при открытой вкладке. Для Lite и обычной ESP32 доступен просмотр и экспорт файлов.</p>
+<div class="row"><button id="mic">Включить второй микрофон</button><label>Темп<input id="bpm" type="number" min="30" max="240" value="100"></label></div>
+<p>Второй вход для волн использует громкость микрофона браузера без записи. Нужен HTTPS или localhost. Нажмите на матрицу для кругов, крутите колесо для песка.</p>
+</details>
+</aside>
+<div>
+<nav aria-label="Редакторы"><button data-page="catalog" aria-pressed="true">Каталог</button><button data-page="scene">Очередь</button><button data-page="frames">Кадры</button><button data-page="info">Табло</button></nav>
+<section id="catalog">
+<article>
+<div class="row"><input type="search" class="wide" id="search" placeholder="Поиск · иней, ice…" aria-label="Поиск"><select id="category" aria-label="Категория"><option value="">Все эффекты</option><option>Спокойные</option><option>Быстрые</option><option>Звук</option><option>Избранное</option><option>Недавние</option><option>Лента 1×N</option></select></div>
+<div class="row"><label><input type="checkbox" id="can">Подходят лампе</label><label><input type="checkbox" id="popular">По частоте</label><label><input type="checkbox" id="animate">Движение</label><small class="end" id="count"></small></div>
+<article><strong>Об эффекте и авторах</strong><p id="origin"></p></article>
+<details><summary>Сравнение и обмен настройками</summary>
+<div class="row"><input id="caption" maxlength="36" class="wide" placeholder="Своя подпись" aria-label="Своя подпись"><button id="rename">Подписать</button></div>
+<p>Снимите первый вариант, затем измените палитру, яркость или скорость. Справа появится второй вариант.</p>
+<div class="row"><button id="compare">Запомнить A</button><button id="recover" disabled>Вернуть A</button></div>
+<div class="row" id="pair" hidden><canvas id="a" aria-label="A"></canvas><canvas id="b" aria-label="Б"></canvas></div>
+<div class="row"><button id="share">Создать код</button><input id="link" maxlength="512" placeholder="#stage=…" class="wide" aria-label="Код параметров"><button id="accept">Просмотр</button></div>
+</details>
+</article>
+<article><div id="tiles"></div></article>
+</section>
+<section id="scene" hidden>
+<article><h3>Мои сцены</h3>
+<div class="row"><button id="play" class="primary">Запустить</button><button id="halt">Стоп</button><select id="day" aria-label="Плейлист"><option>Будни</option><option>Выходные</option></select><button id="exportList">Экспорт</button><label>Импорт<input type="file" id="importList" accept=".json"></label></div>
+<p>Перетяните сцену или нажмите стрелки. Минимум и максимум задают диапазон скорости в процентах. Очереди хранятся в этом браузере.</p>
+<div class="row"><label><input id="random" type="checkbox">Вразброс</label><label><input id="beat" type="checkbox">По такту</label><select id="blend" aria-label="Переход"><option>Смешивание</option><option>Затемнение</option><option>Сразу</option></select></div>
+<p id="position"></p><div id="queue"></div>
+<div class="row"><select id="mood" aria-label="Подборка"><option>Спокойные</option><option>Звук</option><option>Быстрые</option></select><button id="generate">Добавить подборку</button></div>
+</article>
+<article><h3>Автоматика браузера</h3>
+<div class="row"><label>Предел комнаты, %<input id="cap" type="number" min="1" max="100" value="80"></label><label><input type="checkbox" id="intro">Заставка комнаты</label></div>
+<details><summary>Датчик входа в комнату</summary>
+<p>Подключите отдельный датчик движения по USB с выводом PIR 0 и PIR 1, 9600 бод. Нужны Web Serial, разрешение на чтение и включённая заставка.</p>
+<button id="connectPir">Выбрать датчик</button> <output id="pirState" aria-live="polite"></output></details>
+<div class="row"><label>При открытии<select id="startup"></select></label><label><input id="auto" type="checkbox">По дням недели</label></div>
+<div class="row"><label>После ручной смены, с<input id="hold" type="number" min="1" value="30" max="3600"></label></div>
+<div class="row"><label>Через, с<input id="delay" type="number" min="1" max="86400" value="60"></label><select id="target" aria-label="К сцене"></select><button id="timer">Таймер</button><button id="cancel">Отмена</button></div>
+<p>Таймер и очередь работают, пока вкладка активна. После открытия передача на лампу всегда выключена.</p>
+</article>
+</section>
+<section id="frames" hidden>
+<article><h3>Сборка клипа</h3>
+<div class="row"><input id="files" type="file" multiple accept=".gif,.png,.stg,.332,.565" aria-label="Добавить файлы" class="wide"><button id="append">Добавить</button></div>
+<p>GIF, серия PNG по номерам, STG, 332 или 565. До 8 МиБ на файл и 255 кадров. GIF требует Chromium с HTTPS или localhost.</p>
+<div class="row"><label><input type="checkbox" id="crop">Обрезать края вместо полей</label><label><input id="safe" type="checkbox" checked>Смягчить вспышки</label></div>
+<div class="row"><button id="blank">+ Чистый кадр</button><button id="copy">Копия</button><button id="erase">Удалить</button><button id="clear">Очистить</button></div>
+<div id="film"></div><div class="row"><label>Кадр, мс<input type="number" id="ms" min="1" max="65535" value="125"></label><button id="left" aria-label="Переместить кадр влево">←</button><button id="right" aria-label="Переместить кадр вправо">→</button><input type="color" id="ink" value="#65ffc5" aria-label="Кисть"><label><input type="checkbox" id="rub">Ластик</label></div>
+<div class="board"><output id="coord" aria-live="polite">Стрелки перемещают кисть, пробел рисует.</output><canvas id="pad" tabindex="0" aria-describedby="coord" aria-label="Рисование по сетке"></canvas></div>
+<div class="row" id="ends">Старт <canvas id="first"></canvas> Конец <canvas id="last"></canvas></div>
+</article>
+<article><h3>Воспроизведение</h3>
+<div class="row"><label><input id="overlay" type="checkbox">Поверх эффекта</label><select id="order" aria-label="Порядок"><option value="normal">Вперёд</option><option value="back">Назад</option><option value="ping">Маятник</option></select><label>Кадр/с<input type="number" id="fps" min="1" max="60" value="8"></label></div>
+<div class="row"><label><input id="dither" type="checkbox" checked>Дизеринг 332</label><button data-format="332">RGB332</button><button data-format="565">RGB565</button><button data-format="stg">Проект STG</button></div>
+<p id="estimate"></p><p>332 и 565 заменяют прозрачность чёрным и округляют время до выбранной частоты. Проект STG хранит точные интервалы и прозрачность.</p>
+</article>
+<article><h3>xLights · модель RGB</h3>
+<div class="row"><label>Вселенная<input id="xlU" type="number" value="1" min="1" max="63999"></label><label>Первый канал<input id="xlC" type="number" value="1" min="1" step="3" max="508"></label><button id="xmodel">Скачать .xmodel</button></div>
+<p id="xlPreview"></p><p>В xLights выберите сеть E1.31 unicast и 510 каналов на вселенную. Импортируйте модель, проверьте Start Channel и задайте ту же вселенную и канал на лампе.</p></article>
+<article><div class="row"><h3>Библиотека сеанса</h3><button id="sort">По размеру ↓</button></div><p>Нажмите миниатюру, чтобы добавить ещё одну копию.</p><div id="library"></div></article>
+</section>
+<section id="info" hidden>
+<article><h3>Вывеска</h3>
+<div class="row"><input class="wide" id="text" aria-label="Текст" maxlength="180" value="Привет ♥"><button id="message" class="primary">Показать</button></div>
+<div class="row" id="vars"></div><p id="metrics"></p>
+<div class="row"><label>До даты<input id="date" type="datetime-local"></label><button id="subset">Скачать знаки</button></div>
+<div class="row"><label>Приоритет<input id="priority" type="number" min="1" max="9" value="3"></label><label>Срок, с<input id="ttl" type="number" min="1" max="3600" value="30"></label><label>Повторы<input id="loops" type="number" min="1" max="12" value="2"></label></div>
+<div class="row"><label>Пикселей/с<input id="speed" type="number" min="1" max="90" value="12"></label><label><input id="pauseText" type="checkbox">Остановить строку</label></div>
+<div class="row"><button hidden id="devicePrivacy"></button></div>
+<div class="row"><label><input id="shared" type="checkbox" checked>Блокировать личное в браузере</label><label><input id="personal" type="checkbox">Личное</label><button id="flush">Снять сообщения</button></div>
+<p id="pending"></p><p>Очередь до восьми сообщений. Больший приоритет прерывает остальные. После показа сцена продолжится с прежнего места. Общая лампа блокирует сообщения с пометкой «Личное».</p>
+</article>
+<article><h3>Экран показателей</h3><p>Выберите поля и верхнюю строку каждого блока. Для часов доступны крупный и компактный шрифты. На узких матрицах часы и минуты занимают две строки. Для сдвига оставьте свободное место. Значения датчиков поступают с лампы.</p>
+<div class="row"><button id="showClock">Добавить часы</button><label><input type="checkbox" id="drift">Сдвиг цифр</label><label><input type="checkbox" id="daylight">Цвет по времени суток</label><label><input type="checkbox" id="border">Секунды по периметру</label></div>
+<div class="row" id="widgets"></div><p id="card"></p><p id="overlap" class="warn"></p></article>
+</section>
+</div>
+</main>
+<div id="toast" role="status" hidden></div>
+<script src="stage-fx.js"></script><script src="stage-media.js"></script><script src="stage-font.js"></script><script src="stage-scenes.js"></script><script src="stage-editor.js"></script><script src="stage.js"></script>
+</body>
+</html>

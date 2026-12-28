@@ -15,6 +15,9 @@
 #include "modules/mod_textq.hpp"
 #include "Wire.h"
 #include "sensors.hpp"
+#ifdef FIRELAMP_PRO
+#include "gear_telemetry.hpp"
+#endif
 #include "rtc_clock.hpp"
 #include "EmbUI.h"
 #include "log.h"
@@ -243,6 +246,12 @@ bool Sensor_Bosch::init(){
 void Sensor_Bosch::poll(){
   //LOGV(T_sensors, println, "BMx poll");
   _bosch.read(pressure, temp, humidity, BME280::TempUnit_Celsius, BME280::PresUnit_torr);
+#ifdef FIRELAMP_PRO
+  {
+    std::lock_guard<std::mutex> lock(gear::stateMutex);
+    gear::pressure.add(millis(),pressure);
+  }
+#endif
   auto scroller = zookeeper.getModulePtr(T_txtscroll);
 
   // no text destination available

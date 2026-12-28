@@ -28,6 +28,8 @@ static constexpr size_t BANDS = 16;
  */
 struct AudioData {
   uint32_t timestamp{0};                // millis() of the last update, 0 - no data was ever received
+  uint32_t missed{0}, clipped{0};
+  uint8_t peak{0};
   uint8_t volume{0};                    // smoothed volume level 0-255
   bool beat{false};                     // a beat (volume peak) has been detected in the last frame
   std::array<uint8_t, BANDS> bands{};   // spectrum bands levels 0-255, from low to high frequencies

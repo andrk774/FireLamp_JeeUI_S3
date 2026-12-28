@@ -1,0 +1,229 @@
+// No real broker or Arduino event loop. The entire MQTT integration follows the fixtures.
+#include <ArduinoJson.h>
+#include <atomic>
+#include <cassert>
+#include <cstdint>
+#include <cstdio>
+#include <map>
+#include <functional>
+#include <string>
+#include <vector>
+#include "bridge_logic.hpp"
+
+#define FIRELAMP_PRO
+#define LAMP_FEATURE_PWRLIMIT
+#define LAMPFW_VERSION_STRING "bench"
+#define LOGD(...)
+#define LOGI(...)
+#define TASK_SECOND 1000
+#define TASK_FOREVER -1
+
+using String=std::string;
+using esp_event_handler_instance_t=void*;
+using esp_event_base_t=const char*;
+enum {LAMP_CHANGE_EVENTS,ESP_EVENT_ANY_ID,EBTN_EVENTS,GPIO_NUM_MAX=49};
+uint32_t now=1;
+uint32_t millis(){return now;}
+template<typename T>struct GPIOButton{};
+struct ESPEventPolicy{};
+GPIOButton<ESPEventPolicy> physical;
+GPIOButton<ESPEventPolicy>* button=&physical;
+struct EventMsg { int gpio,cntr; };
+namespace ESPButton {
+  enum class event_t{multiClick,longPress,autoRepeat};
+  event_t int2event_t(int code){return event_t(code);}
+}
+using Callback=std::function<void(void*,esp_event_base_t,int32_t,void*)>;
+std::map<int,Callback> callbacks;
+struct TextMessage {
+  String msg;
+  explicit TextMessage(const char* text):msg(text){}
+};
+struct ModTextDisplay {
+  std::vector<String> queue;
+  void enqueueMSG(TextMessage &&v){queue.push_back(v.msg);}
+} scroller;
+constexpr int T_txtscroll=1;
+struct {ModTextDisplay* getModulePtr(int){return &scroller;}} zookeeper;
+template<class T> int e2int(T code){return int(code);}
+void esp_event_handler_instance_register_with(int,int event,int,Callback callback,void*,void**){
+  callbacks[event]=callback;
+}
+
+namespace evt{
+  enum class lamp_t{brightness,pwron,pwroff,sleepTimer,effSwitchTo,pwrtoggle,effSwitchNext,effSwitchPrev,effSwitchRnd,demo};
+  int get_hndlr(){return 1;}
+}
+#include "pro_actions.hpp"
+enum class effect_t{empty,red,green};
+struct Effect {
+  effect_t eid;
+  const char *name;
+  struct{bool hidden;bool favorite=false;}flags;
+  const char* getLbl()const{return name;}
+};
+struct Lamp {
+  int brightness=50,scale=100,sleep=42;
+  bool power=false;
+  struct {
+    std::vector<Effect> list={{effect_t::empty,"empty",{false}},{effect_t::red,"Алый",{false}},
+                              {effect_t::green,"Скрытый",{true}}};
+    auto& getEffectsList(){return list;}
+    const Effect& getCurrentEffectItem(){return list.at(1);}
+  }effwrkr;
+  int getBrightness()const{return brightness;}
+  int getBrightnessScale()const{return scale;}
+  bool getPwr()const{return power;}
+  uint32_t getSleepTimer()const{return sleep;}
+}myLamp;
+struct {bool currentLimited()const{return false;}}display;
+namespace bridge {
+  std::atomic<bool> quiet{false};
+  uint32_t signature=100;
+  bool sensor=true;
+  uint32_t catalog(){return signature;}
+  void sensors(JsonObject o){if(sensor)o["lux"]=120;}
+}
+static int posted=0;
+template<class T>void post(int kind,T value){
+  ++posted;
+  switch(evt::lamp_t(kind)){
+    case evt::lamp_t::brightness:myLamp.brightness=value;break;
+    case evt::lamp_t::pwron:myLamp.power=true;break;
+    case evt::lamp_t::pwroff:myLamp.power=false;break;
+    case evt::lamp_t::sleepTimer:myLamp.sleep=value;break;
+    default:break;
+  }
+}
+#define EVT_POST_DATA(base,id,data,size) post(id,*(data))
+#define EVT_POST(base,id) post(id,0)
+int ts;
+static std::function<void()> scheduled;
+struct Task {
+  Task(int,int,std::function<void()> callback,int*,bool){scheduled=callback;}
+  void enableDelayed(){}
+};
+struct Interface{};
+struct Broker {
+  bool connected=false;
+  std::map<String,String> retained,last;
+  std::map<String,int> counts;
+  std::function<void(bool)> connectedCallback;
+  void setWill(const char* topic,int qos,bool retain,const char* value,unsigned length){
+    assert(String(topic)=="firelamp/abc/available"&&qos==1&&retain&&String(value,length)=="offline");
+  }
+  void onConnect(std::function<void(bool)> f){connectedCallback=f;}
+  void publish(const char* topic,int,bool retain,const char* msg,size_t=0){
+    assert(connected);
+    ++counts[topic];last[topic]=msg;
+    if(retain)retained[topic]=msg;
+  }
+  void reconnect(){connected=true;connectedCallback(false);}
+} broker;
+struct UI {
+  struct {
+    std::map<String,std::function<void(Interface*,JsonVariantConst,const char*)>> callbacks;
+    template<class F>void add(const char* key,F fn){callbacks[key]=fn;}
+  }action;
+  Broker *mqttClient=&broker;
+  String macid(){return "abc";}
+  String hostname(){return "bench";}
+  String mqttPrefix(){return "test/";}
+  bool mqttAvailable(){return broker.connected;}
+  void publish(const char* topic,const char* msg,bool retain){broker.publish(topic,0,retain,msg);}
+  void publish(const char* topic,JsonVariantConst value,bool retain){
+    String text;serializeJson(value,text);publish(topic,text.c_str(),retain);
+  }
+}embui;
+struct {auto localIP()const{return *this;} String toString()const{return "192.168.4.1";}}WiFi;
+
+// PRODUCTION_MODULE
+
+int main(){
+  mqtt_ha_start();
+  scheduled();assert(broker.retained.empty());
+  broker.reconnect();scheduled();
+  const String light="homeassistant/light/abc/config",available="firelamp/abc/available";
+  assert(broker.counts[light]==1&&broker.retained[available]=="online");
+  JsonDocument config;
+  assert(!deserializeJson(config,broker.retained[light]));
+  assert(config["fx_list"].size()==1&&config["fx_list"][0]=="Алый");
+  scheduled();assert(broker.counts[light]==1);
+  broker.connected=false;scheduled();
+  assert(broker.counts[light]==1);
+  broker.reconnect();scheduled();assert(broker.counts[light]==2);
+  // Even reconnecting between two scheduled checks must trigger discovery.
+  broker.connected=false;broker.reconnect();scheduled();assert(broker.counts[light]==3);
+  ++bridge::signature;scheduled();assert(broker.counts[light]==4);
+  assert(!broker.retained["homeassistant/sensor/abc_lux/config"].empty());
+  bridge::sensor=false;scheduled();assert(broker.retained["homeassistant/sensor/abc_lux/config"].empty());
+  myLamp.sleep=20;scheduled();assert(broker.retained["ha/sleep/remaining"]=="20");
+  JsonDocument input;
+  auto lightCommand=[&](){embui.action.callbacks.at("ha_light")(nullptr,input.as<JsonVariantConst>(),nullptr);};
+  input["effect"]="Скрытый";input["brightness"]=10;input["state"]="ON";
+  lightCommand();assert(!posted&&!myLamp.power);
+  input.remove("effect");
+  input["brightness"]=256;lightCommand();assert(!posted);
+  for(int scale:{1,10,100,150,255}){
+    myLamp.scale=scale;
+    for(int brightness=0;brightness<=255;++brightness){
+      input["brightness"]=brightness;lightCommand();
+      scheduled();
+      // WLED uses the same bridge conversion. HTTP exposes the lamp scale.
+      int native=bridge::rescale(brightness,255,scale);
+      assert(myLamp.brightness==native&&myLamp.power);
+      actions::Command parsed{};
+      for(auto key:{"bright","bri"}){
+        auto spec=actions::find(key);
+        assert(spec && actions::parse(*spec,std::to_string(native),scale,[](int){return false;},parsed));
+        assert(parsed.numeric && parsed.id==evt::lamp_t::brightness && parsed.value==myLamp.brightness);
+        assert(!actions::parse(*spec,std::to_string(scale+1),scale,[](int){return false;},parsed));
+      }
+      auto pct=actions::find("brtpct");
+      int value=brightness*100/255;
+      assert(actions::parse(*pct,std::to_string(value),scale,[](int){return false;},parsed));
+      assert(parsed.value==value*scale/100);
+      JsonDocument output;
+      assert(!deserializeJson(output,broker.retained["ha/light/state"]));
+      assert(output["brightness"]==bridge::rescale(native,scale,255));
+    }
+  }
+  auto action=[&](const char* key,const char* json){
+    assert(!deserializeJson(input,json));
+    embui.action.callbacks.at(key)(nullptr,input.as<JsonVariantConst>(),nullptr);
+  };
+  int before=broker.counts["ha/light/state"];
+  for(int i=0;i<50;i++)callbacks.at(LAMP_CHANGE_EVENTS)(&ha,nullptr,int(evt::lamp_t::brightness),nullptr);
+  assert(broker.counts["ha/light/state"]==before);
+  scheduled();assert(broker.counts["ha/light/state"]==before+1);
+  auto event=[&](ESPButton::event_t id,int count){
+    EventMsg msg{6,count};
+    callbacks.at(EBTN_EVENTS)(&ha,nullptr,int(id),&msg);
+  };
+  const String hardware="homeassistant/event/abc_button/config";
+  assert(!broker.retained[hardware].empty());
+  event(ESPButton::event_t::multiClick,2);
+  assert(!deserializeJson(input,broker.last["ha/button"]));
+  assert(input["event_type"]=="double"&&!broker.retained.count("ha/button"));
+  event(ESPButton::event_t::multiClick,2);assert(broker.counts["ha/button"]==1);
+  now+=250;event(ESPButton::event_t::longPress,1);
+  assert(broker.counts["ha/button"]==2);
+  button=nullptr;scheduled();assert(broker.retained[hardware].empty());
+  const String select="homeassistant/select/abc_scene/config";
+  assert(broker.retained[select].empty());
+  myLamp.effwrkr.list[1].flags.favorite=true;
+  ++bridge::signature;scheduled();
+  assert(!deserializeJson(input,broker.retained[select])&&input["options"][0]=="Алый");
+  int posts=posted;
+  action("ha_scene",R"("Скрытый")");assert(posted==posts);
+  action("ha_scene",R"("Алый")");assert(posted==posts+1);
+  action("ha_quiet","true");
+  action("ha_weather",R"({"c":21,"rh":65})");
+  assert(scroller.queue.empty() && broker.retained["ha/quiet"]=="ON");
+  action("ha_quiet","false");
+  action("ha_weather",R"({"c":21,"rh":101})");assert(scroller.queue.empty());
+  action("ha_weather",R"({"c":21,"rh":65})");
+  action("ha_weather",R"({"c":19,"rh":50})");assert(scroller.queue.size()==1);
+  assert(scroller.queue[0].find("21.0")!=String::npos);
+  puts("MQTT integration: disconnect, quick reconnect, discovery, telemetry, validation and brightness passed");
+}

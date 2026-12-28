@@ -45,11 +45,21 @@ int main() {
   assert(https::get(url, body, 4, [] { return millis() >= 10; }) == https::CANCELLED);
   assert(body.empty() && mock::now < 15000);
 
-  response("HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\n", true);
+  response("HTTP/1.1 200 OK\r\nContent-Length: 32\r\n\r\n", true);
   assert(https::ota(url, error, [] { return millis() >= 10; }) == https::CANCELLED);
-  assert(mock::begun && mock::aborted && !mock::committed);
-  response("HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\ntest");
+  assert(!mock::begun && !mock::committed);
+  std::string image(32,'\0');
+  image[0]=char(0xe9);
+  auto payload=[&](){return "HTTP/1.1 200 OK\r\nContent-Length: 32\r\n\r\n"+image;};
+  response(payload());
+  assert(https::ota(url,error)!=200 && !mock::begun); // ESP32 on S3
+  image[12]=9;
+  response("HTTP/1.1 200 OK\r\nContent-Length: 8192\r\n\r\n");
+  assert(https::ota(url,error)!=200 && !mock::begun);
+  response(payload().substr(0,payload().size()-1));
+  assert(https::ota(url,error)!=200 && mock::aborted && !mock::committed);
+  response(payload());
   error.clear();
-  assert(https::ota(url, error) == 200 && mock::committed && mock::written == 4);
-  std::cout << "HTTPS: 13 scenarios passed\n";
+  assert(https::ota(url, error) == 200 && mock::committed && mock::written == image.size());
+  std::cout << "HTTPS: 16 scenarios passed\n";
 }

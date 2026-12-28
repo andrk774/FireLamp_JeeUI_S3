@@ -1,6 +1,7 @@
 #ifndef NO_EMBEDDED_FILES
 
 #include "EmbUI.h"
+#include <LittleFS.h>
 #include "../embed/embed.h"
 
 
@@ -103,7 +104,8 @@ static void mk_response(embedded_data_t obj, AsyncWebServerRequest* req){
         break;
       // pics
       case embedded_data_t::menu :
-        response = req->beginResponse(200, asyncsrv::T_image_jpeg, cssdir_menu_jpg_start, cssdir_menu_jpg_end - cssdir_menu_jpg_start );
+        response = req->beginResponse(LittleFS,"/menu.jpg",asyncsrv::T_image_jpeg);
+        if(!response)response=req->beginResponse(200,asyncsrv::T_image_webp,cssdir_menu_light_webp_start,cssdir_menu_light_webp_end-cssdir_menu_light_webp_start);
         break;
       case embedded_data_t::menu_dark :
         response = req->beginResponse(200, asyncsrv::T_image_webp, cssdir_menu_dark_webp_start, cssdir_menu_dark_webp_end - cssdir_menu_dark_webp_start );
@@ -112,16 +114,20 @@ static void mk_response(embedded_data_t obj, AsyncWebServerRequest* req){
         response = req->beginResponse(200, asyncsrv::T_image_webp, cssdir_menu_light_webp_start, cssdir_menu_light_webp_end - cssdir_menu_light_webp_start );
         break;
       case embedded_data_t::wp_dark :
-        response = req->beginResponse(200, asyncsrv::T_image_webp, cssdir_wp_dark_svg_gz_start, cssdir_wp_dark_svg_gz_end - cssdir_wp_dark_svg_gz_start );
+        response = req->beginResponse(200, "image/svg+xml", cssdir_wp_dark_svg_gz_start, cssdir_wp_dark_svg_gz_end - cssdir_wp_dark_svg_gz_start );
+        response->addHeader(asyncsrv::T_Content_Encoding,asyncsrv::T_gzip);
         break;
       case embedded_data_t::wp_light :
-        response = req->beginResponse(200, asyncsrv::T_image_webp, cssdir_wp_light_svg_gz_start, cssdir_wp_light_svg_gz_end - cssdir_wp_light_svg_gz_start );
+        response = req->beginResponse(200, "image/svg+xml", cssdir_wp_light_svg_gz_start, cssdir_wp_light_svg_gz_end - cssdir_wp_light_svg_gz_start );
+        response->addHeader(asyncsrv::T_Content_Encoding,asyncsrv::T_gzip);
         break;
       case embedded_data_t::android_chrome_192x192 :
-        response = req->beginResponse(200, asyncsrv::T_image_webp, cssdir_android_chrome_192x192_webp_start, cssdir_android_chrome_192x192_webp_end - cssdir_android_chrome_192x192_webp_start );
+        response = req->beginResponse(LittleFS,"/android-chrome-192x192.webp",asyncsrv::T_image_webp);
+        if(!response)response=req->beginResponse(200,asyncsrv::T_image_webp,cssdir_menu_light_webp_start,cssdir_menu_light_webp_end-cssdir_menu_light_webp_start);
         break;
       case embedded_data_t::android_chrome_512x512 :
-        response = req->beginResponse(200, asyncsrv::T_image_webp, cssdir_android_chrome_512x512_webp_start, cssdir_android_chrome_512x512_webp_end - cssdir_android_chrome_512x512_webp_start );
+        response = req->beginResponse(LittleFS,"/android-chrome-512x512.webp",asyncsrv::T_image_webp);
+        if(!response)response=req->beginResponse(200,asyncsrv::T_image_webp,cssdir_menu_light_webp_start,cssdir_menu_light_webp_end-cssdir_menu_light_webp_start);
         break;
 //      case embedded_data_t:: :
 //        response = req->beginResponse(200, asyncsrv::T_application_json, _start, _end - _start );

@@ -1,0 +1,12 @@
+{"at": 0, "event": "sample", "state": {"pwr": false, "uptime_s": 600, "clock_s": 1720000000}, "catalog": [{"id": 4, "name": "magma"}]}
+{"at": 0.5, "event": "door", "active": true}
+{"at": 1, "event": "sample", "state": {"pwr": true, "uptime_s": 601, "clock_s": 1720000001, "sleep": 2}}
+{"at": 1.5, "event": "psu", "source": "probe", "celsius": 38}
+{"at": 2, "event": "ir", "remote": "hall", "protocol": "NEC", "code": 3125149440}
+{"at": 3, "event": "ir", "remote": "desk", "protocol": "RC5", "code": 12489}
+{"at": 4, "event": "encoder", "id": 1, "delta": 2}
+{"at": 4.1, "event": "encoder", "id": 2, "delta": 1}
+{"at": 4.3, "event": "audio", "pcm": [1000, -1000, 12000, -12000]}
+{"at": 6, "event": "rain", "minutes": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100, 95, 90, 85, 80, 75, 70, 65, 60, 55, 50, 45, 40, 35, 30, 25, 20, 15, 10, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}
+{"at": 12, "event": "tick"}
+{"at": 91, "event": "tick"}

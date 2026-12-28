@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FireLamp · Оборудование</title>
+<style>
+*{box-sizing:border-box}:root{color-scheme:dark;--bg:#0e1118;--card:#191e29;--line:#354155;--fg:#f7f6f2;--soft:#b9c6da;--fire:#ffb465;--live:#63dbc5}
+@media(prefers-color-scheme:light){:root{color-scheme:light;--bg:#f0f3f8;--card:#fff;--line:#ccd4e0;--fg:#212739;--soft:#54637a;--fire:#a13c10;--live:#006e61}}
+body{max-width:1000px;margin:auto;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui;padding:22px 16px 90px}
+header,.row,nav{display:flex;gap:10px;align-items:center;flex-wrap:wrap}header,.between{justify-content:space-between}
+h1{font-size:clamp(26px,4vw,38px);letter-spacing:-1px;margin:12px 0}
+h2{font-size:19px;margin:0 0 14px}h3{font-size:16px}p,small,label{color:var(--soft)}
+section{border:1px solid var(--line);background:var(--card);margin:16px 0;padding:clamp(14px,3vw,24px);border-radius:22px}
+a,output{color:var(--live)}strong,b,.accent{color:var(--fire)}
+details{margin:18px 0}summary{cursor:pointer;font-weight:650;padding:8px 0}output,.line{overflow-wrap:anywhere}textarea{width:100%}button,input,select,textarea{font:inherit;min-width:0;min-height:44px;padding:9px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--fg);max-width:100%;accent-color:var(--fire)}
+button,select{cursor:pointer}button:disabled{opacity:.5;cursor:default}button:hover,button:focus-visible{border-color:var(--fire)}
+label{font-size:14px;display:flex;gap:5px;flex-direction:column}input[type=checkbox]{align-self:start;width:24px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));gap:12px;margin:12px 0}.line{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}
+output{display:block;margin:10px 0}canvas{display:block;width:100%;height:clamp(160px,40vw,380px);border-radius:10px;touch-action:manipulation;background:#0a121e}
+#spectrum{height:126px}.sticky{position:sticky;bottom:8px;background:var(--card);border:1px solid var(--line);padding:10px;border-radius:16px;margin-top:15px;box-shadow:0 4px 25px #0003}
+#message{flex:1;min-width:110px;font-size:14px;overflow-wrap:anywhere}.primary{background:var(--live);color:var(--bg);font-weight:650}
+@media print{body>*:not(#remote),#remote>*:not(h2):not(#keys){display:none}body,#remote{background:white;color:black}.line{break-inside:avoid}}
+</style>
+<header><a href="/pro.html">← Пульт FireLamp</a><a href="/lab.html">Мастерская</a><span id="connection">Подключение…</span></header>
+<h1>Оборудование</h1>
+<nav><a href="#light">Свет</a><a href="#grid">Карта</a><a href="#hub">Панели</a><a href="#climate">Датчики</a><a href="#sound">Звук</a><a href="#remote">Пульт</a></nav>
+<section id="light"><h2>Питание и свет</h2>
+<output id="power">Ожидание показаний</output>
+<div class="grid" id="lightFields"></div>
+<canvas id="gradient" style="height:45px"></canvas>
+<p>Ночной предел действует при активном делителе. Для автояркости нужен BH1750. Порог температуры использует SCD4x либо включённый ниже TMP117. Программные ограничения не заменяют предохранители.</p>
+<details><summary>Кривые рассеивателей</summary>
+<div class="grid"><label>Ячейка<select id="diffuser"><option>Матовый</option><option>Опаловый</option><option>Прозрачный</option><option>Запасной</option></select></label></div>
+<div class="row"><button id="storeCurve">Запомнить в браузере</button><button id="loadCurve">Подставить значения</button></div>
+<small>Цвет, гамма и нижняя половина сохраняются независимо. Проверьте градиент перед применением.</small></details>
+<h3>Запас блока питания на 5 В</h3>
+<div class="grid" id="supply"><label>Блок питания, А<input type="number" id="rated" min="0" step=".1" value="5"></label><label>Измеренный ток, А<input type="number" id="measured" step=".01" min="0"></label><label>Яркость измерения, 1–255<input type="number" id="sampleLevel" value="16" min="1" max="255"></label></div>
+<output id="margin"></output><small>Оценка по белому полю линейная. Для проверки начните с малой яркости и измерьте ток внешним прибором. Не повышайте яркость, если модель превышает номинал.</small>
+<details><summary>Калибровка белого поля HUB75</summary>
+<p>Нужны заданные в драйвере ток белого поля и предел панели. Установите низкую яркость и измеряйте ток панели отдельно. Три секунды на каждый шаг. Следующий шаг запускается вручную.</p>
+<div class="row"><button data-hw id="calRun">Начать с 2 из 255</button><button id="calReset">Сначала</button></div>
+<div class="grid"><label>Ток прибора, мА<input id="calRead" type="number" min="1" max="16000" step="1"></label></div>
+<div class="row"><button id="calRecord">Записать точку</button><button id="calExport">Скачать замеры</button></div>
+<output id="calInfo">Уровни 2, 4, 8 и 16 из 255</output><output id="diffs"></output></details>
+</section>
+<section id="grid"><h2>Монтажная карта WS2812</h2>
+<p>Логические координаты идут слева направо от верхнего угла. Номера светодиодов начинаются с нуля. Серые клетки останутся выключенными.</p>
+<div id="geometry" class="grid">
+<label>Ширина<input id="width" type="number" value="16" min="1" max="4096"></label>
+<label>Высота<input id="height" type="number" value="16" min="1" max="4096"></label>
+<label>Порядок<select id="kind"><option value="snake">Змейка</option><option value="rows">Строки</option><option value="pair">Зеркальная пара</option><option value="cylinder">Цилиндр</option><option value="ring">Кольцо</option><option value="stairs">Лестница</option></select></label>
+<label>Пустых диодов в начале<input id="offsetPx" type="number" value="0" min="0"></label>
+<label>Поворот кольца, °<input id="angle" type="number" value="0"></label>
+<label>Неисправные адреса<input id="bad" placeholder="0, 7, 42"></label>
+<label>Развернуть ряды с 1<input id="rows" placeholder="1, 4"></label>
+<label>Длины ступеней<input id="steps" placeholder="5, 8, 7"></label>
+<label>Окно x y ширина высота<input id="rect" placeholder="0 0 8 8"></label>
+<label>Круглая маска<input id="circle" type="checkbox"></label></div>
+<canvas id="matrix" aria-label="Схема соединения светодиодов"></canvas>
+<output id="gridInfo"></output>
+<p>Нажмите на клетку для проверки координат. В режиме рисования укажите путь в физическом порядке, повторное нажатие на последнюю точку отменит шаг. При отступе и пропуске адресов часть хвоста может остаться тёмной.</p>
+<div class="row"><button id="draw">Нарисовать путь</button><button id="rebuild">Из шаблона</button><button id="download">Скачать JSON</button><button data-hw id="upload">Применить до перезапуска</button><button data-hw id="resetMap">Снять карту</button></div><output id="mapped"></output>
+<details><summary>Линии питания и цвет WS2812B</summary>
+<p>До восьми последовательных участков одной цепочки. Укажите для каждой строки число диодов, предел в мА и три коэффициента RGB в процентах. Сумма длин должна покрывать все физические адреса.</p>
+<label>Участки от физического адреса 0<textarea id="feeds" rows="3" placeholder="128 1200 100 95 90&#10;128 1000 90 95 100"></textarea></label>
+<div class="row"><button data-hw id="setFeeds">Применить линии до перезапуска</button><button data-hw id="resetFeeds">Снять ограничения линий</button></div>
+<output id="feedInfo"></output><small>Расчёт закладывает 1 мА на пиксель плюс 20 мА на цвет. Общий предел остаётся в силе. Применяйте только с аппаратной защитой каждой линии.</small></details></section>
+<section id="hub"><h2>Проверка матрицы</h2>
+<p>Проверьте питание до теста. Включите лампу на малой яркости. Тест не включает её сам, ограничивает команду значением 16 из 255 и заканчивается автоматически. Белое поле работает 3 с, бегущая строка 30 с, остальные рисунки 12 с.</p>
+<div class="row" id="patterns"></div>
+<h3>Предварительный расчёт HUB75</h3>
+<div class="grid" id="hubParams"><label>Профиль<select id="profile"><option value="128,64">DP3264S · 128×64</option><option value="128,32">2 панели 64×32</option><option value="64,64">64×64</option></select></label><label>Бит на канал<input id="depth" type="number" min="2" max="12" value="6"></label><label>Такт, МГц<input id="mhz" type="number" value="8" min="1" max="40"></label></div>
+<output id="dma"></output><details><summary>Профиль стенда и журнал</summary>
+<div class="grid">
+<label>Ревизия панели<input id="revision" maxlength="40" placeholder="С обратной стороны"></label>
+<label>Гашение OE, тактов<input type="number" id="blank" min="1" max="4" value="2"></label>
+<label>Измерено прибором, Гц<input type="number" id="measuredHz" min="1" step="any" max="100000"></label>
+<label>Частота видео<select id="videoFps"><option>25</option><option>30</option><option>50</option><option>60</option></select></label>
+<label>Строки по порядку<input type="checkbox" id="verifiedRows"></label>
+</div>
+<canvas id="oe" style="height:55px" aria-label="Модель гашения на границе строк"></canvas><output id="instrument"></output>
+<div class="row"><button id="profileWrite">Запомнить профиль</button><button id="profileRead">Загрузить</button><button id="sampleShow" data-hw>Замерить вывод</button><button id="logExport">Скачать журнал</button></div>
+<p>Профили хранятся в этом браузере. Сверьте ревизию и положение половин панели тестом строк. Отметьте порядок только после визуальной проверки. Для сравнения измените такт вручную в настройках дисплея после проверки спецификации панели.</p>
+<output id="logInfo"></output></details>
+<small>Модель учитывает слова двух полупанелей и классическую двоичную модуляцию. Дескрипторы, драйвер, время гашения и пропуски младших битов меняют результат. Профиль только рассчитывает параметры. Фактическую развёртку измеряйте прибором.</small></section>
+<section id="climate"><h2>Шина I²C и микроклимат</h2>
+<div class="row"><button id="scan" data-hw>Проверить адреса I²C</button></div>
+<output id="scanInfo"></output><small>Опрос 0x08–0x77 займёт около 12 с. Адрес не определяет модель. Запускайте только на настроенной шине с известными устройствами.</small>
+<div id="devices"></div><output id="room"></output><output id="weather"></output>
+<p>Подключайте датчики в <a href="/lab.html">мастерской</a>. Опрос каждого адреса начинается только после явного включения. При трёх ошибках следующая проверка через 30 секунд.</p>
+<div class="grid" id="climateFields"></div><small>Опрос корпусного TMP117 только по адресу 0x48. Кэш хранит текст погоды и код города. Для возобновления таймера нужны достоверные часы после загрузки. Таймер не включает лампу.</small></section>
+<section id="sound"><h2>Микрофон I²S</h2>
+<canvas id="spectrum" aria-label="16 частотных полос с пиковыми значениями"></canvas><output id="audioInfo"></output>
+<output id="micState"></output><div class="grid" id="soundFields"></div><small>Пороговые полосы отсчитываются с нуля. Левый или правый канал и окно FFT меняются в настройках модуля. Сырые записи не передаются.</small></section>
+<section id="remote"><h2>ИК-пульт и энкодер</h2>
+<output id="input"></output><div id="keys"></div>
+<div class="grid" id="remoteFields"></div>
+<div class="row"><button id="exportKeys">Выгрузить кнопки</button><button onclick="print()">Печать наклейки</button></div>
+<p>В режиме обучения повтор кода не меняет старую привязку. В настройках ИК можно отменить обучение или вернуть одно предыдущее назначение.</p>
+<output id="timeline"></output>
+<div class="row"><button data-hw id="trace">Записать уровни за 5 с</button><button id="snap">Скачать снимок</button><button id="lockPanel" data-hw>Детская блокировка</button></div>
+<output id="traceInfo"></output><output id="snoozeInfo"></output>
+<small>Нажмите и отпустите кнопку после удержания, чтобы сохранить снимок в оперативной памяти и снять блокировку. Учитывайте назначенные кнопке действия. Для повтора будильника поверните энкодер во время сигнала.</small></section>
+<div class="sticky row"><span id="message" role="status">Карта и тесты управляются отдельно.</span><button data-hw id="apply">Применить</button><button data-hw id="save" class="primary">Сохранить</button></div>
+<script src="/gear-layout.js"></script><script src="/gear.js"></script></html>

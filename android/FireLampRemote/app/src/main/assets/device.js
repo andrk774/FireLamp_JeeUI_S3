@@ -1,0 +1,228 @@
+(function (root) {
+  'use strict';
+
+  const controls = new WeakMap();
+  function check(ok, message) {
+    if (!ok) throw new Error(message || 'Неверный ответ устройства');
+  }
+  function integer(n, max) {
+    return Number.isInteger(n) && n >= 0 && n <= max;
+  }
+  function color(s) {
+    check(typeof s === 'string' && /^#[0-9a-fA-F]{6}$/.test(s), 'Нужен цвет #RRGGBB');
+    return s.slice(1).toLowerCase();
+  }
+  function parse(raw) {
+    try { return JSON.parse(raw); }
+    catch (e) { throw new Error('Устройство вернуло некорректный JSON'); }
+  }
+  function transport(p, request) {
+    check(p && (p.kind === 'fire' || p.kind === 'legacy'), 'Неизвестный тип устройства');
+    check(typeof p.base === 'string' && /^https?:\/\/[\d.]+(?::\d+)?\/?$/.test(p.base), 'Проверьте адрес устройства');
+    // LocalHttp validates the private address and replaces the literal token natively.
+    const base = p.base.replace(/\/$/, '') + (p.kind === 'legacy' ? '/{token}' : '');
+    const id = p.id;
+    return async function (path, payload) {
+      const method = payload === undefined ? 'GET' : p.kind === 'fire' ? 'POST' : 'PUT';
+      const raw = await request(method, base + path, method === 'GET' ? '' : JSON.stringify(payload), id);
+      if (method === 'PUT' && !raw.trim()) return;
+      return parse(raw);
+    };
+  }
+
+  // Native ids and WLED catalogue indexes are different. Never use seg.sx, ix or
+  // col for a single segment, as those are compatibility placeholders.
+  async function readFire(p, send) {
+    const native = await send('/state');
+    const wled = await send('/json/state');
+    check(native && typeof native.profile === 'string' && wled && typeof wled.on === 'boolean' &&
+          integer(wled.bri, 255) && wled.nl && typeof wled.nl.on === 'boolean' &&
+          integer(wled.nl.dur, 1440) && Array.isArray(wled.seg) && wled.seg.length);
+    const state = {on:wled.on, bri:wled.bri, sleep:wled.nl.on ? wled.nl.dur : 0};
+    if (wled.seg.length === 1) {
+      check(wled.seg[0] && integer(wled.seg[0].fx, 65535));
+      state.fx = wled.seg[0].fx;
+    }
+    const pro = native.profile === 'FireLamp Pro' && native.studio === 1;
+    const cache = {base:p.base, id:p.id, pro:pro, effect:native.effect};
+    if (pro) {
+      state.color = native.show12 === 7 && integer(native.showRGB, 0xffffff)
+        ? '#' + native.showRGB.toString(16).padStart(6, '0') : null;
+      if (state.fx !== undefined && !native.drawing && !native.show12 &&
+          (p.widgets || []).some(w => w.key === 'sx' || w.key === 'ix')) {
+        const info = await send('/bridge/info');
+        if (info && info.ready && integer(info.effect, 0xffffffff) && info.effect === native.effect &&
+            Array.isArray(info.controls)) {
+          info.controls.forEach((c, idx) => {
+            if (!c || c.type !== 0 || c.id !== idx || !Number.isInteger(c.min) ||
+                !Number.isInteger(c.max) || !Number.isInteger(c.value) ||
+                c.min >= c.max || c.value < c.min || c.value > c.max) return;
+            const label = String(c.label).trim();
+            const key = /^(speed|скорость)$/i.test(label) ? 'sx' :
+              /^(scale|масштаб|intensity|интенсивность)$/i.test(label) ? 'ix' : '';
+            if (!key) return;
+            cache[key] = c;
+            state[key] = Math.round((c.value - c.min) * 255 / (c.max - c.min));
+          });
+        }
+      }
+    }
+    controls.set(p, cache);
+    return state;
+  }
+
+  async function writeFire(p, send, key, value) {
+    const cached = controls.get(p);
+    const meta = cached && cached.base === p.base && cached.id === p.id ? cached : null;
+    const command = {v:false};
+    const invalid = 'Значение вне диапазона';
+    switch (key) {
+      case 'on':
+        check(typeof value === 'boolean' || integer(value, 1), invalid);
+        command.on = Boolean(value);
+        break;
+      case 'bri':
+        check(integer(value, 255), invalid);
+        command.bri = value;
+        break;
+      case 'sleep':
+        check(integer(value, 1440), invalid);
+        command.nl = {on:value > 0, dur:value};
+        break;
+      case 'fx':
+        check(integer(value, 65535), invalid);
+        command.seg = [{fx:value}];
+        break;
+      case 'color': {
+        check(!meta || meta.pro, 'Выбор цвета доступен в FireLamp Pro');
+        const result = await send('/studio', {
+          op:'show', mode:7, variant:0, period:100, hold:10, reverse:false, color:color(value)
+        });
+        check(result && typeof result === 'object' && !Array.isArray(result) && !result.error);
+        controls.delete(p);
+        return;
+      }
+      case 'sx':
+      case 'ix': {
+        check(integer(value, 255), invalid);
+        const c = meta && meta[key];
+        check(c, 'Обновите параметры эффекта');
+        const target = c.min + Math.round(value * (c.max - c.min) / 255);
+        const result = await send('/studio', {
+          op:'set', id:meta.effect, idx:c.id, previous:c.value, value:target
+        });
+        check(result && Array.isArray(result.controls));
+        c.value = target;
+        return;
+      }
+      default: throw new Error('Неизвестная команда лампы');
+    }
+    const result = await send('/json/state', command);
+    check(result && result.success === true, 'Лампа не подтвердила команду');
+    if (key === 'fx' || key === 'on') controls.delete(p);
+  }
+
+  function pin(key) {
+    check(typeof key === 'string' && /^V(0|[1-9]\d{0,2})$/.test(key) && +key.slice(1) <= 255,
+          'Нужен виртуальный пин V0–V255');
+    return key;
+  }
+  function number(v) {
+    check(typeof v === 'number' || (typeof v === 'string' && v.trim() !== ''));
+    const n = Number(v);
+    check(Number.isFinite(n));
+    return n;
+  }
+  function decodePin(data, type) {
+    check(Array.isArray(data));
+    if (!data.length || (data.length === 1 && (data[0] === '' || data[0] === null))) return null;
+    if (type === 'color') {
+      check(data.length === 3);
+      return '#' + data.map(v => {
+        const n = number(v);
+        check(integer(n, 255));
+        return n.toString(16).padStart(2, '0');
+      }).join('');
+    }
+    check(data.length === 1);
+    if (type === 'player' || type === 'text') return String(data[0]);
+    const n = number(data[0]);
+    check(type !== 'switch' || integer(n, 1));
+    return n;
+  }
+  async function readLegacy(p, send) {
+    const online = await send('/isHardwareConnected');
+    if (online === false) {
+      const error = new Error('Устройство не в сети');
+      error.code = 'OFFLINE';
+      throw error;
+    }
+    check(online === true);
+    const result = {};
+    for (const widget of p.widgets || []) {
+      const key = pin(widget.key);
+      if (Object.prototype.hasOwnProperty.call(result, key)) continue;
+      try {
+        result[key] = decodePin(await send('/get/' + key), widget.type);
+      } catch (e) {
+        // Legacy 0.41.17 returns 400 when a valid pin has no stored value.
+        if (e && (e.status === 400 || /\bHTTP 400\b/.test(e.message))) result[key] = null;
+        else throw e;
+      }
+    }
+    return result;
+  }
+  async function writeLegacy(p, send, key, value) {
+    pin(key);
+    const widget = (p.widgets || []).find(w => w.key === key);
+    check(widget && ['slider','switch','color','player','text'].includes(widget.type), 'Запись в этот пин недоступна');
+    let data;
+    if (widget.type === 'player') {
+      check(['play','stop','prev','next'].includes(value), 'Неизвестная команда');
+      data = [value];
+    } else if (widget.type === 'text') {
+      check(typeof value === 'string' && value.trim() && value.length <= 60, 'Введите текст до 60 символов');
+      data = [value];
+    } else if (widget.type === 'color') {
+      data = color(value).match(/../g).map(pair => String(parseInt(pair, 16)));
+    } else if (widget.type === 'switch') {
+      check(typeof value === 'boolean' || integer(value, 1), 'Для переключателя нужны 0 или 1');
+      data = [value ? '1' : '0'];
+    } else {
+      check(Number.isFinite(value) && !(value < widget.min || value > widget.max), 'Значение вне диапазона');
+      data = [String(value)];
+    }
+    await send('/update/' + key, data);
+  }
+
+  async function read(p, request) {
+    const send = transport(p, request);
+    return p.kind === 'fire' ? readFire(p, send) : readLegacy(p, send);
+  }
+  async function write(p, key, value, request) {
+    const send = transport(p, request);
+    return p.kind === 'fire' ? writeFire(p, send, key, value) : writeLegacy(p, send, key, value);
+  }
+  async function effects(p, request) {
+    if (p.kind === 'legacy') return [];
+    const names = await transport(p, request)('/json/eff');
+    check(Array.isArray(names) && names.every(n => typeof n === 'string'));
+    return names;
+  }
+  async function tvInfo(p, request) {
+    check(p.kind === 'fire', 'Для подсветки нужен FireLamp');
+    const send = transport(p, request);
+    const info = await send('/json/info');
+    check(info && info.leds && integer(info.leds.count, 0xffffffff));
+    let realtime = false;
+    try {
+      // The WLED live flag means a stream is active, not that a receiver exists.
+      const bridge = await send('/bridge/info');
+      realtime = !!bridge && bridge.realtime === true;
+    } catch (e) {
+      if (!e || (e.status !== 404 && !/\bHTTP 404\b/.test(e.message))) throw e;
+    }
+    return {count:info.leds.count, realtime};
+  }
+  root.Device = Object.freeze({read, effects, write, tvInfo});
+})(typeof window === 'undefined' ? globalThis : window);

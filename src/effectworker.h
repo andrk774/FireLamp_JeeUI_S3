@@ -540,6 +540,12 @@ public:
      * @param v 
      */
     void setControlValue(size_t idx, int32_t v);
+#ifdef FIRELAMP_PRO
+    template<class Fn> bool studioControls(unsigned effect, Fn fn){
+      std::unique_lock<std::mutex> guard(_mtx, std::try_to_lock);
+      return guard.owns_lock() && effect == static_cast<unsigned>(_effItem.eid) && fn(_effCfg.getControls());
+    }
+#endif
 
     /**
      * @brief Get a reference to current effect element

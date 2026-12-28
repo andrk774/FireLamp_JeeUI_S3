@@ -1,0 +1,42 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FireLamp Pro · Световые сцены</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:4vw;max-width:1120px;background:#0d141d;color:#ebf3ff;font:16px system-ui}
+header{color:#69eacc;font-weight:bold;letter-spacing:.14em}h1{font-size:clamp(26px,5vw,46px);margin:.3em 0}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr));gap:16px;margin-top:24px}
+article{border:1px solid #2a3b4d;border-radius:18px;background:#162231;padding:18px;overflow-wrap:anywhere}
+canvas{image-rendering:pixelated;display:block;width:100%;background:black;border-radius:7px}
+button,select{background:#69eacc;color:#0d191a;min-height:44px;padding:0 14px;border:0;border-radius:10px;font:inherit;font-weight:600}
+button{width:100%;cursor:pointer}p{color:#afc2d9}section{display:flex;gap:14px;margin:14px 0}label{flex:1;font-size:.85em;color:#afc2d9}
+label canvas{margin-top:6px}input{width:100%;height:28px;accent-color:#69eacc}
+</style>
+<header>FIRELAMP / PRO</header><h1>Световые сцены</h1>
+<p>Предпросмотр на компьютере · 20 кадров/с · без подключения лампы</p>
+<select aria-label="Сортировка"><option>Сначала компактные</option><option>Сначала крупные</option></select>
+<main></main>
+<script>
+const main=document.querySelector('main'),clips=/*CLIPS*/[];
+for(const [name,w,h,n,size,src] of clips){
+ const card=document.createElement('article');
+ card.innerHTML='<strong></strong><p></p><canvas></canvas><input aria-label="Кадр" type="range" min="0" value="0"><button>Смотреть</button><section><label>Первый кадр<canvas></canvas></label><label>Последний<canvas></canvas></label></section>';
+ card.querySelector('strong').textContent=name;
+ card.querySelector('p').textContent=w+' × '+h+' · '+n+' кадр. · '+size+' Б';
+ const [live,first,last]=card.querySelectorAll('canvas'),btn=card.querySelector('button'),slider=card.querySelector('input');
+ for(const canvas of [live,first,last]){canvas.width=w;canvas.height=h}
+ const img=new Image();
+ const show=(canvas,i)=>canvas.getContext('2d').drawImage(img,i%16*w,Math.floor(i/16)*h,w,h,0,0,w,h);
+ slider.max=n-1;btn.disabled=slider.disabled=true;
+ img.onload=()=>{show(live,0);show(first,0);show(last,n-1);btn.disabled=slider.disabled=false};
+ img.src='data:image/png;base64,'+src;
+ let timer;
+ function stop(){clearInterval(timer);timer=null;btn.textContent='Смотреть'}
+ slider.oninput=()=>{stop();show(live,+slider.value)};
+ btn.onclick=()=>{
+   if(timer)return stop();
+   btn.textContent='Пауза';
+   timer=setInterval(()=>{slider.value=(+slider.value+1)%n;show(live,+slider.value)},50);
+ };
+ main.append(card);
+}
+document.querySelector('select').onchange=()=>main.append(...Array.from(main.children).reverse());
+</script></html>

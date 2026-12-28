@@ -1,0 +1,30 @@
+{
+  "policy": {
+    "channel": "stable",
+    "skip": [],
+    "timezone": "Asia/Yekaterinburg",
+    "window": ["23:30", "04:30"],
+    "require_meter": true,
+    "nominal_v": 5
+  },
+  "devices": [
+    {
+      "name": "Окно",
+      "fw": "4.2.9",
+      "profile": "FireLamp Pro",
+      "chip": "ESP32-S3",
+      "flash_bytes": 16777216,
+      "active_slot": "ota_0",
+      "ota_offset": 4259840,
+      "ota_bytes": 4194304,
+      "layout_sha256": "REPLACE_WITH_ACTUAL_DEVICE_PARTITION_TABLE_SHA256",
+      "backup_confirmed": false,
+      "volts": [],
+      "demo": false,
+      "stream": false,
+      "playlist": 0,
+      "drawing": false,
+      "rising": false
+    }
+  ]
+}

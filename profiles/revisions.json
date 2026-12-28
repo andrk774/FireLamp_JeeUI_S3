@@ -1,0 +1,10 @@
+{
+  "https://github.com/finitespace/BME280": "72a11d3b7d484995eb34c6bb8533c5ceb2aa4156",
+  "https://github.com/vortigont/DFMiniMp3": "50d2b8fbaeff2a8892f49632adb4049bb4da7ca6",
+  "https://github.com/vortigont/FTPClientServer": "52f0cd566d19b367032d14b0ce082be3814a4b58",
+  "https://github.com/vortigont/HTU2xD_SHT2x_Si70xx": "16ac383fa32a7652f6a5e497bc2922dc2d0d14a0",
+  "https://github.com/vortigont/LedFB": "da67bf85d0f8ab46098963d17649849b445dda98",
+  "https://github.com/bblanchon/ArduinoStreamUtils": "4e7475c071af794f19e3d6f8bfc437041e496736",
+  "https://github.com/vortigont/TM1637": "666d348b3766bf2739dc3052d006a626d3eb4565",
+  "https://github.com/Naguissa/uRTCLib": "5d18ab667f3972e37075a632ceb6016afc37f44f"
+}

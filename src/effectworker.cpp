@@ -34,6 +34,7 @@ JeeUI2 lib used under MIT License Copyright (c) 2019 Marsel Akhkamov
    вместе с этой программой. Если это не так, см.
    <https://www.gnu.org/licenses/>.)
 */
+#include "preset_values.hpp"
 #include "effectworker.h"
 #include "effects.h"
 #include "effects_extra.h"
@@ -43,6 +44,10 @@ JeeUI2 lib used under MIT License Copyright (c) 2019 Marsel Akhkamov
 #include "templates.hpp"
 #include "evtloop.h"
 #include "display.hpp"
+#ifdef FIRELAMP_PRO
+#include "studio_frame.hpp"
+#include "health.hpp"
+#endif
 #include "templates.hpp"
 #include "log.h"
 
@@ -271,7 +276,8 @@ void EffConfiguration::_switchPreset(int32_t idx, JsonVariant doc){
   }
 
   // restore label
-  JsonVariant lbl = o[P_label];
+  JsonVariantConst lbl = doc[T_profiles][_preset_idx][P_label];
+  if(!lbl.is<const char*>())lbl=o[P_label].as<JsonVariantConst>();
   if (lbl.is<const char*>()){
     _profile_lbl = lbl.as<const char*>();
   } else {
@@ -280,13 +286,7 @@ void EffConfiguration::_switchPreset(int32_t idx, JsonVariant doc){
     _profile_lbl += _preset_idx;
   }
 
-  size_t i{0};
-  for (JsonPair kv : o){
-    //LOGV("EffCfg", printf, "restore ctrl:%u value:%d\n", idx, kv.value().as<int>());
-    if (i < _controls.size())
-      _controls.at(i).setVal(kv.value());
-    ++i;
-  }
+  applyPresetValues(_controls,o);
 
 }
 
@@ -553,6 +553,9 @@ void EffectWorker::_spawn(effect_t eid, bool rnd_ctrls){
 
   // не создаем экземпляр калькулятора если воркер неактивен (лампа выключена и т.п.)
   if (!_status) {
+#ifdef FIRELAMP_PRO
+    std::lock_guard<std::mutex> guard(_mtx);
+#endif
     _switch_current_effect_item(eid);
     LOGI(T_EffWrkr, println, "worker is inactive");
     return;
@@ -1145,11 +1148,18 @@ void EffectWorker::_runnerHndlr(){
       continue;
 
     // effects drawn in GyverLamp coordinates work on vertically flipped canvas, flip it back after frame calculation
+#ifdef FIRELAMP_PRO
+    const uint32_t frameStart=micros();
+#endif
     bool flip = worker->yup();
     if (flip) worker->flipCanvas();
     bool drawn = worker->run();
     if (flip) worker->flipCanvas();
 
+#ifdef FIRELAMP_PRO
+    if(!drawn && studio::refreshFrame())drawn=true;
+    if(drawn)health::frame(unsigned(getCurrentEffectNumber()),micros()-frameStart);
+#endif
     if (drawn){
       // release mutex
       lock.unlock();

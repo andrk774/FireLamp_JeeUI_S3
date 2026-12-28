@@ -39,8 +39,19 @@
 #include "esp_event.h"
 
 // helper macro to reduce typing
+#ifdef FIRELAMP_PRO
+namespace evt {
+  esp_err_t tracked(esp_event_base_t base,int32_t id,const void* data,size_t size);
+  unsigned pending();
+  unsigned dropped();
+}
+#define EVT_POST(event_base,event_id) evt::tracked(event_base,event_id,nullptr,0)
+#define EVT_POST_DATA(event_base,event_id,event_data,data_size) evt::tracked(event_base,event_id,event_data,data_size)
+#else
 #define EVT_POST(event_base, event_id) esp_event_post_to(evt::get_hndlr(), event_base, event_id, NULL, 0, portMAX_DELAY)
 #define EVT_POST_DATA(event_base, event_id, event_data, data_size) esp_event_post_to(evt::get_hndlr(), event_base, event_id, event_data, data_size, portMAX_DELAY)
+
+#endif
 
 // ESP32 event loop defines
 ESP_EVENT_DECLARE_BASE(LAMP_SET_EVENTS);        // declaration of Lamp setter Command events base (in reply to this command, an LAMP_CHANGE_EVENTS could be generated)

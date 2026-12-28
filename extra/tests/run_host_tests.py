@@ -20,33 +20,16 @@ run("https_test", [tests / "https_test.cpp", root / "src/https_client.cpp"],
     "-DLAMP_FEATURE_TELEGRAM", "-I" + str(tests / "stubs"), "-I" + str(root / "src"))
 
 
-def method(file, signature):
-    # Compile the production methods with small peripheral stubs, not copies of their logic.
-    source = (root / file).read_text(encoding="utf-8")
-    start = source.index(signature)
-    brace = source.index("{", start)
-    depth = 1
-    end = brace + 1
-    while depth:
-        depth += (source[end] == "{") - (source[end] == "}")
-        end += 1
-    return source[start:end]
-
-
-template = (tests / "state_test.cpp.in").read_text(encoding="utf-8")
-methods = "\n".join([
-    method("src/lamp.cpp", "void Lamp::setBrightness("),
-    method("src/modules/realtime/realtime.cpp", "void RealtimeReceiver::_put_pixels("),
-    method("src/modules/telegram/telegram.cpp", "void TelegramBot::start("),
-    method("src/modules/telegram/telegram.cpp", "void TelegramBot::stop("),
-    method("src/modules/telegram/telegram.cpp", "bool TelegramBot::Worker::poll("),
-    method("src/modules/ghupdate/ghupdate.cpp", "void GitHubUpdater::start("),
-    method("src/modules/ghupdate/ghupdate.cpp", "void GitHubUpdater::stop("),
-    method("src/modules/ghupdate/ghupdate.cpp", "void GitHubUpdater::load_cfg("),
-])
-source = build / "state_test.cpp"
-source.write_text(template.replace("// PRODUCTION_METHODS", methods), encoding="utf-8")
-run("state_test", [source], "-I" + str(root / ".pio/libdeps/esp32/ArduinoJson/src"))
+run("clock_test", [tests/"clock_test.cpp"])
+source = tests / "state_test.cpp"
+deps = root / ".pio/libdeps"
+arduino_json = next((deps / env / "ArduinoJson/src" for env in ("esp32S3_16MiB", "esp32")
+                     if (deps / env / "ArduinoJson/src/ArduinoJson.h").is_file()), None)
+if not arduino_json:
+    raise SystemExit("Install dependencies with pio pkg install -e esp32S3_16MiB")
+run("state_test", [source], "-I" + str(arduino_json))
+run("restore_test", [tests / "restore_test.cpp"], "-I" + str(arduino_json))
+run("studio_api_test", [tests / "studio_api_test.cpp"], "-I" + str(arduino_json), "-I" + str(tests / "pro_stubs"))
 
 
 # Effects run with stubbed FastLED/LedFB under sanitizers. Sources are copied, so that the stub header is picked instead of src/effectworker.h
@@ -56,4 +39,15 @@ for name in ("effects_extra.h", "effects_extra.cpp"):
     shutil.copy(root / "src" / name, effects / name)
 shutil.copy(tests / "stubs/effects_host/effectworker.h", effects / "effectworker.h")
 run("effects_test", [tests / "effects_test.cpp", effects / "effects_extra.cpp"], "-O1", "-g",
-    "-fsanitize=address,undefined", "-fno-sanitize-recover=all", "-I" + str(effects))
+    "-fsanitize=address,undefined,float-divide-by-zero,float-cast-overflow", "-fno-sanitize-recover=all", "-I" + str(effects))
+run("plus_test", [tests / "plus_test.cpp"])
+run("frame_stats", [tests / "frame_stats.cpp"])
+run("access_logic", [tests / "access_logic.cpp"])
+run("bridge_wled_test", [tests / "bridge_wled_test.cpp"], "-I"+str(arduino_json), "-I"+str(tests / "pro_stubs"), "-I"+str(root / "src"))
+
+run("gear_test", [tests / "gear_test.cpp"], "-O1", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all")
+run("preset_test", [tests / "preset_test.cpp"], "-I" + str(arduino_json))
+run("bench_test", [tests / "bench_test.cpp"], "-O1", "-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all")
+run("bridge_test", [tests / "bridge_test.cpp"], "-I" + str(root / "src"))
+
+run("text_encoding", [tests / "text_encoding.cpp"])

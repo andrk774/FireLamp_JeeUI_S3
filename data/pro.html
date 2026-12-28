@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="/lamp.webmanifest">
+<title>FireLamp · Пульт</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#0e1118;--card:#191e29;--line:#303948;--fg:#f7f6f2;--soft:#aeb7ca;--fire:#ffb465;--live:#63dbc5}
+@media(prefers-color-scheme:light){:root:not([data-theme=dark]){color-scheme:light;--bg:#f0f3f8;--card:#fff;--line:#ccd4e0;--fg:#212739;--soft:#54637a;--fire:#a13c10;--live:#006e61}}
+:root[data-theme=light]{color-scheme:light;--bg:#f0f3f8;--card:#fff;--line:#ccd4e0;--fg:#212739;--soft:#54637a;--fire:#a13c10;--live:#006e61}
+body{max-width:960px;margin:auto;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui;padding:22px 16px 90px}
+header,.row,nav{display:flex;gap:10px;align-items:center;flex-wrap:wrap}header,.between{justify-content:space-between}
+header strong{font-size:22px;letter-spacing:-1px}a{color:var(--live)}.accent,output{color:var(--fire)}
+button,input,select{font:inherit;min-width:0;min-height:44px;padding:9px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:inherit;max-width:100%;accent-color:var(--fire)}
+button,select{cursor:pointer}button:disabled{opacity:.45}button:hover,button:focus-visible{border-color:var(--fire)}
+input[type=range]{padding:0;flex:1}input[type=number]{width:84px}input[type=search]{width:100%}
+section{border:1px solid var(--line);background:var(--card);margin:16px 0;padding:20px;border-radius:22px}
+h1{font-size:clamp(24px,5vw,42px);margin:6px 0;letter-spacing:-1px;overflow-wrap:anywhere}
+h2{font-size:18px;margin:0 0 14px}p,small,footer{color:var(--soft)}p{margin:8px 0 14px}
+nav{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);padding:6px;background:var(--card);border:1px solid var(--line);box-shadow:0 5px 30px #0004;flex-wrap:nowrap;border-radius:18px;z-index:3}
+nav button{font-size:14px;border:0;padding:7px 12px}
+[aria-pressed=true],.hot{background:#ffb465;color:#271600;font-weight:650}
+#power{border-radius:100px;min-height:54px;min-width:105px}
+#hero{background:radial-gradient(ellipse at right top,#f483241f,transparent 60%),var(--card)}
+#link{font-size:14px;color:var(--live);min-height:24px;margin:14px 0}#link.bad{color:var(--fire)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,176px),1fr));gap:9px;margin:14px 0}
+.grid button{text-align:left;overflow-wrap:anywhere}.grid button small{display:block;font-size:12px}.grid button[aria-pressed=true] small{color:#391e00}
+.grid div{background:var(--bg);border-radius:14px;padding:14px;overflow-wrap:anywhere}
+.grid strong{display:block;font-size:20px}.row.grow button{flex:auto}.row+.row{margin-top:12px}
+#bands{height:80px;display:flex;align-items:end;gap:4px}#bands i{flex:1;background:linear-gradient(#ffb465,#da6253);border-radius:6px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.5 monospace}
+[hidden]{display:none!important}label{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:100%}
+@media(max-width:500px){section{padding:14px}nav{gap:1px}nav button{padding:6px 8px;font-size:13px}.grid{grid-template-columns:1fr 1fr}button{padding:8px}#hero h1{max-width:100%}#power{min-width:90px}}
+:root{--bg:#101016;--card:#1b1b25;--line:#343440;--fg:#f7f4f3;--soft:#b2afc2;--fire:#ffab7c;--live:#6ce2bc}
+body{max-width:1100px;padding:24px 24px 105px;font:15px/1.45 system-ui,sans-serif}
+button,select,input{background:color-mix(in srgb,var(--card),var(--fg) 4%);font-size:14px}
+button{font-weight:550;transition:background .18s,border-color .18s}
+button:disabled{cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--fire);outline-offset:2px}
+header strong,header a,nav button,h2,#skip button{display:flex;align-items:center;gap:9px}
+header strong{letter-spacing:-.8px}
+header a{font-size:14px;color:var(--soft);text-decoration:none;min-height:44px}
+svg[viewBox="0 0 24 24"]{stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;width:20px;height:20px}
+#link{font-size:12px;color:var(--soft);margin:0 0 12px 5px}
+#link:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--live);margin-right:9px;box-shadow:0 0 9px var(--live)}
+#link.bad:before{background:var(--fire)}
+nav{padding:5px;gap:4px;bottom:max(12px,env(safe-area-inset-bottom));background:color-mix(in srgb,var(--card) 95%,transparent);backdrop-filter:blur(14px)}
+nav button{justify-content:center;background:transparent;color:var(--soft);padding:10px 21px}
+[aria-pressed=true],.hot,#save{background:#ffab7c;color:#29160d;border-color:transparent}
+main{display:grid;gap:16px}
+section{margin:0;min-width:0;border-radius:23px}
+#hero{background:var(--card);padding:0;overflow:hidden}
+#art{isolation:isolate;position:relative;color:#fff;background:#241326;padding:20px 24px 27px}
+#glow{position:absolute;inset:0;width:100%;height:100%;z-index:-2}
+#art:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#140d20e6,transparent 80%);z-index:-1}
+#source{font-size:13px;color:#ffdcc8}
+#power{min-height:44px;min-width:0;background:#130d1f99;color:white;border:1px solid #fff5;backdrop-filter:blur(14px);padding:8px 18px}
+#power:before{content:"⏻";margin-right:7px}
+#power[aria-pressed=true]:before{color:#87ffce}
+#art:has([aria-pressed=false]) canvas{opacity:.25;filter:grayscale(1)}
+h1{font-size:clamp(36px,5vw,56px);line-height:1.14;letter-spacing:-2px;margin:28px 0 5px}
+#detail{color:#ffeadf;font-size:13px;margin:0}
+.pad{padding:18px 24px 23px;font-weight:600}
+.num{color:var(--fire);font-size:20px;font-weight:650;gap:1px}
+#percent{width:61px;border:0;background:transparent;text-align:right;color:inherit;font:inherit;padding:0;appearance:textfield}
+#percent::-webkit-inner-spin-button{appearance:none}
+#slider{appearance:none;border:0;width:100%;margin:0 0 12px;background:linear-gradient(90deg,#ff7656,var(--fire) var(--value),var(--line) var(--value)) center/100% 10px no-repeat}
+#slider::-webkit-slider-thumb{appearance:none;width:24px;height:24px;background:white;border:4px solid #ffa575;box-shadow:0 2px 10px #0004;border-radius:50%}
+#skip,#picks{display:grid;grid-template-columns:1fr 2fr 1fr;gap:10px}
+#skip button{justify-content:center;height:50px}
+.actions{margin-top:18px;gap:8px}
+#timer button{padding-inline:6px}
+#timer svg,#all{color:var(--fire)}
+#quick h2{margin:0}
+#all{border:none;background:none}
+#picks{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:8px}
+#picks button,#list button{overflow:hidden;padding:0 0 10px;text-overflow:ellipsis;white-space:nowrap}
+#list button{text-align:center}
+#picks canvas,#list canvas{width:100%;height:74px;display:block;margin-bottom:9px}
+#list button small{white-space:normal}
+#search{margin-bottom:10px}
+#scenes:empty{display:none}
+#scenes{grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}
+#scenes button{margin:2px}
+#playlist:has(#scenes:not(:empty))>small{display:none}
+summary{font-size:14px;color:var(--fire);cursor:pointer;padding:12px 0}
+#playlist{padding-bottom:10px}
+#tools label{margin:3px 0}
+@media(min-width:970px){
+#home{grid-template-columns:1.25fr 1fr;grid-template-rows:auto auto 1fr;align-items:start}
+#hero{grid-row:1/4;align-self:stretch}
+#quick{grid-row:1;grid-column:2}
+#timer,#playlist{grid-column:2}
+#tools,#stats{grid-template-columns:1fr 1fr;align-items:start}
+#art{padding-bottom:44px}h1{margin-top:55px}
+.pad{padding:24px 28px}
+nav{position:absolute;top:19px;bottom:auto;box-shadow:none}
+}
+@media(max-width:600px){
+body{padding:14px 13px 104px}main{gap:12px}header strong{font-size:20px}
+nav{width:calc(100% - 22px);max-width:390px;gap:0}
+nav button{flex:1;padding:7px 1px;font-size:12px;flex-direction:column;gap:3px}
+.pad{padding:10px 15px 16px}
+#art{padding:14px 16px 19px}
+#power{padding:8px 12px;font-size:13px}
+#source{font-size:12px}
+#picks canvas{height:54px}
+#timer .row{gap:5px}
+#hero button,#timer button{font-size:13px}
+#skip{gap:6px}
+#hero .actions button{padding-inline:4px}
+#quick{grid-row:2;padding-top:8px}
+}
+@media(prefers-reduced-motion:reduce){button{transition:none}}
+#list:empty:before{content:"Ничего не найдено";color:var(--soft)}
+#picks button{min-width:0}
+@media(min-width:970px){#hero{align-self:start}#home{align-content:start}#playlist{grid-column:2}}
+@media(max-width:600px){nav{background:var(--card)}}
+#notice{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:10;background:var(--fg);color:var(--bg);border-radius:16px;padding:14px 18px;width:max-content;max-width:94vw;box-shadow:0 6px 32px #0005;pointer-events:none}
+#running{padding:10px 14px;margin:0 0 12px;background:var(--card);border:1px solid var(--fire);border-radius:16px}
+#frame{width:100%;height:190px;display:block;object-fit:contain;image-rendering:pixelated;background:#090912;margin-bottom:12px;border-radius:12px}
+#art:has(#frame:not([hidden])) h1{margin-top:6px;font-size:25px}
+#sliders label,#devices label,#customize label{display:flex;justify-content:space-between;margin:6px 0;gap:10px}
+#customize label{justify-content:start}
+#sliders input{width:100%}#sliders small,#liveNote:not(:empty){display:block;margin:8px 0}
+#studio{align-items:start}#studio input[type=color]{width:57px;padding:4px;cursor:pointer}
+#board{display:block;margin:0 auto 16px;image-rendering:pixelated;touch-action:none;background:#08080e;border-radius:12px;width:100%;max-height:52vh;max-width:460px;cursor:crosshair}
+#swatches button{border-radius:18px;min-width:28px;padding:0}
+#groups,.proOnly,#week{margin:10px 0}
+#week{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}#week button{font-size:13px;padding:0}
+#message{width:100%;margin:12px 0}
+#marquee{background:#090912;color:#ffbe73;overflow:hidden;height:52px;padding:12px 0;border-radius:10px;white-space:nowrap}
+#banner{display:inline-block;padding-left:1em;font:600 20px monospace}
+#rooms .row{margin-bottom:8px}#rooms a{overflow-wrap:anywhere}
+@media(prefers-reduced-motion:no-preference){
+@keyframes drift{to{filter:hue-rotate(50deg) brightness(1.35)}}
+@keyframes ticker{from{transform:translateX(0)}to{transform:translateX(-100%)}}
+.motion #picks canvas,.motion #list button:hover canvas{animation:drift 3s ease-in-out infinite alternate}
+.motion #banner{animation:ticker 10s linear infinite}
+}
+@media(min-width:970px){nav button{padding-inline:12px}#studio{grid-template-columns:1.15fr 1fr}#drawing{grid-row:span 3}}
+@media(max-width:600px){nav button{font-size:11px}#studio button{font-size:13px}#swatches{gap:5px}#devices input{width:100%}#studio label{font-size:13px}#art:has(#frame:not([hidden])) #glow{opacity:.22}}
+@media(max-width:365px){nav button{font-size:10px}#swatches button{min-width:25px}}
+#zoneForms label{width:100%;justify-content:space-between;margin:5px 0}
+#zonePreview{height:48px;border-radius:14px}
+#zoneForms input[type=range]{width:100%;margin:0}
+#pickColor{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+#wheel{cursor:crosshair;touch-action:none}
+#colors{display:flex;gap:4px;margin:8px 0}#colors button{min-width:36px}
+#studio section{min-width:0}#sliders label{overflow-wrap:anywhere}
+@media(min-width:970px){#drawing{grid-row:span 2}}
+@media(min-width:601px) and (max-width:969px){nav button{padding:10px 12px}}
+#sketches{display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:8px}
+#sketches button{display:block;width:100%;margin:5px 0;overflow-wrap:anywhere}
+#sketches img{width:100%;image-rendering:pixelated;height:80px;object-fit:contain;display:block;margin-bottom:6px}
+#board{outline:1px solid var(--line)}
+#artLibrary{margin:6px 0}
+@media(min-width:970px){#studio{grid-template-rows:auto auto auto 1fr}#drawing{grid-row:span 4}#studio>section:not(#drawing){grid-column:2}}
+@media(max-width:600px){#timer{padding:12px}#timer h2{margin-bottom:7px}.pad{padding-top:6px}.actions{margin-top:10px}#hero .proOnly{margin-bottom:4px}#slider{margin-bottom:5px}}
+#labLink{font-size:14px;color:var(--fire);text-decoration:none;display:flex;min-height:44px;align-items:center}
+#labbar{margin:-8px 0 4px;gap:4px}#labbar #link{margin:0;max-width:65%}
+#art{touch-action:pan-y}
+@media(max-width:370px){#labLink{font-size:12px}#labbar #link{font-size:11px}}
+.compact #art{padding:12px}.compact #hero h1{font-size:24px}.compact #quick,.compact #picks,.compact #glow{display:none}
+#links{display:flex;gap:10px;flex-wrap:wrap;padding:8px 0 16px}#links a{padding:10px 14px;border:1px solid var(--line);border-radius:16px;text-decoration:none;color:var(--fg);font-size:14px}#links a:first-child{color:var(--live)}
+#board:focus-visible{outline:2px solid currentColor}
+#fx details{margin:12px 0;overflow-wrap:anywhere}#fx summary{cursor:pointer;padding:8px 0}
+</style>
+<header><strong><svg width="33" height="37" viewBox="0 0 32 36" aria-hidden="true"><path fill="#ff7656" d="M15 1Q17 11 7 16C7 12 5 11 5 11Q-6 32 15 35Q32 35 30 20Q28 7 15 1"/><path fill="#ffcf84" d="M18 14Q19 18 12 23Q5 30 15 35Q29 31 18 14"/></svg><span id="profile">FireLamp</span></strong>
+<a href="/" aria-label="Все настройки"><svg viewBox="0 0 24 24"><path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>Настройки</a></header>
+<div id="notice" role="status" hidden></div>
+<div class="row between" id="labbar"><div id="link" role="status">Подключение…</div><a href="/lab.html" id="labLink">Мастерская ↗</a></div><div id="links"><a href="/center.html">Центр управления</a><a href="/stage.html">Сцена</a><a id="radioLink" href="/radio.html" hidden>Радио</a><a href="/gear.html">Оборудование</a><a href="/bridge.html">Интеграции</a></div>
+<nav aria-label="Разделы"><button data-tab="home"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 19h6m-5 3h4M9 16C9 13 5 13 5 8a7 7 0 1 1 14 0c0 5-4 5-4 8Z"/></svg>Свет</button><button data-tab="fx"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 3Q10 11 2 12Q10 13 10 21Q11 13 18 12Q11 11 10 3ZM19 2v6m-3-3h6"/></svg>Эффекты</button><button data-tab="stats"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5h14v14H5ZM9 9h6v6H9ZM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></svg>Плата</button><button data-tab="tools"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 6a6 6 0 0 1-7 8l-7 7a3 3 0 0 1-4-4l7-7a6 6 0 0 1 8-7l-4 4 3 3Z"/></svg>Сервис</button><button data-tab="studio"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M14 20a9 9 0 1 1 7-9q0 4-5 4h-2q-2 0 0 3t-2 3"/><circle cx="7" cy="10" r="1"/><circle cx="11" cy="6" r="1"/><circle cx="16" cy="9" r="1"/></svg>Студия</button></nav>
+<div id="running" class="row between" hidden><span id="runningText"></span><button id="abort">Остановить</button></div>
+<main id="home">
+<section id="hero">
+<div id="art"><canvas hidden id="frame" aria-label="Кадр с лампы"></canvas><canvas id="glow" width="980" height="340" aria-hidden="true"></canvas>
+<div class="row between"><span id="source">Нет данных</span><button id="power" disabled>Питание</button></div>
+<h1 id="title">—</h1><p id="detail"></p></div>
+<div class="pad">
+<div class="row grow proOnly" hidden><button id="live" aria-pressed="false">Живой кадр</button><button id="edit" aria-expanded="false">Настроить эффект</button></div>
+<div id="sliders" hidden></div><small role="status" id="liveNote"></small>
+<div class="row between"><label for="slider">Яркость</label><label class="num"><input id="percent" type="number" aria-label="Яркость в процентах" min="0" max="100" disabled>%</label></div>
+<input id="slider" style="--value:0%" type="range" aria-label="Яркость в процентах" min="0" max="100" disabled>
+<div id="skip"><button data-cmd="prev" aria-label="Предыдущий эффект"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M17 5 7 12l10 7ZM5 5v14"/></svg></button><button data-cmd="rnd"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h3c5 0 7 12 12 12h3m-3-3 3 3-3 3M3 18h3q2 0 4-3m4-6q2-3 4-3h3m-3-3 3 3-3 3"/></svg>Случайный</button><button data-cmd="next" aria-label="Следующий эффект"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 5l10 7-10 7ZM19 5v14"/></svg></button></div>
+<div class="row grow actions"><button id="undo" disabled>Отменить</button><button id="save">＋ Сохранить сцену</button></div>
+</div></section>
+<section id="timer"><h2><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></svg>Таймер сна <output id="sleep"></output></h2><div class="row grow">
+<button data-cmd="sleep=15">15 мин</button><button data-cmd="sleep=30">30 мин</button><button data-cmd="sleep=60">1 ч</button><button data-cmd="sleep=0">Сброс</button></div></section>
+<section id="quick" hidden><div class="row between"><h2>Эффекты</h2><button id="all">Все →</button></div><div id="picks"></div></section>
+<section id="playlist"><h2>Мои сцены</h2><small>Сохраните свет и яркость кнопкой «＋ Сохранить сцену».</small><div id="scenes" class="grid"></div>
+<div id="transport" hidden><small>Сцены хранятся в этом браузере. Для показа оставьте вкладку открытой.</small><br>
+<label><input type="checkbox" id="softTransition">Затемнение между сценами в браузере</label><label><input type="checkbox" id="mix">Случайный порядок</label>
+<div class="row grow"><button id="play" class="hot">Показ</button><button id="pause" disabled>Пауза</button><button id="stop">Стоп</button></div>
+<div class="proOnly" hidden><button id="autoplay">Запустить на лампе</button><small> До 32 сцен, один проход без телефона</small></div>
+<p id="now" role="status"></p>
+</div><details><summary>Импорт и экспорт</summary><p><button id="export">Скачать JSON</button></p><input id="import" type="file" accept=".json" aria-label="Импорт списка"></details></section>
+</main>
+<main id="fx" hidden><section><h2>Эффекты <output id="amount"></output></h2>
+<input type="search" id="search" aria-label="Поиск эффектов" placeholder="Название или номер">
+<div class="row"><select id="filter" aria-label="Категория"><option value="all">Все эффекты</option><option value="fit">Подходящие</option><option value="fav">Избранное лампы</option><option id="published" hidden value="shared">Общая подборка</option><option value="local">Моё избранное</option><option value="recent">Последние 10</option><option value="music">Музыка</option></select>
+<select id="sort" aria-label="Порядок"><option value="order">По порядку</option><option value="name">По алфавиту</option><option value="hits">Чаще выбираю</option></select></div>
+<div class="row" id="groups"><select id="mood" aria-label="Группа эффектов"><option value="">Все группы</option><option value="fire">Огонь</option><option value="calm">Спокойные</option><option value="games">Игры</option><option value="audio">Музыка</option><option value="other">Остальные</option></select><button id="pin">☆ В избранное</button></div>
+<details id="bootOptions" hidden><summary>Поведение при включении</summary>
+<p id="bootInfo"></p><div class="row"><button id="setBoot">Запускать текущий эффект с этой яркостью</button><button id="clearBoot">Обычный запуск</button></div></details>
+<details id="sharedCatalog" hidden><summary>Общая подборка лампы</summary>
+<p>Заменить общую подборку моим избранным. До 32 эффектов. Другие настройки каталога сохранятся.</p>
+<button id="reviewPins">Показать изменения</button><p id="diffPins" role="status"></p><button id="publishPins" disabled>Опубликовать на лампе</button></details>
+<div id="list" class="grid"></div><button id="reload">Обновить список</button></section></main>
+<main id="stats" hidden><section><h2>Контроллер</h2><div class="grid" id="health"></div><button id="report">Скачать отчёт без паролей</button></section>
+<section><h2>Микрофон · I2S</h2><div id="bands"></div><p id="audio"></p></section></main>
+<main id="studio" hidden>
+<section id="drawing">
+<div class="row between"><h2>Пиксельный холст</h2><output id="resolution"></output></div>
+<output id="cursor" aria-live="polite">Стрелки перемещают кисть, пробел рисует.</output><canvas id="board" tabindex="0" aria-describedby="cursor" width="16" height="16" aria-label="Рисование по клеткам"></canvas>
+<div class="row between"><label>Кисть <input id="ink" type="color" value="#ff7b47"></label><label>Второй цвет <input id="end" type="color" value="#7347ff"></label></div>
+<div class="row grow" id="swatches"></div>
+<details><summary>Цветовой круг и палитры</summary>
+<div id="pickColor"><canvas id="wheel" width="166" height="166" aria-label="Выбор цвета кисти"></canvas>
+<div><label>Набор цветов <select id="palette"></select></label><div id="colors"></div>
+<button id="rememberColors">Запомнить пару</button></div></div></details>
+<div class="row grow"><button id="fill">Заливка</button><button id="gradient">Градиент</button><button id="split">Две зоны</button></div>
+<div class="row grow"><button id="erase">Очистить</button><button id="back">Отменить</button><button id="png">PNG ↓</button></div>
+<div class="row grow"><button id="heart">Сердце</button><button id="sun">Солнце</button><button id="star">Звезда</button></div>
+<details id="artLibrary"><summary>Моя галерея</summary><div class="row grow"><button id="keepPicture">Сохранить рисунок</button><button id="photoPick">Из файла</button></div>
+<input hidden id="photo" type="file" accept="image/png,image/jpeg,image/webp">
+<div id="sketches"></div><small>До 12 работ в этом браузере. При импорте изображение масштабируется под холст.</small></details>
+<div class="row grow"><button id="snakeGame">Играть в змейку</button><button id="finish" hidden>Выйти</button></div>
+<div hidden id="arrows" class="row grow"><button aria-label="Влево" data-dir="2">←</button><button aria-label="Вверх" data-dir="3">↑</button><button aria-label="Вниз" data-dir="1">↓</button><button aria-label="Вправо" data-dir="0">→</button></div>
+<p id="score" role="status"></p>
+<div class="row grow proOnly" hidden><button class="hot" id="apply">На матрицу</button><button id="clearArt">К эффекту</button></div>
+<small id="drawingHint">Рисуйте по клеткам и сохраняйте PNG. Передача на матрицу доступна в новой прошивке Pro.</small>
+</section>
+<section id="zonePanel" class="proOnly" hidden>
+<h2>Световые зоны</h2>
+<div id="zonePreview" aria-hidden="true"></div>
+<div id="zoneForms"></div>
+<div class="row grow"><button class="hot" id="sendZones">Включить зоны</button><button id="endZones">К эффекту</button></div>
+<small>Левая и правая половины матрицы. Зоны работают на контроллере до смены режима.</small>
+</section>
+<section id="rise" class="proOnly" hidden>
+<h2>Будильник «Рассвет»</h2>
+<div class="row between"><label>Начало <input type="time" id="wake" value="07:00"></label><label>Разгорание, мин <input id="minutes" type="number" value="20" min="1" max="90"></label></div>
+<div id="week"></div>
+<label>Яркость к концу, % <input type="number" id="target" min="1" max="100" value="50"></label>
+<p id="clockState"></p>
+<div class="row grow"><button class="hot" id="storeAlarm">Сохранить</button><button id="noAlarm">Отключить</button></div>
+<small>Время лампы. В момент запуска прерывает очередь и включает эффект «Рассвет». Скорость движения солнца меняется в настройках эффекта.</small>
+</section>
+<section id="messageCard">
+<h2>Бегущая строка</h2>
+<div id="marquee"><span id="banner"></span></div>
+<input id="message" placeholder="Текст сообщения" aria-label="Текст сообщения" maxlength="120">
+<button id="tell">Передать текст</button><p>Нужен включённый модуль бегущей строки. Предпросмотр условный.</p>
+</section>
+<section id="devices"><h2>Мои лампы</h2><div id="rooms"></div>
+<label>Комната <input id="room" maxlength="24" placeholder="Спальня"></label>
+<label>Адрес в сети <input id="host" placeholder="192.168.1.50"></label>
+<button id="addRoom">Добавить</button><p>Пульт другой лампы откроется отдельно. Список сохраняется на этом устройстве.</p>
+</section>
+</main>
+<main id="tools" hidden>
+<section><h2>Резервная копия</h2>
+<p><a href="/backup" download>Скачать пресеты</a> · <a href="/backup?full=1" download>Личная копия</a></p>
+<p>Личная копия может содержать пароли и токены. Пресеты не меняют сеть. Загрузите доверенный JSON до 256 КиБ для проверки.</p>
+<input id="file" type="file" accept=".json" aria-label="Проверить копию"><pre id="plan" role="status"></pre><button id="restore" disabled>Восстановить и перезагрузить</button></section>
+<section><h2>Расчёт подключения</h2><div class="row"><label>Ширина <input id="w" type="number" min="1" max="4096" value="16"></label><label>Высота <input id="h" type="number" min="1" max="4096" value="16"></label></div><p id="calc"></p><small>Один RGB-кадр без DMA и служебных буферов. По 170 пикселей на вселенную.</small></section>
+<section>
+<h2>Сравнить резервные копии</h2>
+<p>Файлы сравниваются локально. Выводятся только имена изменённых разделов, без содержимого.</p>
+<label>До <input type="file" id="leftCopy" accept=".json"></label>
+<label>После <input type="file" id="rightCopy" accept=".json"></label>
+<pre id="changes"></pre>
+</section>
+<section><h2>Монтаж WS2812</h2>
+<div class="row">
+<label>Длина, м <input type="number" id="length" value="1" min="0.01" step="0.01"></label>
+<label>шт/м <input type="number" id="density" min="1" value="60"></label>
+<label>Ток белого, мА на диод <input type="number" id="current" min="1" max="200" value="60"></label>
+<label>Блок питания, А <input type="number" id="supply" min="0.1" step="0.1" value="5"></label>
+</div>
+<p id="powerPlan"></p>
+<small>Приблизительный расчёт для пикселей при номинальном напряжении. Укажите измеренный ток. Добавьте потребление контроллера и проверьте нагрев проводов.</small>
+</section>
+<section><h2>Раскладка матрицы</h2>
+<p>Используются размеры из расчёта подключения. Сетка показывает нумерацию с нуля.</p>
+<div class="row">
+<label><input type="checkbox" id="snake" checked>Змейка</label>
+<label><input type="checkbox" id="vertical">По столбцам</label>
+<label><input type="checkbox" id="mirrorX">Справа</label>
+<label><input type="checkbox" id="mirrorY">Снизу</label>
+</div>
+<div style="overflow:auto;max-height:300px"><pre id="layout"></pre></div>
+<button id="mapFile">Скачать карту XY</button>
+</section>
+<section><h2>Параметры эффекта</h2>
+<p>Метаданные из controls.json. Обратная шкала означает, что большее положение ползунка даёт меньшее внутреннее значение.</p>
+<button id="controls">Показать для текущего эффекта</button><pre id="params"></pre>
+</section>
+<section><h2>Внешний вид</h2>
+<label><input type="checkbox" id="compactToggle"> Компактный пульт</label>
+<p>Alt + 1…5 открывают разделы, Alt + P переключает свет.</p>
+<div id="customize"><label><input type="checkbox" id="motion"> Анимация пульта</label>
+<label><input type="checkbox" id="showQuick"> Быстрые эффекты</label>
+<label><input type="checkbox" id="showTimer"> Таймер на главной</label>
+<label><input type="checkbox" id="showScenes"> Мои сцены на главной</label></div><select id="theme" aria-label="Тема"><option value="auto">Системная</option><option value="dark">Тёмная</option><option value="light">Светлая</option></select></section>
+</main>
+<script src="/pro.js"></script></html>

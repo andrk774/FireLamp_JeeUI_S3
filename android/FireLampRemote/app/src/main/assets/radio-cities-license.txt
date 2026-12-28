@@ -1,0 +1,57 @@
+Offline radio city index
+========================
+
+data/radio-cities.js contains a modified selection of geographical names and
+coordinates, with additional aliases and local qualifiers. Coordinates are
+rounded to 0.001 degrees. City points are approximate. Inclusion of a place
+does not indicate that Radio Browser has stations with coordinates there.
+
+GeoNames
+--------
+Geographical names and coordinates from GeoNames (https://www.geonames.org/).
+The source data are licensed under Creative Commons Attribution 4.0
+International. The license is available at
+https://creativecommons.org/licenses/by/4.0/
+Source notice and field definitions
+https://download.geonames.org/export/dump/readme.txt
+
+GeoNames data from cities5000 and alternatenames/RU were filtered by
+settlement class, country, region and population. Historical and duplicate
+records were omitted. Russian names, additional aliases and qualifiers were
+selected or edited. The coordinates of Magas were adjusted approximately.
+The source data are provided without warranty of accuracy or completeness.
+
+Natural Earth
+-------------
+Made with Natural Earth. Populated Places 1:10m, version 5.1.2.
+Tom Patterson, Nathaniel Vaughn Kelso and Natural Earth contributors.
+Natural Earth places data are in the public domain. The multilingual name
+fields include data from Wikidata under CC0.
+https://www.naturalearthdata.com/about/terms-of-use/
+
+A selection of capitals and international cities was retained. Russian
+and English names were normalized, and older names were updated or retained
+as search aliases.
+
+Regeneration
+------------
+The generator needs Python 3 and three local input files. Network access is
+not needed for regeneration, tests or city suggestions. GeoNames publishes
+new extracts regularly. Later snapshots can change coverage, including
+ambiguous place names. Review the filters and run the tests after updating.
+
+Input URLs and SHA-256 hashes for the original snapshot of 2026-12-28
+
+https://download.geonames.org/export/dump/cities5000.zip
+5e2115d4dd511bd2ffd77eb727d25d1555ea49ee911de6976dc43205b13f797c
+
+https://download.geonames.org/export/dump/alternatenames/RU.zip
+048b125eecab2513942fb551fe54c8eb074ba25d2aca23ba80f1d4099b8bde4b
+
+https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_populated_places.geojson
+9b8e3de09048ef00dfc70357dbb9fa324493f214b5e0ae4daf1aa79a8d10116b
+
+From the repository root, with the three files in the working directory
+
+python3 extra/radio_cities.py cities5000.zip RU.zip ne_10m_populated_places.geojson
+node tests/radio_cities.cjs

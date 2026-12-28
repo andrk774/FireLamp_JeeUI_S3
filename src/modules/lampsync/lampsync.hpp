@@ -18,6 +18,10 @@
 #pragma once
 #include "modules/mod_manager.hpp"
 #include "AsyncUDP.h"
+#ifdef FIRELAMP_PRO
+#include "bridge_sync.hpp"
+#include <atomic>
+#endif
 
 /**
  * @brief Synchronization of several lamps in a local network
@@ -28,6 +32,10 @@ class LampSync : public GenericModule {
 
   struct SyncCfg {
     uint8_t group{1};
+    uint8_t percent{100};
+#ifdef FIRELAMP_PRO
+    bool extended{false};
+#endif
     bool send{true}, receive{true};
     bool pwr{true}, brt{true}, eff{true};
   };
@@ -44,8 +52,17 @@ class LampSync : public GenericModule {
   AsyncUDP _udp;
   Task _ticker;
   state_t _last;            // last sent/applied state
-  uint32_t _mute_until{0};  // do not broadcast own state till this moment, to avoid echoes after applying remote state
+#ifdef FIRELAMP_PRO
+  uint32_t _session{},_sequence{};
+  bridge::Controls _controls{},_pending{};
+  uint32_t _pendingEffect{},_pendingAt{};
+  std::atomic<uint32_t> _mute_until{0};
+#else
+  uint32_t _mute_until{0};
+#endif
+    // do not broadcast own state till this moment, to avoid echoes after applying remote state
   uint32_t _self_id;
+  uint32_t _sentAt{0};
 
   state_t _get_state() const;
   void _check();

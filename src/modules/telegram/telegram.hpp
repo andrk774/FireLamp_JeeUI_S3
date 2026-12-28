@@ -29,6 +29,11 @@ class TelegramBot : public GenericModule {
   struct TelegramCfg {
     std::string token;
     std::vector<int64_t> chats;     // allowed chat ids
+    std::vector<int64_t> read, members;
+#ifdef FIRELAMP_PRO
+    std::vector<int64_t> english;
+#endif
+    bool quiet{false};
     uint32_t interval{5};           // poll interval, seconds
     bool notify{false};             // send message on boot
   };
@@ -45,6 +50,13 @@ class TelegramBot : public GenericModule {
     int64_t offset{0};              // last processed update_id + 1
     bool notified{false};
 
+    int64_t sender{0}, pendingChat{0};
+    uint32_t pendingAt{0};
+    std::string pending;
+#ifdef FIRELAMP_PRO
+    std::string markup;
+#endif
+    void flush();
     void loop();
     // fetch one update, returns true if there could be more of them waiting
     bool poll();

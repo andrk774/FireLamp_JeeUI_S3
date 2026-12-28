@@ -19,7 +19,8 @@
 unsigned events = 0;
 #define EVT_POST(...) (++events)
 #define EVT_POST_DATA(base, id, ptr, size) do { (void)(ptr); ++events; } while (0)
-uint32_t millis() { return 10000; }
+static uint32_t tick=10000;
+uint32_t millis() { return tick; }
 constexpr unsigned PWR_REQ_INTERVAL = 5000;
 
 enum class fade_t { off, on, preset };
@@ -37,6 +38,9 @@ public:
   bool getPwr() const { return powered; }
   void _brightness(int, bool = false) { ++displayWrites; }
   void _save_state_deferred() { ++saves; }
+  bool _sleepTask=true;
+  uint32_t _sleepDeadline=0;
+  uint32_t getSleepTimer() const;
   void setBrightness(uint8_t, fade_t, bool);
 } myLamp;
 
@@ -49,7 +53,7 @@ class RealtimeReceiver {
 public:
   std::mutex _bmtx;
   std::vector<CRGB> _buff = std::vector<CRGB>(2);
-  uint32_t _last_pkt{0}, _last_pwr_req{0};
+  uint32_t last_data{0}, _last_pkt{0}, _last_pwr_req{0};
   struct { bool autopwr{true}; } _cfg;
   void _put_pixels(size_t, const uint8_t*, size_t);
 };
@@ -123,9 +127,30 @@ public:
   void load_cfg(JsonVariantConst);
 };
 
-// PRODUCTION_METHODS
+#include "../../src/lamp_state.ipp"
+#include "../../src/modules/telegram/telegram_worker.ipp"
+#include "../../src/modules/ghupdate/update_worker.ipp"
+#include "../../src/modules/realtime/pixel_receiver.ipp"
 
 int main() {
+  {
+
+  Lamp lamp;
+  tick=UINT32_MAX-59999;
+  lamp._sleepDeadline=tick+120000;
+  assert(lamp.getSleepTimer()==2);
+  tick=UINT32_MAX;
+  assert(lamp.getSleepTimer()==2);
+  tick=0;
+  assert(lamp.getSleepTimer()==1);
+  tick=59999;
+  assert(lamp.getSleepTimer()==1);
+  tick=60000;
+  assert(lamp.getSleepTimer()==0);
+  tick=60001;
+  assert(lamp.getSleepTimer()==0);
+    tick=10000;
+  }
   myLamp.setBrightness(60, fade_t::off, false);
   assert(myLamp.globalBrightness == 60 && myLamp.saves == 1);
   assert(myLamp.displayWrites == 0 && events == 1); // no flash while powered off

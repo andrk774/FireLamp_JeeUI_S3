@@ -48,6 +48,10 @@ Copyright © 2023 Emil Muratov (vortigont)
 
 #include "gpio_check.hpp"
 #include "log.h"
+#ifdef FIRELAMP_PRO
+#include "display.hpp"
+#include "pin_plan.hpp"
+#endif
 
 
 // Device object placesholders
@@ -242,6 +246,9 @@ void getset_button_gpio(Interface *interf, const JsonVariantConst data, const ch
     for (JsonPairConst kvp : jo)
         dst[kvp.key()] = kvp.value();
 
+#ifdef FIRELAMP_PRO
+    if(!check_peripheral(interf,T_benc_cfg,doc.as<JsonVariantConst>()))return;
+#endif
     embuifs::serialize2file(doc, T_benc_cfg);
 
     JsonVariantConst cfg(dst);
@@ -273,6 +280,9 @@ void getset_encoder_gpio(Interface *interf, const JsonVariantConst data, const c
     for (JsonPairConst kvp : jo)
         dst[kvp.key()] = kvp.value();
 
+#ifdef FIRELAMP_PRO
+    if(!check_peripheral(interf,T_benc_cfg,doc.as<JsonVariantConst>()))return;
+#endif
     embuifs::serialize2file(doc, T_benc_cfg);
 
     JsonVariantConst cfg(dst);
@@ -353,6 +363,9 @@ void getset_dfplayer_device(Interface *interf, const JsonVariantConst data, cons
         for (JsonPairConst kvp : jo)
             dst[kvp.key()] = kvp.value();
 
+#ifdef FIRELAMP_PRO
+        if(!check_peripheral(interf,T_dfplayer_cfg,doc.as<JsonVariantConst>()))return;
+#endif
         embuifs::serialize2file(doc, T_dfplayer_cfg);
 
         JsonVariantConst cfg(dst);

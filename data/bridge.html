@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FireLamp · Сеть и видео</title>
+<style>
+:root{color-scheme:dark;--mint:#84edd0;--dim:#adbfd1;--line:#34465b}
+*{box-sizing:border-box}
+body{margin:auto;padding:clamp(16px,4vw,48px);max-width:1100px;background:#0b1420;color:#f0f6ff;font:16px/1.55 system-ui,sans-serif}
+main{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(350px,100%),1fr))}
+section{background:#152332;border-radius:20px;padding:20px;min-width:0;border:1px solid var(--line)}
+nav,div{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+nav{justify-content:space-between}a,output{color:var(--mint)}output{display:block;margin-top:12px}
+h1{font-size:clamp(28px,4vw,44px);margin:16px 0 0}h2{font-size:20px;margin:0 0 10px}
+input,select,button,pre{background:#0d1927;border:1px solid #4b6075;border-radius:10px;font:inherit;color:inherit;max-width:100%;padding:9px 12px;min-height:44px}
+input{display:block;width:100%}
+select{width:100%;margin-bottom:8px}
+button{cursor:pointer}button:enabled:hover{border-color:var(--mint)}button:disabled{opacity:.55}
+.primary{background:var(--mint);color:#0b1921;font-weight:650}
+label{flex:1;min-width:116px;color:var(--dim)}p,small{color:var(--dim)}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.6 monospace}
+dl{display:grid;grid-template-columns:1fr 1fr;margin:12px 0;gap:8px}
+dt{color:var(--dim);overflow-wrap:anywhere}#conflict{color:#ffbf80}section{overflow-wrap:anywhere}dd{margin:0;text-align:right;overflow-wrap:anywhere}
+[hidden]{display:none!important}
+</style></head>
+<body>
+<nav><a href="/pro.html">← FireLamp</a><a id="wall" href="?view=1">Настенный экран</a></nav>
+<h1>Сеть и видео</h1><p id="status" role="status">Проверяю связь…</p>
+<main>
+<section><h2>Контроллер</h2><dl id="unit"></dl><small id="compat"></small></section>
+<section><h2>Видеопоток</h2><dl id="stream"></dl><button id="block" data-write hidden>Отключить приём</button>
+<small>Потери оцениваются по номерам пакетов. Без нумерации определить их нельзя.</small></section>
+<section><h2>Разводка DMX</h2><div>
+<label>Ширина<input id="w" type="number" value="16" min="1" max="1024"></label>
+<label>Высота<input id="h" type="number" value="16" min="1" max="1024"></label>
+<label>Канал<input id="channel" type="number" value="1" min="1" max="510"></label>
+<label>Вселенная<input id="universe" type="number" value="1" min="0" max="63999"></label>
+</div><output id="range" aria-live="polite"></output><p>Для Art-Net нумерация с нуля, для sACN с единицы. Смещение канала применяется только в первой вселенной.</p></section>
+<section data-write><h2>Сцены браузера</h2>
+<label>Ячейка<select id="slot"></select></label>
+<div><button id="save">Запомнить</button><button class="primary" id="recall">Применить</button></div>
+<p>Ячейка хранит эффект, яркость и питание для этого адреса лампы.</p>
+<label>Эффект<select id="effects"></select></label><button id="apply">Переключить</button>
+<pre id="curl"></pre><output id="result" role="status"></output></section>
+<section id="group" hidden><h2>Группа FLS2</h2>
+<p role="alert" id="conflict" hidden>В группе несколько ведущих. Оставьте передачу без приёма только на одной лампе.</p>
+<dl id="sync"></dl><small>Видны передатчики, от которых за последние 25 секунд приходили пакеты FLS2.</small></section>
+<section id="presets" data-write hidden><h2>Память лампы</h2>
+<p>Сохранённую сцену можно вызвать с другого телефона. В неё входят питание, яркость и эффект или две цветовые зоны.</p>
+<label>Пресет Pro<select id="preset"></select></label>
+<div><button id="store">Сохранить</button><button id="load" class="primary">Вызвать</button></div>
+<output id="saved" role="status"></output></section>
+</main><script src="/bridge.js"></script></body></html>

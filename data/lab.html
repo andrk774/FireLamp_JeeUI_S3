@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#10151d">
+<link rel="manifest" href="/lamp.webmanifest">
+<title>FireLamp · Мастерская</title>
+<style>
+*{box-sizing:border-box}body{--accent:#ffbb86;--muted:#abbad1;margin:auto;max-width:1300px;background:#0d111a;color:#f5f7fc;font:15px/1.5 system-ui;padding:18px clamp(12px,3vw,48px) 70px}
+h1,h2,p{margin:0}h1{letter-spacing:-1px;font-size:clamp(22px,4vw,34px)}h2{font-size:18px}
+header,.row,summary{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap}
+header{margin-bottom:16px}a,output,b{color:var(--accent)}a{text-underline-offset:4px}
+small,p,label{color:var(--muted)}small{display:block;font-size:13px}button,input,select{font:inherit;max-width:100%;min-width:0;min-height:44px;background:#252f42;border:1px solid #374258;color:inherit;border-radius:13px;padding:9px 12px;accent-color:var(--accent)}
+button,summary,select{cursor:pointer}button:hover,select:hover{border-color:var(--accent)}button:disabled{opacity:.5;cursor:default}
+button[aria-pressed=true],.primary{background:var(--accent);color:#181620;font-weight:650;border-color:transparent}
+input[type=number]{width:84px}input[type=checkbox]{vertical-align:middle;min-height:22px;width:18px}input[type=range]{flex:1;padding:0}input[type=color]{padding:4px;width:64px}
+main{display:grid;grid-template-columns:minmax(0,1.06fr) minmax(0,1fr);gap:18px;align-items:start}
+section,details{background:#171f2c;border-radius:20px;border:1px solid #2a3447;padding:18px;min-width:0;margin-bottom:12px}
+section>*+*,details>*+*{margin-top:12px}summary{font-weight:650;cursor:pointer}summary:after{content:'＋';color:var(--accent)}details[open] summary:after{content:'−'}
+label{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}input,select{color:white}
+#stage{position:sticky;top:10px;background:linear-gradient(160deg,color-mix(in srgb,var(--accent) 11%,#171f2c),#141b29 54%);touch-action:pan-y}
+canvas{display:block;width:100%;background:#0b0e17;border-radius:16px}
+#view{touch-action:none;cursor:grab;max-height:48vh;object-fit:contain}
+#view.flat{image-rendering:pixelated;aspect-ratio:1}
+#widgets{min-width:0}.flex>*{flex:1 1 auto}.row.tight{justify-content:start}
+#msg{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#fbecde;color:#291c1a;border-radius:14px;padding:14px 18px;z-index:10;max-width:94vw;width:max-content;pointer-events:none}
+#levels,#graph{height:106px}#metrics{display:grid;grid-template-columns:1fr 1fr;gap:8px}#metrics div{background:#101722;border-radius:12px;padding:12px;overflow-wrap:anywhere}strong{display:block;font-size:18px}
+audio{width:100%}#order div{margin:5px 0;background:#212c3b;border-radius:14px;padding-left:10px;cursor:grab}
+#order button{padding-inline:11px}
+[hidden]{display:none!important}
+@media(max-width:830px){main{grid-template-columns:minmax(0,1fr);gap:0}#stage{position:static}section,details{padding:14px}body{font-size:14px}#view{max-height:340px}button{padding:8px 10px}}
+</style>
+<header><div><h1>FireLamp <b>Мастерская</b></h1><small id="status" role="status">Проверяю подключение…</small></div>
+<div class="row"><a id="radioLink" href="/radio.html" hidden>Радио</a><a href="/pro.html" id="remote">Пульт</a><button id="full">На весь экран</button></div></header>
+<main>
+<section id="stage">
+<div class="row"><h2 id="title">Северное сияние</h2><button id="shape" aria-pressed="true">Цилиндр</button></div>
+<canvas id="view" width="620" height="460" aria-label="Вращайте лампу или коснитесь плоской матрицы"></canvas>
+<div class="row flex"><button id="prev">←</button><button id="pause">Пауза</button><button id="next">→</button><button id="send" class="primary" disabled>На лампу</button></div>
+<small id="tip">Проведите по цилиндру для поворота. В плоском режиме коснитесь воды для создания волн.</small>
+<label>Основной слой <select id="effect"></select></label>
+<label>Второй слой <select id="layer"><option value="">Без наложения</option></select></label>
+<label>Смешивание <input type="range" min="0" max="100" id="mix" value="36"></label>
+<label>Скорость <input type="range" min="10" max="200" id="speed" value="95"></label>
+<div class="row"><label>Оттенок <input id="tone" type="color" value="#49ffcc"></label><label><input type="checkbox" checked id="theme">Цвет темы</label></div>
+<div class="row flex"><button id="save">Запомнить</button><button id="export">Экспорт</button><button id="import">Импорт</button></div>
+<input id="file" type="file" accept=".json" hidden>
+<div id="shelf" class="row tight"></div>
+<small>Сцены выполняются в этой вкладке. Для передачи включите Pro. При выходе из вкладки поток останавливается.</small>
+</section>
+<div id="widgets">
+<details id="remoteRGB"><summary>RGB и ИК-пульт</summary>
+<div id="chip" style="height:58px;border-radius:14px"></div>
+<div id="swatches" style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px"></div>
+<label>R<input type="range" id="red" min="0" max="255" value="255"><output id="rVal"></output></label>
+<label>G<input type="range" id="green" min="0" max="255" value="174"><output id="gVal"></output></label>
+<label>B<input type="range" id="blue" min="0" max="255" value="98"><output id="bVal"></output></label>
+<div class="row"><b id="hexColor"></b><button id="setRGB" class="primary" disabled>Применить RGB</button></div>
+<small id="onDevice"></small>
+<p>ИК-пульт NEC · подключите приёмник на 38 кГц с выходом 3,3 В к свободному входу. В основном интерфейсе откройте «Модули» → «ИК-пульт», укажите GPIO и включите модуль. Выберите «Обучить» и нажмите кнопку в течение 15 с.</p>
+<p>Включите лампу перед выбором цвета. Удерживайте R±, G± или B± для плавной настройки. Повторное нажатие «Гирлянда» или «Светомузыка» меняет рисунок.</p>
+</details>
+<details id="native"><summary>Шоу на лампе · Pro</summary>
+<p id="showStatus">Для запуска нужна новая прошивка Pro</p>
+<label>Режим<select id="kind">
+<option value="1">Гирлянды</option><option value="2">Живой огонь</option><option value="3">Светомузыка</option>
+<option value="4">Ступени</option><option value="5">Рисование светом</option><option value="6">Цвет с датчика</option>
+<option value="7">Однотонный свет</option><option value="8">Закат</option></select></label>
+<label id="varRow">Узор<select id="pattern"></select></label>
+<label id="palRow">Палитра<select id="palette"></select></label>
+<label id="colorRow">Цвет<input id="glow" type="color" value="#ff9944"></label>
+<label id="periodRow">Шаг, мс<input id="period" type="number" min="10" max="2000" value="100"></label>
+<label id="holdRow">Время, с<input id="hold" type="number" min="1" max="3600" value="15"></label>
+<label id="reverseRow"><input type="checkbox" id="reverse">Обратное направление</label>
+<div id="bmpRow"><input id="picture" type="file" accept="image/png,image/jpeg,image/bmp"><canvas id="poster" hidden></canvas></div>
+<small id="modeHint"></small>
+<div class="row flex"><button id="runShow" class="primary" disabled>Запустить</button><button id="endShow" disabled>Снять шоу</button></div>
+<small>Шоу заменяет рисунок и работает без браузера до смены режима или выключения. Запускать при низкой яркости. Гирлянды могут мигать.</small>
+</details>
+<details id="topology"><summary>Карта пикселей</summary>
+<p>Нажимайте клетки в порядке подключения. Первая отмеченная клетка задаёт цвет для логического пикселя 0. Заполните всю карту или выберите шаблон.</p>
+<canvas id="grid" width="480" height="480" aria-label="Карта пикселей"></canvas>
+<output id="mapCount"></output>
+<div class="row flex"><button id="zig">Змейка</button><button id="backMap">Назад</button><button id="resetMap">Очистить</button></div>
+<label><input type="checkbox" id="mapped">Применять к потоку мастерской</label>
+<small>Карта хранится в браузере для текущего размера. Автономные режимы используют разводку прошивки.</small>
+</details>
+<details id="arcade"><summary>Игра · Лови звёзды</summary>
+<p>Перемещайте платформу касанием или стрелками. Поймайте золотую звезду до падения. Три промаха завершают игру.</p>
+<canvas id="game" width="432" height="336" style="touch-action:none"></canvas>
+<div class="row"><output id="score"></output><button id="startGame">Играть</button></div>
+<small>Для игры на матрице запустите игру, затем нажмите «На лампу». На телефоне можно играть отдельно.</small>
+</details>
+<details id="guide" open><summary>Первое включение</summary>
+<svg viewBox="0 0 300 46" width="100%" role="img" aria-label="Отдельное питание ленты, общая земля, сигнал через преобразователь уровня"><g fill="none" stroke="currentColor"><rect x="1" y="3" width="66" height="26" rx="5"/><path d="M67 16H227l-6 -5m6 5 -6 5M30 29v11h226V29"/><rect x="228" y="3" width="71" height="26" rx="5"/></g><g fill="currentColor" font-size="11" text-anchor="middle"><text x="34" y="20">ESP32</text><text x="146" y="11">74AHCT125 → DIN</text><text x="263" y="20">WS · 5 В</text><text x="146" y="36">Общий GND</text></g></svg>
+<p id="step"></p>
+<div class="row"><button id="before">Назад</button><output id="progress"></output><button id="after">Далее</button></div>
+<small>В заголовке виден профиль платы. Для безопасной проверки начните с низкой яркости. Изменения питания требуют отдельной команды.</small>
+</details>
+<details open id="sound"><summary>Музыка и ритм</summary>
+<canvas id="levels" width="320" height="112"></canvas>
+<div class="row"><output id="bpm">Нет данных I2S</output><button id="quiet">Измерить фон</button></div>
+<label>Профиль <select id="preset"><option>Ровный</option><option>Бас</option><option>Вокал</option><option>Высокие</option></select></label>
+<label>Бас <input type="range" min="0" max="200" id="bass" value="100"></label>
+<label>Высокие <input type="range" min="0" max="200" id="high" value="100"></label>
+<label><input type="checkbox" id="gain">Авторегулировка чувствительности</label>
+<div class="row flex"><button id="eq">Применить к I2S</button><button id="clear">Сбросить фон</button></div>
+<label>Метроном, BPM <input type="number" id="tempo" value="90" min="40" max="180"></label>
+<div class="row flex"><button id="metro">Метроном</button><button id="tilt">Наклон телефона</button></div>
+<small>График хранит последние измерения от низких частот слева до высоких справа. Темп оценивается по пикам. Для калибровки соблюдайте тишину около 5 секунд.</small>
+</details>
+<details id="radio"><summary>Радио и карты памяти</summary>
+<input type="url" id="url" aria-label="HTTPS-адрес потока" placeholder="https://…/stream.mp3">
+<button id="tune">Открыть поток</button><audio controls id="player" preload="none"></audio>
+<label>Локальный аудиофайл <input type="file" accept="audio/*" id="song"></label>
+<small>Поток играет через браузер. Источник указывает пользователь.</small>
+<label>DFPlayer · /03/001.mp3–255.mp3 <input type="number" id="track" value="1" min="1" max="255"></label><button id="mp3">Воспроизвести с microSD</button>
+</details>
+<details id="environment"><summary>Датчики и питание</summary>
+<p>Требуется настроенная шина I²C. Подключайте только перечисленные модули с указанными адресами. Выбор сбрасывается после перезагрузки.</p>
+<label><input type="checkbox" data-mask="1">BH1750 · 0x23</label>
+<label><input type="checkbox" data-mask="2">INA226 · 0x40</label>
+<label>Шунт, мОм <input type="number" id="shunt" min="1" max="1000" value="100"></label>
+<label><input type="checkbox" data-mask="4">MPU6050 · 0x68</label>
+<label><input type="checkbox" data-mask="8">SCD40 · 0x62</label>
+<label><input type="checkbox" data-mask="16">TCS34725 · 0x29</label>
+<button id="sensors">Включить выбранные</button>
+<div id="readings"></div>
+<label><input id="adaptive" type="checkbox">Яркость по освещению в этой вкладке</label>
+<label>Предел, % <input id="ceiling" type="number" min="2" max="80" value="30"></label>
+<small>При отсутствии измерений команды не отправляются. Показания тока зависят от шунта.</small>
+</details>
+<details open id="health"><summary>Состояние контроллера</summary>
+<div id="metrics"></div><canvas id="graph" width="320" height="96"></canvas>
+<small>Бирюзовая линия — FPS, оранжевая — крупнейший блок памяти. Масштаб каждой линии определяется её максимумом.</small>
+<div class="row flex"><button id="scan">Тест пикселей</button><button id="stop">Остановить</button></div>
+<label>Номер пикселя <input id="pixel" min="0" max="255" value="0" type="number"></label>
+<small>Визуальная проверка в логическом порядке. До 32 × 32. Для крупных матриц проверяются группы пикселей.</small>
+</details>
+<details id="custom"><summary>Раскладка и справка</summary>
+<p>Перетащите строку или переместите стрелками. Порядок сохраняется в браузере.</p>
+<div id="order"></div>
+<p>Вид сбоку показывает переднюю половину развёртки. Вращайте цилиндр, чтобы увидеть обратную сторону. Для воды и частиц переключитесь на плоский вид. В песке направление задаётся наклоном или касанием.</p>
+<p>В мастерскую загружаются только файлы сцен формата FireLamp 1. Они содержат настройки двух слоёв. Код из файлов не выполняется.</p>
+</details>
+</div></main>
+<div id="msg" role="status" hidden></div>
+<script src="/lab.js"></script></html>

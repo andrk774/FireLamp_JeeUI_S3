@@ -52,7 +52,25 @@ ESP_EVENT_DEFINE_BASE(LAMP_GET_EVENTS);
 ESP_EVENT_DEFINE_BASE(LAMP_STATE_EVENTS);      // declaration of Lamp State publishing events base
 ESP_EVENT_DEFINE_BASE(LAMP_CHANGE_EVENTS);     // declaration of Lamp State change notification events base
 
+#ifdef FIRELAMP_PRO
+#include <atomic>
+#endif
 namespace evt {
+#ifdef FIRELAMP_PRO
+static std::atomic<unsigned> backlog{0}, rejected{0};
+unsigned pending(){return backlog.load();}
+unsigned dropped(){return rejected.load();}
+static void acknowledge(void*,esp_event_base_t,int32_t,void*){
+  unsigned current=backlog.load();
+  while(current && !backlog.compare_exchange_weak(current,current-1)){}
+}
+esp_err_t tracked(esp_event_base_t base,int32_t id,const void* data,size_t size){
+  ++backlog;
+  esp_err_t result=esp_event_post_to(get_hndlr(),base,id,data,size,portMAX_DELAY);
+  if(result!=ESP_OK){++rejected;acknowledge(nullptr,nullptr,0,nullptr);}
+  return result;
+}
+#endif
 
 #define LOOP_EVT_Q_SIZE         16             // events loop queue size (handlers post events to the same loop with portMAX_DELAY, a small queue could deadlock evt task on bursts)
 #define LOOP_EVT_PRIORITY       1              // task priority is same as arduino's loop() to avoid extra context switches
@@ -80,6 +98,10 @@ void start(){
 
   //ESP_ERROR_CHECK(esp_event_loop_create(&levt_cfg, &loop_levt_h));
   esp_err_t err = esp_event_loop_create(&evt_cfg, &hndlr);
+#ifdef FIRELAMP_PRO
+  if (err==ESP_OK)
+    ESP_ERROR_CHECK(esp_event_handler_register_with(hndlr,ESP_EVENT_ANY_BASE,ESP_EVENT_ANY_ID,acknowledge,nullptr));
+#endif
   if (err != ESP_OK) {
     ESP_LOGE(TAG, "event loop creation failed!");
   }

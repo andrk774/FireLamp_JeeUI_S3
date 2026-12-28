@@ -49,6 +49,10 @@ Copyright © 2020 Dmytro Korniienko (kDn)
 #include "components.hpp"
 #include "extra_ui.hpp"
 #include "log.h"
+#ifdef FIRELAMP_PRO
+#include "display.hpp"
+#include "pin_plan.hpp"
+#endif
 
 #ifndef LANG_FILE
 #define LANG_FILE                  "text_res-RUS.h"           // Языковой файл по дефолту
@@ -521,6 +525,9 @@ void getset_gpios(Interface *interf, JsonVariantConst data, const char* action){
 
     LOGD(T_sensors, print, "Saving gpio config");
     // save posted config to file
+#ifdef FIRELAMP_PRO
+    if(!check_peripheral(interf,TCONST_fcfg_gpio,data))return;
+#endif
     embuifs::serialize2file(data, TCONST_fcfg_gpio);
 
     // reboot in 5 sec

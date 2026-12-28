@@ -1,0 +1,4 @@
+[
+  {"name":"Окно","host":"192.168.1.20","x":0,"y":0,"width":16,"height":16,"gain":10,"leader":true},
+  {"name":"Полка","host":"192.168.1.21","x":16,"y":0,"width":16,"height":16,"gain":10,"advance_ms":8}
+]

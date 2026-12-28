@@ -1,0 +1,36 @@
+# Home Assistant package. Replace the chat ID and sender ID with your own.
+script:
+  firelamp_show_choices:
+    alias: Выбрать сцену FireLamp
+    sequence:
+      - action: telegram_bot.send_message
+        data:
+          target: [0]
+          message: Выберите сцену
+          inline_keyboard:
+            - "Чтение:/fl_read, Вечер:/fl_dusk"
+automation:
+  - alias: FireLamp · Выбор из Telegram
+    triggers:
+      - trigger: event
+        event_type: telegram_callback
+    variables:
+      authorized_chat: 0
+      authorized_user: 0
+    conditions:
+      - condition: template
+        value_template: >-
+          {{ authorized_chat != 0 and authorized_user != 0
+             and trigger.event.data.chat_id | int(0) == authorized_chat
+             and trigger.event.data.user_id | int(0) == authorized_user
+             and trigger.event.data.data in ['/fl_read', '/fl_dusk'] }}
+    actions:
+      - action: mqtt.publish
+        data:
+          topic: firelamp_pc/living/set/scene
+          payload: "{{ 'Чтение' if trigger.event.data.data == '/fl_read' else 'Вечер' }}"
+          retain: false
+      - action: telegram_bot.answer_callback_query
+        data:
+          callback_query_id: "{{ trigger.event.data.id }}"
+          message: Команда передана

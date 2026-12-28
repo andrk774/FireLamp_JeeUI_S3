@@ -1,0 +1,9 @@
+{
+  "id": "living",
+  "broker": "192.168.1.2",
+  "lamp": "192.168.1.20",
+  "scenes": {
+    "Чтение": {"effect": 1, "brtpct": 18},
+    "Вечер": {"effect": 7, "brtpct": 9}
+  }
+}

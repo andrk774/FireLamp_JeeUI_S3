@@ -72,21 +72,9 @@ void NightMode::stop(){
   display.setDimmer(1);
 }
 
-void NightMode::_check(){
-  std::time_t now = std::time(nullptr);
-  bool night{false};
-  if (now > TIME_VALID_EPOCH){
-    std::tm t;
-    localtime_r(&now, &t);
-    uint16_t m = t.tm_hour * 60 + t.tm_min;
-    night = _cfg.from < _cfg.to ? (m >= _cfg.from && m < _cfg.to) : (m >= _cfg.from || m < _cfg.to);
-  }
-
-  if (night == _active && display.getDimmer() == (night ? _cfg.div : 1)) return;
-  _active = night;
-  LOGI(T_nightmode, printf, "night mode %s\n", night ? "on" : "off");
-  display.setDimmer(night ? _cfg.div : 1);
-}
+static std::time_t localClockNow(){return std::time(nullptr);}
+static void clockFields(std::time_t *now,std::tm *out){localtime_r(now,out);}
+#include "night_transition.ipp"
 
 void NightMode::mkEmbUIpage(Interface *interf, JsonVariantConst data, const char* action){
   interf->json_frame_interface();

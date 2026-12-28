@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FireLamp · Установка по USB</title>
+<style>
+:root{color-scheme:dark;font:16px/1.55 system-ui;background:#11121d;color:#f6f6ff}
+main{margin:6vh auto;padding:24px;max-width:560px}section{background:#1e2030;border-radius:24px;padding:24px}strong{color:#ffab81}
+button,select{box-sizing:border-box;display:block;width:100%;padding:14px;background:#323349;color:inherit;font:inherit;border:0;border-radius:14px;margin:14px 0}
+button{background:#ffab81;color:#241006;font-weight:700;cursor:pointer}button:disabled{opacity:.5;cursor:default}
+progress{width:100%;accent-color:#ffab81}p{color:#c9ccdb}output{display:block;overflow-wrap:anywhere}
+</style>
+<main><strong>FIRELAMP / USB</strong><h1>Первая установка</h1>
+<section><label>Какая у вас плата?
+<select id="target"><option value="esp32S3_16MiB">Pro · ESP32-S3 N16R8 · 16 МБ</option><option value="esp32_lite">Lite · ESP32 · 4 МБ</option><option value="esp32">Обычная ESP32 · 4 МБ</option></select></label>
+<p>Отсоедините питание ленты и закройте монитор порта. Проверьте маркировку модуля. Установщик сверит чип и объём флеш-памяти. Наличие PSRAM проверяется отдельно.</p>
+<strong>Полная запись заменит настройки, пресеты и файлы.</strong>
+<p>Для обновления с сохранением данных используйте штатное меню лампы. Этот способ подходит для доверенных образов и плат без защиты Flash Encryption и Secure Boot.</p>
+<label><input type="checkbox" id="backup"> Я сохранил нужные данные и согласен на полную перезапись.</label>
+<button id="connect" disabled>Выбрать USB-порт</button>
+<progress id="progress" max="100" value="0"></progress><output role="status" id="info">Загрузка установщика…</output></section>
+<p>Приложение работает локально. Нужен Chrome или Edge на компьютере.</p></main>
+<script type="module" src="./usb.js"></script></html>

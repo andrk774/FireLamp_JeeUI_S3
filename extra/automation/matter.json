@@ -1,0 +1,8 @@
+{
+  "name": "FireLamp",
+  "port": 5540,
+  "filter": {
+    "include": [{"type": "pattern", "value": "light.firelamp"}],
+    "exclude": []
+  }
+}

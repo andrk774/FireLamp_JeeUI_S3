@@ -45,7 +45,12 @@
 #include "gpio_check.hpp"
 #include "log.h"
 
-#define ENCODER_TIMER_PERIOD    250   // encoder poller in ms
+#ifdef FIRELAMP_PRO
+#include "gear_telemetry.hpp"
+#define ENCODER_TIMER_PERIOD 40
+#else
+#define ENCODER_TIMER_PERIOD 250
+#endif
 
 using evt::lamp_t;
 
@@ -102,6 +107,13 @@ void ButtonEventHandler::event_hndlr(void* handler, esp_event_base_t base, int32
 }
 
 void ButtonEventHandler::_btnEventHandler(ESPButton::event_t e, const EventMsg* msg){
+#ifdef FIRELAMP_PRO
+  if(e!=ESPButton::event_t::encCount)gear::buttonPin=int(msg->gpio);
+  if(e==ESPButton::event_t::longRelease){
+    gear::captureButton(millis());
+    if(gear::childLocked.exchange(false))return;
+  }
+#endif
   // ignore all events when button lock is engaged, except when alarm is playing, 'cause alarm is too annoying and could be stopped via button only
   if (_btn_lock && !_alarm)
     return;
@@ -110,11 +122,21 @@ void ButtonEventHandler::_btnEventHandler(ESPButton::event_t e, const EventMsg* 
 
   // if Alarm flag is set, any button event will generate Alarm cancelling event
   if (_alarm){
+#ifdef FIRELAMP_PRO
+    if(e==ESPButton::event_t::encCount && gear::cfg[gear::snooze] && !gear::childLocked){
+      gear::repeatAt=millis()+60000u*gear::cfg[gear::snooze];
+      _enc.last=msg->cntr;
+    }
+#endif
     _alarm = false;
     EVT_POST(LAMP_CHANGE_EVENTS, e2int(evt::lamp_t::alarmStop));
     return;
   }
 
+#ifdef FIRELAMP_PRO
+  gear::buttonEvent(millis(),unsigned(e));
+  if(gear::childLocked)return;
+#endif
   // if encoder is enabled, need to track turns while button is pressed
   if (e == ESPButton::event_t::press)
     _enc.btn = true;
@@ -127,11 +149,19 @@ void ButtonEventHandler::_btnEventHandler(ESPButton::event_t e, const EventMsg* 
     return;
   }
 
+#ifdef FIRELAMP_PRO
+  if(e==ESPButton::event_t::click)gear::clickMs=millis();
+#endif
   // encoder turns with button on hold
   if (e == ESPButton::event_t::encCount && _enc.btn){
-    _enc.mode += msg->cntr - _enc.last;
-    if(_enc.mode < 0) _enc.mode += ENCODER_SWITCH_MODES;
-    _enc.mode %= ENCODER_SWITCH_MODES;
+    int modeStep=int((int64_t(msg->cntr)-_enc.last)%ENCODER_SWITCH_MODES);
+#ifdef FIRELAMP_PRO
+    if(gear::cfg[gear::reverse])modeStep=-modeStep;
+#endif
+    _enc.mode=(_enc.mode+modeStep+ENCODER_SWITCH_MODES)%ENCODER_SWITCH_MODES;
+#ifdef FIRELAMP_PRO
+    gear::encoderMode=unsigned(_enc.mode);
+#endif
     _enc.last = msg->cntr;
     _enc.ignore = true;
     // publish new mode
@@ -142,7 +172,13 @@ void ButtonEventHandler::_btnEventHandler(ESPButton::event_t e, const EventMsg* 
 
   // encoder counter event
   if (e == ESPButton::event_t::encCount){
-    int32_t diff = msg->cntr - _enc.last;
+    int32_t diff = int32_t(uint32_t(msg->cntr)-uint32_t(_enc.last));
+#ifdef FIRELAMP_PRO
+    const uint32_t now=millis(),previous=gear::encoderMs.load();
+    diff=gear::encoder(diff,gear::cfg[gear::reverse],previous?now-previous:1000,
+         _enc.mode==0?gear::cfg[gear::fast]:1);
+    gear::encoderStep=diff;gear::encoderMs=now;
+#endif
     _enc.last = msg->cntr;
     switch(_enc.mode){
       case 1 :
@@ -211,6 +247,10 @@ void ButtonEventHandler::_lmpEventHandler(esp_event_base_t base, int32_t id, voi
         _lamp_pwr = false;
         break;
       case evt::lamp_t::alarmTrigger :
+#ifdef FIRELAMP_PRO
+        gear::alarmTrack=data?*static_cast<int*>(data):0;
+        gear::repeatAt=0;
+#endif
         _alarm = true;
         break;
       case evt::lamp_t::btnLock :
@@ -261,7 +301,7 @@ void PCNT_Encoder::load(JsonVariantConst cfg){
   ESP32Encoder::useInternalWeakPullResistors = cfg[T_pull] ? puType::up : puType::down;
   int32_t gpio_a = cfg[T_A] | -1;
   int32_t gpio_b = cfg[T_B] | -1;
-  if (!gpio_usable(gpio_a) || !gpio_usable(gpio_b)){
+  if (gpio_a==gpio_b || !gpio_usable(gpio_a) || !gpio_usable(gpio_b)){
     LOGE(T_encoder, println, "encoder pins are wrong defined");
     return;
   }

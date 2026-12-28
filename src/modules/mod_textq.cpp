@@ -35,6 +35,7 @@
    <https://www.gnu.org/licenses/>.)
 */
 
+#include "text_encoding.hpp"
 #include "mod_textq.hpp"
 #include "fonts.h"
 #include "EmbUI.h"
@@ -115,7 +116,6 @@ bool TextQRenderer::load_next_msg(){
       // remove message from queue
       msg_pool.erase(i);
       load_next = false;
-      LOGD(T_txtscroll, printf, "id:%u display msg: %s\n", _id, current_msg->msg.c_str());
       load_next = false;
       return true;
     }
@@ -132,12 +132,11 @@ void TextQRenderer::load_msg(JsonArrayConst msg){
 }
 
 void TextQRenderer::enqueueMSG(TextMessage&& msg, bool prepend){
-  if (!_active || msg_pool.size() > DEF_MAX_MGS_Q_LEN){
+  if (!_active || msg_pool.size() >= DEF_MAX_MGS_Q_LEN || !lamp_text::valid(msg.msg)){
     LOGW(T_txtscroll, printf, "id:%u Q disabled or overflowed\n", _id);
     return;
   }
 
-  LOGD(T_txtscroll, printf, "enqueueMSG qid:%u, id:%u, %s\n", _id, msg.id, msg.msg.c_str());
   if (prepend)
     msg_pool.emplace_front(std::make_shared<TextMessage>(std::move(msg)));
   else
@@ -145,11 +144,10 @@ void TextQRenderer::enqueueMSG(TextMessage&& msg, bool prepend){
 }
 
 void TextQRenderer::updateMSG(TextMessage&& msg, bool enqueue){
-  if (!_active) return;
+  if (!_active || !lamp_text::valid(msg.msg)) return;
 
   for (auto &m : msg_pool){
     if (m->id == msg.id){
-      LOGD(T_txtscroll, printf, "updateMSG qid:%u, id:%u, %s\n", _id, m->id, msg.msg.c_str());
       auto p = std::make_shared< TextMessage > (std::move(msg));
       m.swap(p);
       return;
@@ -168,7 +166,6 @@ void TextQRenderer::requeue_counter(){
   if (current_msg->cnt){
     // need to redisplay the message again later, enqueue it
     current_msg->last_displayed = millis();
-    LOGV(T_txtscroll, printf, "requeue: %s\n", current_msg->msg.c_str());
     msg_pool.push_back(current_msg);
   }
   load_next = true;
@@ -590,7 +587,6 @@ void ModTextDisplay::embui_send_msg(Interface *interf, JsonVariantConst data, co
   JsonVariantConst v = data[P_text];
   if (v.is<const char*>() && !v.isNull()){
     TextMessage m(v.as<const char*>(), data[T_cnt] | 1, data[T_interval], data[T_duration], data[P_id] | 0);
-    LOGD(T_txtscroll, printf, "New msg:%s\n", m.msg.c_str());
     if (data[T_update])
       updateMSG(std::move(m), data[T_stream_id]);
     else

@@ -1,0 +1,129 @@
+#define FIRELAMP_PRO
+#define LAMP_FEATURE_MIC
+#include <ArduinoJson.h>
+#include <cassert>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include "audio.hpp"
+
+namespace audio{
+  bool active(){return true;}
+  AudioData get(){return {};}
+}
+enum {MALLOC_CAP_DMA,HTTP_GET,HTTP_POST};
+uint32_t millis(){return 123456;}
+uint32_t heap_caps_get_free_size(int){return 60000;}
+uint32_t heap_caps_get_largest_free_block(int){return 58000;}
+enum class engine_t{ws2812,hub75};
+struct {
+  bool on=false;
+  bool getPwr(){return on;}
+}myLamp;
+struct {
+  struct Frame {
+    unsigned w()const{return 2;}
+    unsigned h()const{return 2;}
+  } f;
+  engine_t type=engine_t::ws2812;
+  bool currentLimited(){return false;}
+  Frame* getCanvas(){return &f;}
+  engine_t get_engine_type(){return type;}
+}display;
+struct AsyncWebServerRequest {
+  int code=0;
+  bool minimal=false;
+  std::string out;
+  bool hasParam(const char*){return minimal;}
+  size_t write(const uint8_t* ptr,size_t n){out.append((const char*)ptr,n);return n;}
+  size_t write(uint8_t v){out+=char(v);return 1;}
+  void addHeader(const char*,const char*){}
+  AsyncWebServerRequest* beginResponseStream(const char*){return this;}
+  void send(AsyncWebServerRequest*){code=200;}
+  void send(int n,const char* =nullptr,const char* =nullptr){code=n;}
+};
+struct AsyncCallbackJsonWebHandler {
+  template<typename T>AsyncCallbackJsonWebHandler(const char*,T){}
+  void setMethod(int){}
+  void setMaxContentLength(unsigned n){assert(n>=4096*4+100);}
+};
+struct Server {
+  void addHandler(AsyncCallbackJsonWebHandler*){}
+  template<class T>void on(const char*,int,T){}
+};
+struct {Server server;}embui;
+
+#include "gear_api.hpp"
+
+int apply(JsonDocument& doc){
+  AsyncWebServerRequest req;
+  auto body=doc.as<JsonVariant>();
+  gear::command(&req,body);
+  return req.code;
+}
+int main(){
+  gear::restore();
+  gear::registerApi();
+  AsyncWebServerRequest req;
+  gear::status(&req);
+  JsonDocument d;
+  assert(req.code==200&&!deserializeJson(d,req.out));
+  assert(d["bands"].size()==16 && d["ages"].size()==5 && d["w"]==2);
+  JsonDocument settings;
+  for(const auto &option:gear::options){
+    assert(d[option.key]==option.initial);
+    settings[option.key]=d[option.key];
+  }
+  settings["rise"]=1500;
+  assert(apply(settings)==422);
+  settings["save"]=true;settings["thermal"]=1;
+  assert(apply(settings)==422 && gear::cfg[gear::rise]==0);
+  settings["thermal"]=35;
+  assert(apply(settings)==200 && gear::cfg[gear::rise]==1500);
+  settings["r"]=120;
+  assert(apply(settings)==422 && gear::cfg[gear::red]==100);
+  JsonDocument mode;
+  mode["test"]=6;
+  assert(apply(mode)==409 && !gear::pattern);
+  myLamp.on=true;
+  assert(apply(mode)==200 && gear::pattern==6 && gear::until==millis()+3000);
+  mode["test"]=0;
+  assert(apply(mode)==200 && !gear::pattern);
+  JsonDocument layout;
+  layout["map"]="000100030002ffff";
+  layout["w"]=2;layout["h"]=2;
+  assert(apply(layout)==200 && gear::routing.indices[0]==1);
+  layout["map"]="0000000100010002";
+  assert(apply(layout)==422 && gear::routing.indices[0]==1);
+  display.type=engine_t::hub75;
+  assert(apply(layout)==409);
+  layout["map"]="";
+  assert(apply(layout)==200 && !gear::routing.indices);
+  mode["test"]=7;
+  assert(apply(mode)==409);
+  mode["test"]=6;assert(apply(mode)==409);
+  gear::panelFull=7000;gear::panelCap=2000;
+  mode["level"]=17;assert(apply(mode)==422);
+  mode["level"]=4;assert(apply(mode)==200&&gear::testLevel==4);
+  display.type=engine_t::ws2812;
+  JsonDocument limits;
+  assert(!deserializeJson(limits,R"({"lines":[{"n":4,"ma":240,"r":100,"g":100,"b":90}]})"));
+  assert(apply(limits)==200&&gear::feeds.used==1);
+  limits["lines"][0]["n"]=3;assert(apply(limits)==422);
+  limits["lines"][0]["n"]=4;limits["lines"][0]["b"]=101;assert(apply(limits)==422);
+  assert(gear::feeds.list[0].b==90);
+  JsonDocument trigger;
+  trigger["trace"]=true;assert(apply(trigger)==409);
+  gear::buttonPin=7;assert(apply(trigger)==200&&gear::traceRequested);
+  trigger.clear();trigger["scan"]=true;assert(apply(trigger)==200&&gear::scanRequested);
+  gear::output=37;gear::captureButton(938);
+  AsyncWebServerRequest snap;gear::status(&snap);
+  assert(!deserializeJson(d,snap.out)&&d["snapshot"]["at"]==938&&d["snapshot"]["out"]==37);
+  trigger.clear();trigger["lock"]=true;assert(apply(trigger)==200);
+  assert(gear::childLocked&&apply(mode)==423&&apply(settings)==423);
+  AsyncWebServerRequest brief;
+  brief.minimal=true;
+  gear::status(&brief);
+  assert(!deserializeJson(d,brief.out) && d.size()==5 && d["uptime"]==millis());
+  puts("Gear API: settings, readback, rejected values, pattern duration, low traffic events and map replacement passed");
+}

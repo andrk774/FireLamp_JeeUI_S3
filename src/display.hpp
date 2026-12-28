@@ -45,7 +45,7 @@ A header file for LED output devices, backends and buffers
 #include "ledstripe.hpp"
 #include "ArduinoJson.h"
 
-#define FASTLED_CURRENT_LIMIT (2000U)                       // лимит по току для адресных лент в миллиамперах, 0 - выключить лимит
+#define FASTLED_CURRENT_LIMIT (2000U)                       // лимит по току для адресных лент в миллиамперах, 0 - использовать значение по умолчанию
 #define DEFAULT_TEXT_COLOR  54000
 
 enum class engine_t:uint8_t  {
@@ -85,11 +85,12 @@ struct TextBitMapCfg {
 // My LED engine controller
 class LEDDisplay {
 
-    engine_t _etype;        // type of backend to use
+    engine_t _etype{engine_t::ws2812};        // type of backend to use
     int _gpio{-1};          // fastled gpio
     uint32_t fastled_current_limit{FASTLED_CURRENT_LIMIT};      // Led strip current limit
     EOrder _color_ordr;     // FastLED color order for sw stripes
     uint8_t _brt{32};       // backend engine brightness, if supported
+    bool _currentLimited{false};
     uint8_t _dim{1};        // brightness divider (i.e. night mode), effective brightness is _brt / _dim
 
     // brightness value with divider applied
@@ -99,7 +100,7 @@ class LEDDisplay {
     uint32_t _pwr_full{0}, _pwr_limit{0};
     uint8_t _brt_applied{0};    // brightness actually applied to the engine by power limiter
     // estimate HUB75 panel current and limit brightness for the current frame
-    void _hub75_pwr_limit();
+    void _hub75_pwr_limit(uint8_t target);
 #endif
 
     // flag marking use of a double buffer
@@ -145,6 +146,19 @@ public:
 
     const LedTiles& getLayout() const { return tiles; } 
 
+    bool currentLimited() const { return _currentLimited; }
+    // This is the command sent to the engine, not a photometer reading.
+    uint8_t engineBrightness() const {
+#ifdef LAMP_FEATURE_PWRLIMIT
+#ifdef FIRELAMP_PRO
+        return _brt_applied;
+#else
+        if (_etype == engine_t::hub75) return _brt_applied;
+#endif
+#endif
+        return _brt_dimmed();
+    }
+
     // get FastLED gpio
     int getGPIO() const { return _gpio; }
 
@@ -166,6 +180,7 @@ public:
     void setColorOrder(int order);
 
     // Update LED stripe topology and sizing
+    bool fitsStripe(unsigned w,unsigned h,unsigned nx,unsigned ny) const;
     void updateStripeLayout(uint16_t w, uint16_t h, uint16_t wcnt, uint16_t hcnt,
                             bool tsnake, bool tvert, bool tvmirr, bool thmirr,
                             bool snake, bool vert, bool vmirr, bool hmirr

@@ -1,0 +1,5 @@
+# Merge into configuration.yaml after configuring Yandex Smart Home for HA.
+yandex_smart_home:
+  filter:
+    include_entities:
+      - light.firelamp

@@ -119,7 +119,7 @@ void OmniCron::load_cfg(JsonVariantConst cfg){
     );
 
     if (t.active != omni_task_t::active_t::disabled){
-      LOGV(T_crontab, printf, "add task:%u, tab:%s\n", t.tid, t.descr.data());
+      LOGV(T_crontab, printf, "add task:%u\n", t.tid);
       t.tid = _cronos.addCallback(e[T_crontab], [this](cronos_tid id, void* arg){ _cron_callback(id, arg); });
 
       // parse commands and add it to actions container for the specified tid

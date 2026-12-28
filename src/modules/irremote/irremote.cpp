@@ -16,6 +16,11 @@
 */
 
 #include "irremote.hpp"
+#include "remote_rgb.hpp"
+#include "radio_fw.hpp"
+#ifdef FIRELAMP_PRO
+#include "gear_telemetry.hpp"
+#endif
 #include "lamp.h"
 #include "components.hpp"
 #include "esp_timer.h"
@@ -45,20 +50,59 @@ static constexpr std::array<const char*, static_cast<size_t>(IRRemote::action_t:
   "🎲 Случайный эффект",
   "🟔 Демо вкл/выкл",
   "💤 Таймер сна 30 мин",
-  "🕰 Часы вкл/выкл"
+  "🕰 Часы вкл/выкл",
+#ifdef FIRELAMP_PRO
+  "Красный", "Зелёный", "Синий", "Белый", "Тёплый белый",
+  "Оранжевый", "Жёлтый", "Мята", "Бирюзовый", "Голубой", "Фиолетовый", "Розовый",
+  "R +", "R −", "G +", "G −", "B +", "B −",
+  "Гирлянда / следующий узор", "Огонь", "Светомузыка / сменить вид",
+  "Ступени вверх", "Ступени вниз", "Закат 15 мин", "Цвет датчика", "Завершить шоу",
+#ifdef LAMP_FEATURE_RADIO
+  "Радио вкл/выкл", "Радио назад", "Радио вперёд", "Радио тише", "Радио громче",
+#endif
+#endif
 };
+
+#ifdef FIRELAMP_PRO
+void IRRemote::_snapshot() const {
+  std::lock_guard<std::mutex> lock(gear::stateMutex);
+  gear::keyCount=0;
+  for(size_t i=1;i<_codes.size() && gear::keyCount<gear::keys.size();++i)
+    if(_codes[i])gear::keys[gear::keyCount++]={action_names[i],_codes[i]};
+}
+#endif
 
 IRRemote::IRRemote() : GenericModule(T_irremote){
   embui.action.add(A_ir_learn, [this](Interface *interf, JsonVariantConst data, const char* action){
+#ifdef FIRELAMP_PRO
+    if(gear::childLocked)return;
+#endif
     unsigned a = data.as<unsigned>();
-    if (!a || a >= e2int(action_t::count)) return;
+    if(!a){_learn=action_t::none;_publish("обучение отменено");return;}
+#ifdef FIRELAMP_PRO
+    if(a==255 && _hasUndo){
+      _learn=action_t::none;_codes=_before;_hasUndo=false;_snapshot();save();
+      _publish("раскладка восстановлена");return;
+    }
+#endif
+    if (a >= e2int(action_t::count)) return;
     _learn = static_cast<action_t>(a);
     _learn_until = millis() + IR_LEARN_TIMEOUT;
     _publish("нажмите кнопку на пульте...");
   });
   embui.action.add(A_ir_clear, [this](Interface *interf, JsonVariantConst data, const char* action){
+#ifdef FIRELAMP_PRO
+    if(gear::childLocked)return;
+#endif
     unsigned a = data.as<unsigned>();
-    if (a < _codes.size()) _codes[a] = 0;
+    if(!a||a>=_codes.size())return;
+#ifdef FIRELAMP_PRO
+    _before=_codes;_hasUndo=true;
+#endif
+    _codes[a]=0;
+#ifdef FIRELAMP_PRO
+    _snapshot();
+#endif
     save();
     if (interf) mkEmbUIpage(interf, {}, NULL);
   });
@@ -74,10 +118,16 @@ void IRRemote::load_cfg(JsonVariantConst cfg){
   bool running = _task_h;
   stop();
   _gpio = cfg[T_gpio] | -1;
-  _codes.fill(0);
-  JsonArrayConst codes = cfg[T_codes];
-  for (size_t i = 0; i < codes.size() && i < _codes.size(); ++i)
-    _codes[i] = codes[i];
+  // The GPIO form contains no codes. Only a saved code table replaces bindings.
+  if (cfg[T_codes].is<JsonArrayConst>()){
+    _codes.fill(0);
+    JsonArrayConst codes = cfg[T_codes];
+    for (size_t i = 1; i < codes.size() && i < _codes.size(); ++i)
+      _codes[i] = codes[i];
+  }
+#ifdef FIRELAMP_PRO
+  _snapshot();
+#endif
   if (running) start();
 }
 
@@ -96,9 +146,17 @@ void IRRemote::start(){
   _q = xQueueCreate(8, sizeof(uint32_t));
   if (!_q) return;
   _run = true;
-  xTaskCreate(IRRemote::_task, "irremote", IR_TASK_STACK, this, IR_TASK_PRIO, &_task_h);
+  _last_edge=0;_last_frame=0;_rx=false;
+  if (xTaskCreate(IRRemote::_task, "irremote", IR_TASK_STACK, this, IR_TASK_PRIO, &_task_h)!=pdPASS){
+    _run=false;vQueueDelete(_q);_q=nullptr;return;
+  }
   pinMode(_gpio, INPUT_PULLUP);
+#ifdef FIRELAMP_PRO
+  _change=0;_rc5={};
+  attachInterruptArg(_gpio, IRRemote::_isr, this, CHANGE);
+#else
   attachInterruptArg(_gpio, IRRemote::_isr, this, FALLING);
+#endif
   LOGI(T_irremote, printf, "started on gpio %d\n", _gpio);
 }
 
@@ -127,6 +185,21 @@ void IRRemote::stop(){
 void IRAM_ATTR IRRemote::_isr(void* arg){
   IRRemote *self = static_cast<IRRemote*>(arg);
   int64_t now = esp_timer_get_time();
+#ifdef FIRELAMP_PRO
+  const bool low=digitalRead(self->_gpio)==LOW;
+  const uint32_t elapsed=uint32_t(now-self->_change);
+  self->_change=now;
+  if(gear::cfg.value[gear::rc5Mode].load(std::memory_order_relaxed)){
+    if(auto frame=self->_rc5.edge(elapsed,low)){
+      uint32_t item=0x52430000u|frame;
+      BaseType_t woken=pdFALSE;
+      xQueueSendFromISR(self->_q,&item,&woken);
+      if(woken)portYIELD_FROM_ISR();
+    }
+    self->_rx=false;self->_last_frame=0;return;
+  }
+  if(!low)return;
+#endif
   uint32_t d = now - self->_last_edge;
   self->_last_edge = now;
 
@@ -155,7 +228,8 @@ void IRAM_ATTR IRRemote::_isr(void* arg){
   else if (d > 1800 && d < 2700) self->_data |= 1UL << self->_bits;   // 1
   else { self->_rx = false; return; }                       // noise
 
-  if (++self->_bits != 32) return;
+  self->_bits = self->_bits + 1;
+  if (self->_bits != 32) return;
   self->_rx = false;
 
   uint32_t code = self->_data;
@@ -169,9 +243,21 @@ void IRAM_ATTR IRRemote::_isr(void* arg){
 
 void IRRemote::_loop(){
   uint32_t code, last{0};
+#ifdef FIRELAMP_PRO
+  uint32_t previousRC5=0,previousTime=0;
+#endif
   while (_run){
     if (xQueueReceive(_q, &code, portMAX_DELAY) != pdTRUE || !_run) continue;
-    if (code & IR_REPEAT_FLAG){
+#ifdef FIRELAMP_PRO
+    if((code>>16)==0x5243){
+      const uint32_t now=millis();
+      const bool repeat=previousRC5==code && now-previousTime<220;
+      previousRC5=code;previousTime=now;last=0;
+      _on_code(gear::RC5::binding(code),repeat);
+      continue;
+    }
+#endif
+    if (code == IR_REPEAT_FLAG){ // sentinel fails NEC command complement check
       if (last) _on_code(last, true);
       continue;
     }
@@ -184,6 +270,9 @@ void IRRemote::_loop(){
 }
 
 void IRRemote::_on_code(uint32_t code, bool repeat){
+#ifdef FIRELAMP_PRO
+  if(gear::childLocked){_learn=action_t::none;return;}
+#endif
   if (!repeat){
     LOGD(T_irremote, printf, "code: %08lx\n", code);
     _last_code = code;
@@ -191,10 +280,18 @@ void IRRemote::_on_code(uint32_t code, bool repeat){
 
   // learning mode
   if (_learn != action_t::none && !repeat){
-    if (millis() < _learn_until){
-      // a key could be bound to one action only
-      for (auto &c : _codes) if (c == code) c = 0;
+    if (int32_t(_learn_until - millis()) > 0){
+      // Never silently steal a binding from another action.
+      for(size_t i=1;i<_codes.size();++i)if(_codes[i]==code&&i!=size_t(_learn)){
+        _learn=action_t::none;_publish("уже назначено, сначала удалите привязку");return;
+      }
+#ifdef FIRELAMP_PRO
+      _before=_codes;_hasUndo=true;
+#endif
       _codes[e2int(_learn)] = code;
+#ifdef FIRELAMP_PRO
+      _snapshot();
+#endif
       _learn = action_t::none;
       save();
       _publish("кнопка сохранена");
@@ -203,17 +300,51 @@ void IRRemote::_on_code(uint32_t code, bool repeat){
     _learn = action_t::none;
   }
 
-  for (size_t i = 1; i != _codes.size(); ++i){
-    if (_codes[i] == code){
-      _exec(static_cast<action_t>(i), repeat);
-      break;
-    }
+  const uint32_t now=millis();
+  auto phase=_key.update(now,code,repeat);
+  size_t index=0;
+  for(size_t i=1;i<_codes.size();++i)if(_codes[i]==code){index=i;break;}
+#ifdef FIRELAMP_PRO
+  {
+    std::lock_guard<std::mutex> lock(gear::stateMutex);
+    gear::phase=phase;gear::lastRemote=code;gear::remoteTime=now;
+    gear::action=action_names[index];
   }
-  if (!repeat) _publish();
+#endif
+  if(index){
+    const auto key=static_cast<action_t>(index);
+    bool again=repeat || phase!=gear::Key::press;
+    if(key==action_t::pwrtoggle){
+      if(again || (_lastToggle && now-_lastToggle<500))return;
+      _lastToggle=now;
+    }
+#ifdef FIRELAMP_PRO
+    if(!again && gear::cfg[gear::feedback] && myLamp.getPwr()){
+      gear::feedbackUntil=now+240;gear::refresh=true;
+    }
+#endif
+    _exec(key,again);
+  }
+  if (!repeat) _publish(action_names[index]);
 }
 
 void IRRemote::_exec(action_t a, bool repeat){
-  // only brightness keys support autorepeat on key hold
+#ifdef FIRELAMP_PRO
+  static_assert(unsigned(action_t::endShow)-unsigned(action_t::red)==unsigned(studio::Remote::end));
+#ifdef LAMP_FEATURE_RADIO
+  if(a>=action_t::radioToggle && a<action_t::count) {
+    if(!repeat||a>=action_t::radioDown)radio_fw::remote(unsigned(a)-unsigned(action_t::radioToggle));
+    return;
+  }
+#endif
+  if(a>=action_t::red && a<=action_t::endShow){
+    auto key=studio::Remote(unsigned(a)-unsigned(action_t::red));
+    if(!repeat||studio::adjust(key))studio::remoteAction(key);
+    return;
+  }
+  if(!repeat && (a==action_t::next||a==action_t::prev||a==action_t::rnd||a==action_t::demo))
+    studio::remoteCancel();
+#endif
   if (repeat && a != action_t::brtup && a != action_t::brtdown) return;
 
   switch (a){
@@ -268,12 +399,24 @@ void IRRemote::_publish(const char* msg){
 void IRRemote::mkEmbUIpage(Interface *interf, JsonVariantConst data, const char* action){
   interf->json_frame_interface();
   interf->json_section_main("set_modcfg_irremote", "📺 ИК-пульт");
+#ifdef FIRELAMP_PRO
+  interf->comment(gear::cfg[gear::rc5Mode]?"Активен RC5. Обучите кнопки, одиночные нажатия и повторы различаются автоматически.":"Активен NEC. Для пульта Philips RC5 выберите RC5 в настройках оборудования.");
+#else
   interf->comment("ИК-приемник (VS1838B, TSOP и т.п.) с выходом на GPIO. Поддерживается протокол NEC. Для назначения кнопки нажмите \"Обучить\" напротив действия, затем кнопку на пульте.");
+#endif
   interf->number_constrained(T_gpio, _gpio, "GPIO ИК-приемника (-1 - отключен)", 1, -1, 48);
   interf->spacer("Кнопки пульта");
   interf->comment(A_ir_status, "последний код: -");
+  interf->button_value(button_t::generic,A_ir_learn,0,"Отменить обучение");
+#ifdef FIRELAMP_PRO
+  interf->button_value(button_t::generic,A_ir_learn,255,"Вернуть прошлую раскладку");
+#endif
   char buff[12];
   for (size_t i = 1; i != _codes.size(); ++i){
+#ifdef FIRELAMP_PRO
+    if(i==unsigned(action_t::red))interf->spacer("RGB · включите лампу перед выбором");
+    if(i==unsigned(action_t::garland))interf->spacer("Шоу на лампе");
+#endif
     interf->json_section_line();
       String lbl(action_names[i]);
       lbl += ": ";

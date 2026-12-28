@@ -1,0 +1,71 @@
+# Home Assistant package for a dedicated Pro stair lamp and a paired room lamp.
+# Replace IP addresses and entity IDs. Automations stay off until enabled.
+input_boolean:
+  firelamp_stairs:
+    name: FireLamp · подсветка лестницы
+  firelamp_pair:
+    name: FireLamp · повторять цвет
+rest_command:
+  firelamp_wake_stairs:
+    url: "http://192.168.1.42/cmd?on=1&brtpct=15"
+  firelamp_step:
+    url: "http://192.168.1.42/studio"
+    method: POST
+    content_type: application/json
+    payload: >-
+      {{ dict(op='show',mode=4,variant=0,period=130,hold=18,color='ffb45f',reverse=from_top) | to_json }}
+  firelamp_sleep_stairs:
+    url: "http://192.168.1.42/cmd?off=1"
+  firelamp_pair_color:
+    url: "http://192.168.1.43/studio"
+    method: POST
+    content_type: application/json
+    payload: >-
+      {{ dict(op='show',mode=7,variant=0,period=100,hold=1,color=shade|string,reverse=false) | to_json }}
+automation:
+  - alias: FireLamp · два датчика на лестнице
+    id: firelamp_steps_both_ends
+    mode: restart
+    trigger:
+      - platform: state
+        entity_id: binary_sensor.stairs_top
+        to: 'on'
+        id: top
+      - platform: state
+        entity_id: binary_sensor.stairs_bottom
+        to: 'on'
+        id: bottom
+    condition:
+      - condition: state
+        entity_id: input_boolean.firelamp_stairs
+        state: 'on'
+      - condition: numeric_state
+        entity_id: sensor.stair_lux
+        below: 25
+    action:
+      - service: rest_command.firelamp_wake_stairs
+      - delay: "00:00:01"
+      - service: rest_command.firelamp_step
+        data:
+          from_top: "{{ trigger.id == 'top' }}"
+      - delay: "00:00:22"
+      - service: rest_command.firelamp_sleep_stairs
+  - alias: FireLamp · передать цвет второй лампе
+    id: firelamp_paired_color
+    mode: restart
+    trigger:
+      - platform: state
+        entity_id: light.source_rgb
+        attribute: rgb_color
+    condition:
+      - condition: state
+        entity_id: input_boolean.firelamp_pair
+        state: 'on'
+      - condition: template
+        value_template: "{{ is_state('light.source_rgb','on') and state_attr('light.source_rgb','rgb_color') is not none }}"
+    action:
+      - delay:
+          milliseconds: 400
+      - service: rest_command.firelamp_pair_color
+        data:
+          shade: "{{ '%02x%02x%02x' | format(*state_attr('light.source_rgb','rgb_color')) }}"

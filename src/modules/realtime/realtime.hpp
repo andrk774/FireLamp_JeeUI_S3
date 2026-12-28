@@ -19,6 +19,10 @@
 #include "modules/mod_manager.hpp"
 #include "display.hpp"
 #include "AsyncUDP.h"
+#include <atomic>
+#ifdef FIRELAMP_PRO
+#include "bridge_stream.hpp"
+#endif
 
 /**
  * @brief Realtime UDP pixel stream receiver
@@ -38,6 +42,18 @@ class RealtimeReceiver : public GenericModule {
     bool autopwr{true};
   };
 
+#ifdef FIRELAMP_PRO
+  bridge::Stream _stream;
+  std::vector<CRGB> _next;
+  uint32_t _since{},_frames{};
+  bool _multicast=false;
+  unsigned _joined=0,_firstGroup=0;
+  uint32_t _lastMulticast{};
+  void _leaveGroups();
+  unsigned _channel{1},_reserve{0},_prefer{0};
+  void _packet(AsyncUDPPacket &pkt,bridge::Stream::Protocol type,unsigned weight,
+               unsigned sequence,unsigned index,const uint8_t *bytes,size_t len);
+#endif
   RealtimeCfg _cfg;
   AsyncUDP _udp_e131, _udp_artnet, _udp_ddp;
 
@@ -67,6 +83,17 @@ class RealtimeReceiver : public GenericModule {
   void load_cfg(JsonVariantConst cfg) override;
 
 public:
+  // Only one realtime module can own the overlay.
+  inline static std::atomic<uint32_t> last_data{0}, timeout_ms{2500};
+  static bool active(){
+    const uint32_t last = last_data.load();
+    return last && uint32_t(millis()-last) <= timeout_ms.load();
+  }
+#ifdef FIRELAMP_PRO
+  inline static std::atomic<uint32_t> source{},proto{},fps{},lost{},stale{},incomplete{},lastPacket{};
+  inline static std::atomic<bool> blocked{};
+  inline static std::atomic<unsigned> groups{};
+#endif
   RealtimeReceiver();
   ~RealtimeReceiver();
 

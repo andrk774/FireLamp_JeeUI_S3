@@ -27,6 +27,8 @@ class MicI2S : public GenericModule {
 
   struct MicCfg {
     int sck{-1}, ws{-1}, sd{-1};
+    bool right{false};
+    unsigned window{512};
     uint32_t gain{8};
     uint32_t noise{10};         // noise floor, percents
   };

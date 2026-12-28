@@ -37,6 +37,10 @@
 
 //#include <format>
 #include "weather.hpp"
+#include <algorithm>
+#ifdef FIRELAMP_PRO
+#include "gear_weather.hpp"
+#endif
 #include "components.hpp"
 #include "modules/mod_textq.hpp"
 #include "HTTPClient.h"
@@ -70,8 +74,16 @@ void ModWeatherSource::_getOpenWeather(){
     return;
   }
   
+#ifdef FIRELAMP_PRO
+  gear::recoverWeather(_weathercfg.city_id);
+#endif
+  // Do not hammer the provider on malformed responses or a short scheduler tick.
+  if(getInterval()<60000) setInterval(60000);
   // no WiFi connection - skip update
   if (!WiFi.isConnected()){
+#ifdef FIRELAMP_PRO
+    gear::failedWeather();
+#endif
     LOGW(T_weather, println, "no WiFi conn");
     return;
   }
@@ -97,9 +109,12 @@ void ModWeatherSource::_getOpenWeather(){
 
   HTTPClient http;
   http.begin(url.c_str());
-  LOGV(T_weather, printf, "fetch: %s\n", url.c_str());
+  // URL contains the API key. Never log it.
   int code = http.GET();
   if (code != HTTP_CODE_OK) {
+#ifdef FIRELAMP_PRO
+    gear::failedWeather();
+#endif
     std::string m("Weather HTTP code:");
     m += std::to_string(code);
     LOGE(T_txtscroll, println, m.c_str());
@@ -110,10 +125,10 @@ void ModWeatherSource::_getOpenWeather(){
 
     // some HTTP error
     if (_weathercfg.retry){
-      setInterval(getInterval() + DEF_WEATHER_RETRY);
+      setInterval(std::min<uint32_t>(3600000u,getInterval() + DEF_WEATHER_RETRY));
     } else {
       _weathercfg.retry = true;
-      setInterval(DEF_WEATHER_RETRY);
+      setInterval(60000);
     }
     return;
   }
@@ -121,11 +136,20 @@ void ModWeatherSource::_getOpenWeather(){
   JsonDocument doc;
   if ( deserializeJson(doc, *http.getStreamPtr()) != DeserializationError::Ok ){
     LOGI(T_weather, println, "Ошибка разбора JSON ответа");
-    LOGD(T_weather, println, http.getString().c_str());
+#ifdef FIRELAMP_PRO
+    gear::failedWeather();
+#endif
    return;
   }
   http.end();
 
+  if(!doc[T_name].is<const char*>() || !doc[T_weather][0][T_description].is<const char*>() ||
+      !doc[P_main]["temp"].is<float>()){
+#ifdef FIRELAMP_PRO
+    gear::failedWeather();
+#endif
+    return;
+  }
   std::string pogoda;
   pogoda.reserve(128);
   pogoda += doc[T_name].as<const char*>();
@@ -135,7 +159,14 @@ void ModWeatherSource::_getOpenWeather(){
 
 // Температура
   pogoda += "Температура: ";
-  int t = int(doc[P_main]["temp"].as<float>() + 0.5);
+  float temperature=doc[P_main]["temp"].as<float>();
+  if(!(temperature>=-100 && temperature<=80)){
+#ifdef FIRELAMP_PRO
+    gear::failedWeather();
+#endif
+    return;
+  }
+  int t = int(lroundf(temperature));
   if (t > 0)
     pogoda += "+";
   pogoda += std::to_string(t);
@@ -179,7 +210,19 @@ void ModWeatherSource::_getOpenWeather(){
     pogoda += std::to_string(localtime(&sun)->tm_min);
   }
 
-  LOGI(T_weather, println, pogoda.c_str());
+#ifdef FIRELAMP_PRO
+  gear::weather(pogoda,t,millis());
+  gear::storeWeather(_weathercfg.city_id,pogoda,t);
+  time_t stamp=time(nullptr);
+  tm local{};
+  const bool frost=stamp>=1704067200 && localtime_r(&stamp,&local)
+                   && gear::frostDue(local.tm_hour,gear::cfg[gear::frostHour],t);
+  {
+    std::lock_guard<std::mutex> lock(gear::stateMutex);
+    gear::frostWarning=frost;
+  }
+  if(frost)pogoda.insert(0,"Возможны заморозки. ");
+#endif
 
   // update message
   TextMessage m2(std::move(pogoda), _repeat_cnt, _repeat_interval, 0, _msg_id);
@@ -198,7 +241,7 @@ void ModWeatherSource::load_cfg(JsonVariantConst cfg){
   if (cfg[T_apikey].is<const char*>())
     _weathercfg.apikey =  cfg[T_apikey].as<const char*>();
 
-  _weathercfg.refresh = (cfg[T_refresh] | 1) * 3600000;
+  _weathercfg.refresh = std::clamp(cfg[T_refresh] | 1,1,24) * 3600000u;
 
   _scroller_id = cfg[T_destination];
   _repeat_cnt = cfg[T_repeat] | -1;
@@ -327,7 +370,6 @@ void ModNarodMonSource::getData(){
   HTTPClient http;
   http.begin("http://narodmon.ru/api");
   http.addHeader(asyncsrv::T_Content_Type, asyncsrv::T_application_json);
-  //LOGV(T_weather, printf, "fetch: %s\n", url.c_str());
 
   int code = http.POST((uint8_t*)buffer.c_str(), buffer.length());
   if (code != HTTP_CODE_OK) {
@@ -341,7 +383,7 @@ void ModNarodMonSource::getData(){
 
     // some HTTP error
     if (_retry){
-      setInterval(getInterval() + DEF_WEATHER_RETRY);
+      setInterval(std::min<uint32_t>(3600000u,getInterval() + DEF_WEATHER_RETRY));
     } else {
       _retry = true;
       setInterval(DEF_WEATHER_RETRY);
@@ -351,7 +393,6 @@ void ModNarodMonSource::getData(){
 
   if ( deserializeJson(doc, *http.getStreamPtr()) != DeserializationError::Ok ) { 
     LOGW(T_narodmon, println, "JSON parse err");
-    LOGD(T_narodmon, println, http.getString().c_str());
     return;
   }
   http.end();
@@ -369,7 +410,6 @@ void ModNarodMonSource::getData(){
     buffer += ", ";
   }
 
-  LOGI(T_narodmon, println, buffer.c_str());
 
   // update message
   TextMessage m2(std::move(buffer), _repeat_cnt, _repeat_interval, 0, _msg_id);

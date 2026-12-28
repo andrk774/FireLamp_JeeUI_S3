@@ -1,0 +1,12 @@
+{
+  "zone": "Europe/Berlin",
+  "latitude": 52.52,
+  "longitude": 13.41,
+  "except": ["2027-01-01"],
+  "rules": [
+    {"at":"07:15", "days":[1,2,3,4,5], "priority":2, "effect":2, "level":25},
+    {"at":"sunset","offset":-15, "priority":4, "effect":1, "level":35},
+    {"at":"22:00", "effect":2, "level":25, "fade":[[10,15],[20,5],[30,0]]},
+    {"at":"22:30", "off":true,"priority":50}
+  ]
+}

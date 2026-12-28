@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FireLamp · Центр управления</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:20px 16px 68px;max-width:1040px;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif;--bg:#101016;--card:#1b1b25;--fg:#faf6f6;--soft:#bbb7cd;--edge:#363442;--fire:#ffad80;--mint:#6ce2bc;color-scheme:dark}
+@media(prefers-color-scheme:light){body{--bg:#f6f4f1;--fg:#212134;--soft:#605e6d;--edge:#dcd9e4;--card:#fff;--mint:#117156;--fire:#9d3800;color-scheme:light}}
+h1{font-size:clamp(26px,5vw,38px);margin:10px 0;letter-spacing:-1.2px}h2{font-size:20px;margin:0 0 14px}
+a{color:var(--mint);text-decoration:none}label{display:inline-flex;flex-direction:column;gap:4px;color:var(--soft);font-size:13px;min-width:0}
+section,details{background:var(--card);border:1px solid var(--edge);border-radius:22px;margin:14px 0;padding:18px;min-width:0}
+button,input,select,summary{font:inherit;color:var(--fg);font-size:14px;min-width:0;max-width:100%;padding:11px;min-height:44px;border-radius:13px;border:1px solid var(--edge);background:var(--bg);accent-color:var(--fire)}
+input[type=checkbox]{min-height:20px;width:20px}button,select,summary{cursor:pointer}button:disabled{opacity:.5}
+p,small,li{color:var(--soft);overflow-wrap:anywhere}b,output{color:var(--fire)}.flex,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+nav{padding:9px 0}nav button[aria-pressed=true],button.hot{background:#ffad80;color:#251609;font-weight:620}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));margin:14px 0}
+.grid div{background:var(--bg);padding:14px;border-radius:14px;overflow-wrap:anywhere}.grid div b{display:block;font-size:19px}
+#pins{grid-template-columns:repeat(auto-fit,minmax(118px,1fr))}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.5 system-ui;color:var(--soft)}
+canvas{display:block;max-width:100%;margin:12px auto;image-rendering:pixelated}
+#progress{height:5px;background:var(--edge);border-radius:10px;margin:12px 0}#progress div{height:100%;background:var(--mint)}
+#status{position:sticky;bottom:5px;border-radius:15px;margin-top:10px;padding:11px;background:var(--fg);color:var(--bg);overflow-wrap:anywhere;box-shadow:0 5px 28px #0002}
+#qr svg{max-width:150px;background:white;padding:6px}#log{max-height:330px;overflow:auto}
+[hidden]{display:none!important}#print{display:none}
+@media(max-width:500px){nav{gap:6px}nav button{font-size:13px;padding:8px}section{padding:13px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media print{body>*{display:none!important}#print{display:block!important;color:#000;background:white;font-size:16px}}
+
+body{overflow-wrap:anywhere}
+button,label,.flex>*,.grid>*{max-width:100%;min-width:0;white-space:normal}
+#pinboard{display:grid;grid-template-columns:repeat(auto-fit,minmax(75px,1fr));gap:4px}
+#pinboard div{padding:6px;background:var(--bg);font:12px/1.4 system-ui;border-radius:7px}
+#pinboard b{display:block}#pinboard .taken{color:var(--mint)}#pinboard .warn{color:var(--fire);border:1px solid}
+#matches a{display:block;margin:6px 0}
+</style>
+<header class="flex"><a href="/pro.html">‹ Пульт</a><span id="profile">FireLamp Pro</span><a href="/lab.html">Мастерская</a></header>
+<h1>Центр управления</h1><p role="alert" id="uiMismatch" hidden style="color:var(--fire)"></p>
+<input type="search" id="search" placeholder="Найти раздел или GPIO…" aria-label="Поиск разделов и выводов">
+<nav></nav><div id="matches" aria-live="polite"></div>
+<main id="setup" data-name="Подключение">
+<div class="flex"><b id="phase"></b><button id="prev">Назад</button><button class="hot" id="next">Далее</button></div>
+<div id="progress"><div></div></div>
+<section><h2>Выберите контроллер</h2>
+<div class="grid"><label>Плата<select id="board"><option>N16R8</option><option>N16R8-U</option><option>ESP32</option><option>ESP32 Lite</option></select></label>
+<label>Ширина<input type="number" min="1" max="128" value="16" id="w"></label>
+<label>Высота<input type="number" min="1" max="128" value="16" id="h"></label>
+<label>Метров ленты<input type="number" min="0" step=".01" id="meters" placeholder="Необязательно"></label>
+<label>Светодиодов / м<input id="density" type="number" min="1" value="60"></label></div>
+<p id="capacity"></p><p id="antenna"></p>
+<p>Светодиодам WS2812B нужны питание 5 В с защитой по току и общая земля с контроллером. Используйте согласование уровня сигнала. Проверьте распиновку при отключённом питании.</p></section>
+<section><h2>Провода и GPIO</h2>
+<p>Укажите номера GPIO чипа. Маркировка D на плате может отличаться. Пустое поле отключает функцию в плане. Этот мастер не перезаписывает распиновку контроллера.</p>
+<div id="pins" class="grid"></div><pre id="conflicts"></pre><details><summary>Схема GPIO · занятость и ограничения</summary><p>Логические номера GPIO. Расположение контактов зависит от ревизии платы.</p><div id="pinboard"></div></details><button id="recommend">Предложить выводы заново</button></section>
+<section><h2>Проверка матрицы</h2>
+<p>Включите лампу с низким ограничением тока. Цветовой тест посылает три плавных импульса малой яркости. Кнопка «Стоп» возвращает обычный эффект. Передача работает через Pro на уже настроенной матрице.</p>
+<div class="flex"><label>Режим<select id="pattern"><option value="rgb">Три цвета</option><option value="snake">Змейка</option><option value="rows">Параллельные ряды</option></select></label>
+<button id="simulate">Симуляция</button><button id="send">На лампу</button><button id="cancel">Стоп</button></div>
+<canvas id="matrix" width="320" height="240"></canvas>
+<div class="grid" id="observed"></div><pre id="order"></pre><p>Уже настроенный драйвер применяет свою карту XY. Для физического начала цепочки сверяйте стрелку DIN и первый подсвеченный пиксель.</p></section>
+<section><h2>Карточка подключения</h2><div id="qr"></div><pre id="card"></pre>
+<div class="flex"><button id="printCard">Распечатать</button><button id="report">Скачать отчёт</button><a href="/gear.html">Проверка оборудования</a></div></section>
+</main>
+<main id="time" data-name="Расписание" hidden>
+<section><h2>Рассвет к заданному времени</h2><div class="grid">
+<label>Время пробуждения<input id="wake" type="time" value="07:00"></label>
+<label>Длительность, мин<input id="duration" type="number" min="1" max="90" value="20"></label>
+<label>Цель, %<input id="target" type="number" min="1" max="100" value="50"></label>
+<label>Догонять до, мин<input id="catchup" type="number" min="0" max="60" value="0"></label>
+<label>Отпуск с<input type="date" id="from"></label><label>По<input type="date" id="to"></label></div>
+<div id="week" class="flex"></div>
+<p><label class="flex"><input id="skip" type="checkbox">Пропустить ближайший рассвет</label></p>
+<div class="flex"><button id="saveAlarm" class="hot">Передать в Pro</button><button id="previewAlarm">Рассчитать 10 запусков</button><button id="copyAlarm">Копия расписания</button></div>
+<p>Предпросмотр использует часовой пояс браузера. На устройстве дни и отпуск относятся к началу рассвета. Укажите одинаковый часовой пояс. Повтор в тот же день блокируется до перезапуска.</p><pre id="times"></pre></section>
+<section><h2>Время и отдых</h2><div class="grid"><label>Часовой пояс 2<input id="zone" value="Europe/Moscow"></label><label>Работа, мин<input type="number" value="25" id="work"></label><label>Отдых, мин<input type="number" value="5" id="rest"></label></div>
+<div class="flex"><button id="pomodoro">Запустить таймер</button><button id="finish">Завершить</button><b id="zones"></b></div>
+<canvas width="164" height="164" id="ring"></canvas>
+<p>Таймер активен, пока страница открыта. Переключение между работой и отдыхом происходит автоматически.</p></section>
+</main>
+<main id="monitor" data-name="Диагностика" hidden>
+<section><h2>Память и скорость</h2>
+<div class="flex"><button id="poll" class="hot">Наблюдать 5 минут</button><button id="snapshot">Снимок</button><button id="refresh">Обновить</button></div>
+<div class="grid" id="stats"></div><canvas width="780" height="140" id="plot"></canvas>
+<pre id="effects"></pre></section>
+<section><h2>Журнал за сеанс</h2>
+<div class="flex"><select id="filter" aria-label="Раздел журнала"><option value="">Все</option><option>Связь</option><option>Свет</option><option>Система</option><option>FPS</option></select><button id="clean">Очистить</button></div>
+<ol id="log"></ol><pre id="history"></pre></section></main>
+<main id="safety" data-name="Копии" hidden>
+<section><h2>Перенос пресетов</h2>
+<p>Сравнение работает локально. Для публикации остаются только числовые настройки и нейтральные имена. Личные резервные копии и NVS не принимаются.</p>
+<div class="flex"><a href="/backup" download>Текущие пресеты</a><input type="file" id="inFile" accept=".json" aria-label="Выбрать пресеты"><button id="compare">Сравнить с лампой</button><button id="publish">Обезличить и скачать</button></div>
+<pre id="changes"></pre>
+</section>
+<section><h2>Сеть и приватность</h2>
+<p>Управляйте лампой в доверенной локальной сети. Службы с доступом в интернет перечислены ниже. Проверьте настройки самой лампы перед блокировкой внешних адресов.</p>
+<ul><li>NTP запрашивает время, погодный модуль отправляет запросы с координатами.</li><li>MQTT обращается к выбранному брокеру. Telegram и уведомления могут передавать текст и идентификаторы.</li><li>GitHub нужен для поиска обновлений. Для изолированной сети используйте локальную установку проверенного файла.</li></ul>
+<div class="flex"><label>Дни хранения истории<input type="number" min="0" max="7" id="retention" value="7"></label><button id="purge">Удалить данные этого браузера</button></div>
+<p>Перед передачей устройства удалите также NVS и личные файлы на самой плате. Сброс браузера их не удаляет.</p></section>
+</main>
+<main id="maintenance" data-name="Обновление" hidden>
+<section><h2>Локальная проверка образа</h2>
+<p>Выберите файл приложения firmware.bin из проверенного источника. Заводской образ и файлы разделов сюда не подходят. Сначала сохраните резервную копию.</p>
+<div class="flex"><input type="file" id="binary" accept=".bin" aria-label="Прошивка"><button id="inspect">Проверить</button><a href="/backup" download>Резервная копия</a></div><pre id="image"></pre>
+<p>Проверка заголовка и размера не подтверждает подпись. Устанавливайте обновления только через штатный интерфейс при стабильном питании и остановленном показе.</p>
+<a href="/">Настройки и обновление лампы</a></section>
+</main>
+<pre id="print"></pre><div id="status" role="status">Подключаюсь…</div>
+<script src="/qr.js"></script><script src="/center.js"></script></html>

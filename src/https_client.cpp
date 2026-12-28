@@ -21,6 +21,12 @@
 #include "WiFi.h"
 #include <functional>
 #include "Update.h"
+#include "esp_ota_ops.h"
+#ifdef FIRELAMP_PRO
+#include "pro_progress.hpp"
+#endif
+#include <algorithm>
+#include <cstring>
 #include "ESP_SSLClient.h"
 #include "log.h"
 
@@ -180,8 +186,14 @@ static int _request(std::string url, const std::function<bool(int)> &on_size, co
     }
 
     ssl.stop();
+#ifdef FIRELAMP_PRO
+    if(!WiFi.isConnected())return -10;
+    if(time(nullptr)<1704067200)return -11;
+    IPAddress resolved;
+    if(!WiFi.hostByName(host.c_str(),resolved))return -12;
+#endif
     if (!ssl.connect(host.c_str(), 443)){
-      LOGW(T_https, printf, "can't connect to %s\n", host.c_str());
+      LOGW(T_https, println, "HTTPS connection failed");
       return -2;
     }
     if (cancel && cancel()) return CANCELLED;
@@ -288,16 +300,44 @@ int get(const char* url, std::string &body, size_t max_len, const cancel_cb_t &c
 
 int ota(const char* url, std::string &error, const cancel_cb_t &cancel){
   UpdateClass upd;
+#ifdef FIRELAMP_PRO
+  firelamp::DownloadIndicator indicator;
+  size_t received=0;
+#endif
   bool begun{false};
+  const auto *slot = esp_ota_get_next_update_partition(nullptr);
+  if (!slot){ error = "no inactive OTA partition"; return -1; }
+  // ESP-IDF image header: magic at 0, little-endian chip ID at 12.
+  uint8_t header[24]{};
+  size_t have=0, expected=0;
   int code = _request(url,
     [&](int len){
-      if (len <= 0){ error = "unknown firmware size"; return false; }
-      begun = upd.begin(len, U_FLASH);
-      if (!begun) error = std::string("not enough space for firmware: ") + upd.errorString();
-      return begun;
+      if (len < static_cast<int>(sizeof header)){ error = "invalid firmware size"; return false; }
+      expected=static_cast<size_t>(len);
+      if (expected > slot->size){ error="firmware exceeds OTA slot"; return false; }
+      return true;
     },
     [&](const uint8_t* data, size_t len){
-      if (upd.write(const_cast<uint8_t*>(data), len) == len) return true;
+#ifdef FIRELAMP_PRO
+      received+=len;
+      indicator.show(received,expected);
+#endif
+      if (!begun){
+        size_t count=std::min(len,sizeof(header)-have);
+        memcpy(header+have,data,count);
+        have+=count;
+        data+=count;
+        len-=count;
+        if (have<sizeof header) return true;
+        if (header[0]!=0xe9 || (header[12] | (header[13]<<8)) != CONFIG_IDF_FIRMWARE_CHIP_ID){
+          error="wrong chip or bad image header";
+          return false;
+        }
+        begun=upd.begin(expected,U_FLASH);
+        if (!begun){error=upd.errorString();return false;}
+        if (upd.write(header,have)!=have){error="header write failed";return false;}
+      }
+      if (!len || upd.write(const_cast<uint8_t*>(data), len) == len) return true;
       error = std::string("flash write failed: ") + upd.errorString();
       return false;
     }, cancel);
@@ -308,10 +348,16 @@ int ota(const char* url, std::string &error, const cancel_cb_t &cancel){
     if (begun) upd.abort();
     return code;
   }
-  if (!upd.end(true)){
+#ifdef FIRELAMP_PRO
+  firelamp::phase=firelamp::Phase::verify;
+#endif
+  if (!begun || !upd.end(false)){
     error = std::string("firmware validation failed: ") + upd.errorString();
     return -1;
   }
+#ifdef FIRELAMP_PRO
+  firelamp::phase=firelamp::Phase::reboot;
+#endif
   return 200;
 }
 

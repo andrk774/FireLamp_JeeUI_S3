@@ -61,12 +61,12 @@ static void save(LedFB<CRGB>& fb, const std::string& path) {
 // run an effect, canvas sizes cover small, tall, wide and large HUB75 panels
 template <typename E>
 static void soak(const char* name, Controls c, uint32_t frames, uint16_t min_width = 1, const std::function<void(E&)>& check = {}) {
-  static const std::array<std::array<uint16_t, 2>, 8> sizes = {{
-    {{16, 16}}, {{8, 8}}, {{4, 4}}, {{8, 32}}, {{32, 8}}, {{1, 16}}, {{64, 64}}, {{128, 64}}
+  static const std::array<std::array<uint16_t, 2>, 11> sizes = {{
+    {{1, 1}}, {{1, 64}}, {{3, 8}}, {{16, 16}}, {{8, 8}}, {{4, 4}}, {{8, 32}}, {{32, 8}}, {{1, 16}}, {{64, 64}}, {{128, 64}}
   }};
   for (const auto& s : sizes) {
-    // pieces of a game may not fit on a narrow strip
-    if (s[0] < min_width) continue;
+    // Even when a Tetris piece cannot fit, run every frame and check all memory accesses.
+    const bool playable=s[0]>=min_width;
     LedFB<CRGB> fb(s[0], s[1]);
     auto e = make<E>(fb, c);
     size_t brightest = 0;
@@ -78,7 +78,7 @@ static void soak(const char* name, Controls c, uint32_t frames, uint16_t min_wid
       if (check) check(*e);
       if (i % 16 == 0) brightest = std::max(brightest, lit(fb));
     }
-    if (!brightest) {
+    if (playable && !brightest) {
       std::cerr << name << " stays dark on " << s[0] << "x" << s[1] << "\n";
       std::abort();
     }
@@ -180,6 +180,14 @@ int main(int argc, char** argv) {
     assert(misses >= 1);
   }
 
+  // A one-pixel canvas has zero radius. Its only LED must be the source.
+  for(int center : {0,1}){
+    LedFB<CRGB> fb(1,1);
+    auto dawn=make<EffectDawn>(fb,{1,50,center,1});
+    dawn->run();
+    assert(dawn->_dist.size()==1 && dawn->_dist.front()==0);
+  }
+
   // ---- dawn: goes from a night to a day and back ----
   {
     LedFB<CRGB> fb(16, 16);
@@ -208,7 +216,11 @@ int main(int argc, char** argv) {
   for (int32_t sp : {1, 255}) {
     soak<EffectTetris>("tetris", {sp, 4, 0, 0}, 6000, 4);
     soak<EffectSnakeGame>("snake", {sp, 3, 0, 0}, 6000);
-    soak<EffectArkanoid>("arkanoid", {sp, 5, 0, 0}, 6000);
+    soak<EffectArkanoid>("arkanoid", {sp, 5, 0, 0}, 6000, 1, [](EffectArkanoid& e){
+      assert(e._bx >= 0 && e._bx < e._w);
+      assert(e._by >= 0 && e._by < e._h);
+      assert(e._px >= 0 && e._px + e._pw <= e._w);
+    });
     soak<EffectTraffic>("traffic", {sp, 40, 0, 0}, 6000);
     soak<EffectTraffic>("traffic vertical", {sp, 100, 0, 1}, 6000);
     soak<EffectCurtain>("curtain", {sp, 30, 0, 100}, 6000);

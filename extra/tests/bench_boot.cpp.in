@@ -1,0 +1,83 @@
+// Startup harness runs setup() and loop() unchanged. No pins, NVS or files.
+#include <cassert>
+#include <cstdint>
+#include <cstdio>
+#include <vector>
+#define LOGI(...)
+#define LOGE(...)
+#define ESP_ERROR_CHECK(...)
+#define ARDUINO_USB_CDC_ON_BOOT 0
+#define HTTP_GET 0
+void vTaskDelay(int){}
+static const char *lamp_profile="test";
+struct {void begin(int){} void printf(const char*,...) {}}Serial;
+struct {
+  uint32_t getPsramSize(){return 8388608;}
+  uint32_t getFlashChipSize(){return 16777216;}
+}ESP;
+struct AsyncWebServerRequest {void send(int,const char*,const char*){}};
+bool network,controller,recoveryUrl,displayAttempt,initialized,handlers,loopRan,confirmed;
+namespace owner{void begin(){} void poll(){}}
+namespace health{
+  void checkUi(){}
+  bool recovery;
+  std::vector<int> phases;
+  void begin(){}
+  void mark(int n){phases.push_back(n);}
+  void poll(){}
+}
+namespace plus50{
+  void recoveryReport(AsyncWebServerRequest*){}
+  bool recovering;
+  void begin(){}
+  void confirm(){confirmed=true;}
+}
+namespace evt{void start(){}}
+namespace gear{void restore(){} void registerApi(){}}
+struct {
+  struct {
+    template<class F>void on(const char*,int,F){recoveryUrl=true;}
+  }server;
+  void begin(){network=true;}
+  void handle(){loopRan=true;}
+  void setPubInterval(int){}
+}embui;
+void set_static_http_handlers(){}
+void embui_actions_register(){}
+void http_api_register(){controller=true;}
+void mqtt_ha_start(){}
+struct {
+  bool start(){assert(network&&controller);displayAttempt=true;return false;}
+}display;
+void tm1637_setup(){}
+void button_cfg_load(){}
+void dfplayer_cfg_load(){}
+struct {
+  void lamp_init(){assert(displayAttempt);initialized=true;}
+}myLamp;
+struct {void start(){assert(initialized);}}gpio_ctl;
+struct {
+  void start(){assert(initialized);}
+  void setHandlers(){handlers=true;}
+}zookeeper;
+void labPoll(){}
+
+// PRODUCTION_MODULE
+
+int main(){
+#ifdef FIRELAMP_PRO
+  plus50::recovering=true;
+  setup();loop();
+  assert(network&&loopRan&&recoveryUrl);
+  assert(!controller&&!displayAttempt&&!initialized&&!handlers&&!confirmed);
+  network=loopRan=false;
+  plus50::recovering=false;health::phases.clear();
+#endif
+  setup();loop();
+  assert(network&&controller&&displayAttempt&&initialized&&handlers&&loopRan);
+#ifdef FIRELAMP_PRO
+  assert(confirmed&&health::phases.size()==10);
+  for(int i=0;i<10;++i)assert(health::phases[i]==i+1);
+#endif
+  puts("Boot sequence with missing display configuration passed");
+}

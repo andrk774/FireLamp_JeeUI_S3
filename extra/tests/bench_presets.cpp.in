@@ -1,0 +1,45 @@
+// MemoryFS comes from restore_test.cpp and calls restore_plan.hpp for the real
+// parse / stage / commit path. The fixture changes both effect IDs at once.
+int main(){
+  std::map<unsigned,std::string> first={{4,"magma"},{8,"tetris"}};
+  std::map<unsigned,std::string> next={{4,"tetris"},{18,"magma"}};
+  auto filename=[](const std::string& effect){return "/eff/"+effect+".json";};
+  JsonDocument backup;
+  for(const auto &entry:first){
+    JsonDocument d;
+    d["profiles"][0]["label"]="Сцена ☀️";
+    d["profiles"][0]["ctrls"]["speed"]=entry.first;
+    std::string text;serializeJson(d,text);
+    backup[filename(entry.second)]=text;
+  }
+  MemoryFS fs;
+  std::vector<Entry> jobs;
+  assert(parse(backup.as<JsonObjectConst>(),true,jobs));
+  assert(!restore_plan::apply(fs,jobs,[]{return true;}));
+  for(const auto &entry:next){
+    auto path=filename(entry.second);
+    JsonDocument loaded;assert(!deserializeJson(loaded,fs.files.at(path)));
+    auto profile=loaded["profiles"][0];
+    assert(profile["label"]=="Сцена ☀️");
+    assert(profile["ctrls"]["speed"]==(entry.second=="tetris"?8:4));
+  }
+  // Exact UTF-8 byte budget of a preset. Do not split a multibyte suffix
+  // and never let an oversized replacement reach the staging transaction.
+  for(auto marker:{"Ё","☂","🌅"}){
+    const std::string head="{\"profiles\":[{\"label\":\"",tail="\"}]}";
+    const std::string suffix=marker+tail;
+    const size_t free=file_limit-head.size()-suffix.size();
+    for(size_t n:{free-1,free,free+1}){
+      JsonDocument payload;
+      const auto text=head+std::string(n,'A')+suffix;
+      payload["/eff/message.json"]=text;
+      std::vector<Entry> tasks;
+      bool valid=parse(payload.as<JsonObjectConst>(),true,tasks);
+      assert(valid==(n<=free));
+      if(!valid)continue;
+      assert(!restore_plan::apply(fs,tasks,[]{return true;}));
+      assert(fs.files.at("/eff/message.json")==text);
+    }
+  }
+  std::cout<<"Name-based preset migration, changed IDs and UTF-8 boundaries passed\n";
+}

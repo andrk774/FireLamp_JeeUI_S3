@@ -21,10 +21,15 @@
 #include "main.h"
 #include "EmbUI.h"
 #include "https_client.hpp"
+#ifdef FIRELAMP_PRO
+#include "pro_progress.hpp"
+#include "gear_logic.hpp"
+#endif
 #include "log.h"
 
 #define GH_TASK_STACK     8192
 #define GH_TASK_PRIO      tskIDLE_PRIORITY + 1
+#include "esp_ota_ops.h"
 #define GH_FIRST_CHECK    (60 * 1000U)          // first automatic check after boot, ms
 // release assets are built by CI as firmware-<chip>.bin, upstream releases have different layout and must not be installed
 #define GH_DEFAULT_REPO   "andrk774/FireLamp_JeeUI_S3"
@@ -60,16 +65,6 @@ GitHubUpdater::~GitHubUpdater(){
   embui.action.remove(A_ghupd_install);
 }
 
-void GitHubUpdater::load_cfg(JsonVariantConst cfg){
-  bool running = _worker != nullptr;
-  stop();
-  _cfg.repo = cfg[T_repo] | GH_DEFAULT_REPO;
-  _cfg.asset = cfg[T_asset] | GH_DEFAULT_ASSET;
-  _cfg.interval = cfg[T_interval] | 24;
-  _cfg.autoupd = cfg[T_autoupd];
-  if (running) start();
-}
-
 void GitHubUpdater::generate_cfg(JsonVariant cfg) const {
   cfg[T_repo] = _cfg.repo;
   cfg[T_asset] = _cfg.asset;
@@ -77,27 +72,7 @@ void GitHubUpdater::generate_cfg(JsonVariant cfg) const {
   cfg[T_autoupd] = _cfg.autoupd;
 }
 
-void GitHubUpdater::start(){
-  if (_worker) return;
-  auto w = std::make_shared<Worker>();
-  w->cfg = _cfg;
-  w->prev = std::move(_last);
-  auto arg = new std::shared_ptr<Worker>(w);
-  if (xTaskCreate(GitHubUpdater::_task, "ghupdate", GH_TASK_STACK, arg, GH_TASK_PRIO, NULL) != pdPASS){
-    LOGE(T_ghupdate, println, "can't create task");
-    _last = std::move(w->prev);
-    delete arg;
-    return;
-  }
-  _worker = std::move(w);
-}
-
-void GitHubUpdater::stop(){
-  if (!_worker) return;
-  // the task quits on it's own after current download is cancelled, it owns it's state
-  _worker->run = false;
-  _last = std::move(_worker);
-}
+#include "update_worker.ipp"
 
 void GitHubUpdater::_task(void* arg){
   auto w = static_cast<std::shared_ptr<Worker>*>(arg);
@@ -132,8 +107,15 @@ void GitHubUpdater::Worker::loop(){
 
     if (cmd == cmd_t::check){
       check();
-      if (run && newer && cfg.autoupd && bin_url.length())
+      if (run && newer && cfg.autoupd && bin_url.length()){
+#ifdef FIRELAMP_PRO
+        if(gear::childLocked || !firelamp::rail.safe(millis())){
+          set_status("Автообновление отложено. Проверьте блокировку и питание 5 В.");
+          continue;
+        }
+#endif
         install();
+      }
     } else if (cmd == cmd_t::install){
       if (bin_url.empty()) check();
       if (run) install();
@@ -155,6 +137,13 @@ void GitHubUpdater::Worker::check(){
   std::string body;
   int code = https::get(url.c_str(), body, 32768, [this](){ return !run.load(); });
   if (code != 200){
+#ifdef FIRELAMP_PRO
+    if(code==-10)set_status("Нет подключения к сети");
+    else if(code==-11)set_status("Проверьте часы перед проверкой сертификата");
+    else if(code==-12)set_status("DNS не нашёл сервер GitHub");
+    else if(code==-2)set_status("Ошибка подключения HTTPS или проверки сертификата");
+    else
+#endif
     set_status("ошибка запроса к GitHub, код: " + std::to_string(code));
     return;
   }
@@ -162,6 +151,7 @@ void GitHubUpdater::Worker::check(){
   JsonDocument filter;
   filter["tag_name"] = true;
   filter["assets"][0]["name"] = true;
+  filter["assets"][0]["size"] = true;
   filter["assets"][0]["browser_download_url"] = true;
   JsonDocument doc;
   if (deserializeJson(doc, body, DeserializationOption::Filter(filter))){
@@ -171,9 +161,16 @@ void GitHubUpdater::Worker::check(){
 
   latest = doc["tag_name"] | "";
   bin_url.clear();
+  const auto *slot=esp_ota_get_next_update_partition(nullptr);
+  size_t bytes=0;
   for (JsonObject a : doc["assets"].as<JsonArray>()){
     std::string_view name(a["name"] | "");
-    if (name.find(cfg.asset) != name.npos && name.find(".bin") != name.npos){
+    if (name == cfg.asset && name.size()>4 && name.substr(name.size()-4)==".bin"){
+      bytes=a["size"] | 0U;
+      if (!slot || !bytes || bytes>slot->size) {
+        set_status("Недостаточно места OTA или неизвестный размер файла");
+        return;
+      }
       bin_url = a["browser_download_url"] | "";
       break;
     }
@@ -185,7 +182,7 @@ void GitHubUpdater::Worker::check(){
   if (!newer)
     s += " - обновление не требуется";
   else if (bin_url.length())
-    s += " - доступно обновление!";
+    s += " — " + std::to_string(bytes) + " Б, раздел OTA " + std::to_string(slot->size) + " Б";
   else
     s += " - доступно обновление, но в выпуске нет подходящего .bin файла, обновите прошивку вручную через страницу /update или ESPWebFlasher";
   set_status(s);
@@ -197,10 +194,15 @@ void GitHubUpdater::Worker::install(){
     return;
   }
   set_status("загрузка и установка прошивки " + latest + "...");
-  LOGI(T_ghupdate, printf, "OTA from: %s\n", bin_url.c_str());
+  LOGI(T_ghupdate, println, "Starting GitHub OTA");
 
   std::string error;
-  if (https::ota(bin_url.c_str(), error, [this](){ return !run.load(); }) != 200){
+  if (https::ota(bin_url.c_str(), error, [this](){
+#ifdef FIRELAMP_PRO
+    if(gear::childLocked || (cfg.autoupd && !firelamp::rail.safe(millis())))return true;
+#endif
+    return !run.load();
+  }) != 200){
     set_status("ошибка обновления: " + error);
     return;
   }
@@ -232,7 +234,7 @@ void GitHubUpdater::mkEmbUIpage(Interface *interf, JsonVariantConst data, const 
   interf->json_section_main("set_modcfg_ghupdate", "⬆ Обновление прошивки с GitHub");
   interf->comment("Проверка новых выпусков прошивки в GitHub Releases и обновление по воздуху. Для установки выпуск должен содержать файл прошивки .bin, имя которого содержит шаблон.");
   interf->text(T_repo, _cfg.repo.c_str(), "Репозиторий (владелец/имя)");
-  interf->text(T_asset, _cfg.asset.c_str(), "Шаблон имени файла прошивки");
+  interf->text(T_asset, _cfg.asset.c_str(), "Точное имя файла прошивки (.bin)");
   interf->number_constrained(T_interval, static_cast<int>(_cfg.interval), "Период проверки, ч (0 - только вручную)", 1, 0, 720);
   interf->checkbox(T_autoupd, _cfg.autoupd, "Устанавливать обновление автоматически");
   String id("set_modcfg_");

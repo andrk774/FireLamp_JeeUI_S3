@@ -1,0 +1,25 @@
+{
+  "night": 5,
+  "delay": 90,
+  "snooze": 5,
+  "psuLimit": 65,
+  "psuSources": [
+    "probe",
+    "aux"
+  ],
+  "remotes": {
+    "hall": {
+      "NEC:BA45FF00": "1"
+    },
+    "desk": {
+      "RC5:3:9": "sound"
+    }
+  },
+  "favorites": {
+    "1": {
+      "id": 4,
+      "name": "magma",
+      "percent": 8
+    }
+  }
+}

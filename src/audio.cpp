@@ -17,17 +17,42 @@
 
 #include "audio.hpp"
 #include "Arduino.h"
+#include <mutex>
+#ifdef FIRELAMP_PRO
+#include "gear_logic.hpp"
+#endif
 
 #define AUDIO_DATA_TIMEOUT  500     // data older than this is considered stale, ms
 
 namespace audio {
 
 static AudioData _data;
+static std::mutex guard;
 
-AudioData get(){ return _data; }
+AudioData get(){
+#ifdef FIRELAMP_PRO
+  gear::audioAt=millis();
+  if(gear::cfg[gear::micMute])return {};
+#endif
+  std::lock_guard<std::mutex> lock(guard);
+  AudioData d=_data;
+  uint32_t age=millis()-d.timestamp;
+  if(age>100){
+    unsigned gain=age>=AUDIO_DATA_TIMEOUT?0:AUDIO_DATA_TIMEOUT-age;
+    d.beat=false;
+    d.volume=d.volume*gain/(AUDIO_DATA_TIMEOUT-100);
+    for(auto &band:d.bands)band=band*gain/(AUDIO_DATA_TIMEOUT-100);
+  }
+  return d;
+}
 
-bool active(){ return _data.timestamp && millis() - _data.timestamp < AUDIO_DATA_TIMEOUT; }
+bool active(){
+#ifdef FIRELAMP_PRO
+  gear::audioAt=millis();
+  if(gear::cfg[gear::micMute])return false;
+#endif
+  std::lock_guard<std::mutex> lock(guard); return _data.timestamp && millis() - _data.timestamp < AUDIO_DATA_TIMEOUT; }
 
-void set(const AudioData &d){ _data = d; }
+void set(const AudioData &d){ std::lock_guard<std::mutex> lock(guard); _data = d; }
 
 }   // namespace audio

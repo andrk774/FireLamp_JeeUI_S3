@@ -1,0 +1,554 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>FireLamp · Балкон</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        --fg: #eaf3f6;
+        --sub: #a7b9c5;
+        --accent: #67ecd0;
+        --card: #16212d;
+        --edge: #304154;
+        font:
+          16px/1.45 system-ui,
+          Arial,
+          sans-serif;
+      }
+      body {
+        margin: 0;
+        color: var(--fg);
+        background: #0b121c;
+      }
+      main {
+        margin: auto;
+        max-width: 1130px;
+        padding: 28px 4vw 36px;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font-size: clamp(26px, 4vw, 42px);
+        line-height: 1.16;
+        letter-spacing: -0.04em;
+        margin: 10px 0;
+      }
+      h2 {
+        font-size: 18px;
+      }
+      p,
+      small,
+      .sub {
+        color: var(--sub);
+      }
+      small {
+        font-size: 13px;
+      }
+      b {
+        color: var(--fg);
+      }
+      .logo {
+        font-weight: 700;
+        color: var(--accent);
+        letter-spacing: 0.08em;
+        font-size: 14px;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+      }
+      .logo:before {
+        content: "";
+        width: 13px;
+        height: 17px;
+        display: block;
+        background: var(--accent);
+        border-radius: 16px 2px 12px 10px;
+        transform: rotate(26deg);
+      }
+      .choices {
+        display: flex;
+        gap: 8px;
+        margin: 22px 0 15px;
+        flex-wrap: wrap;
+      }
+      button,
+      input,
+      select {
+        font: inherit;
+        color: inherit;
+        background: #0f1925;
+        border: 1px solid var(--edge);
+        border-radius: 10px;
+        min-height: 44px;
+        padding: 9px 12px;
+        min-width: 0;
+        width: 100%;
+      }
+      button {
+        width: auto;
+        cursor: pointer;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      button[aria-pressed="true"] {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #0a2924;
+      }
+      button:hover {
+        border-color: var(--accent);
+      }
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 3px;
+      }
+      .layout {
+        display: grid;
+        grid-template-columns: minmax(280px, 340px) 1fr;
+        gap: 16px;
+      }
+      .card {
+        border-radius: 18px;
+        border: 1px solid #253647;
+        padding: 20px;
+        background: var(--card);
+        min-width: 0;
+      }
+      .controls {
+        display: grid;
+        gap: 12px;
+        align-content: start;
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+      label {
+        font-size: 14px;
+        color: var(--sub);
+        min-width: 0;
+      }
+      label input,
+      label select {
+        margin-top: 5px;
+        color: var(--fg);
+        font-size: 16px;
+      }
+      .check {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        color: var(--fg);
+        min-height: 34px;
+      }
+      .check input {
+        margin: 0;
+        accent-color: var(--accent);
+        height: 20px;
+        min-height: 0;
+        width: 20px;
+      }
+      #pane {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .head,
+      .legend {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      #count {
+        color: var(--accent);
+        font-size: 16px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+      }
+      .legend {
+        font-size: 13px;
+        color: var(--sub);
+      }
+      .legend b {
+        color: var(--accent);
+      }
+      .legend i {
+        color: #ffb973;
+        font-style: normal;
+        font-weight: 700;
+      }
+      canvas {
+        cursor: crosshair;
+        display: block;
+        width: 100%;
+        height: 300px;
+        background: #0a121d;
+        border-radius: 12px;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+      }
+      .stat {
+        padding: 10px;
+        background: #101a26;
+        border-radius: 10px;
+      }
+      .stat b {
+        display: block;
+        font-size: clamp(16px, 2.2vw, 21px);
+        line-height: 1.3;
+      }
+      .stat small {
+        display: block;
+        margin-top: 3px;
+      }
+      #alert {
+        background: #412b27;
+        color: #ffc891;
+        padding: 14px;
+        border-radius: 9px;
+      }
+      #config {
+        margin-top: 16px;
+      }
+      .guide {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 22px;
+        margin-top: 14px;
+      }
+      .guide b {
+        color: var(--accent);
+      }
+      .guide p {
+        margin-top: 3px;
+        font-size: 15px;
+      }
+      footer {
+        margin-top: 20px;
+        color: var(--sub);
+        font-size: 14px;
+      }
+      a {
+        color: var(--accent);
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-width: 720px) {
+        main {
+          padding: 20px 14px;
+        }
+        .layout,
+        .guide {
+          grid-template-columns: 1fr;
+          gap: 12px;
+        }
+        .card {
+          padding: 15px;
+        }
+        .controls {
+          gap: 8px;
+        }
+        .choices {
+          margin-top: 14px;
+        }
+        .choices button {
+          font-size: 13px;
+          flex: 1 1 25%;
+          padding: 7px 9px;
+          white-space: nowrap;
+        }
+        .stat {
+          padding: 8px;
+        }
+        .stat small {
+          font-size: 12px;
+        }
+        canvas {
+          height: 255px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="logo">FIRELAMP · БАЛКОН</div>
+      <h1>Как разложить ленту</h1>
+      <p>Схема для одного окна с WS2812B на 5 В. Работает без интернета и не меняет настройки контроллера.</p>
+      <div class="choices" id="presets">
+        <button data-size="20,10">Окно 20 × 10</button><button data-size="12,18">12 × 18</button
+        ><button data-size="18,12">18 × 12</button><button data-size="150,1">Линия 150</button
+        ><button data-size="300,1">Линия 300</button>
+      </div>
+      <div class="layout">
+        <section class="card controls">
+          <h2>Параметры ленты</h2>
+          <div class="pair">
+            <label
+              >Столбцы<input type="number" inputmode="numeric" id="w" min="1" max="480" value="20"
+            /></label>
+            <label>Ряды<input type="number" inputmode="numeric" id="h" min="1" max="480" value="10" /></label>
+          </div>
+          <label
+            >Первый светодиод, вид спереди<select id="corner">
+              <option value="tl">Сверху слева</option>
+              <option value="tr">Сверху справа</option>
+              <option value="bl">Снизу слева</option>
+              <option value="br">Снизу справа</option>
+            </select></label
+          >
+          <label
+            >Прокладка<select id="axis">
+              <option value="v">Вертикально, по столбцам</option>
+              <option value="h">Горизонтально, по рядам</option>
+            </select></label
+          >
+          <label class="check"><input type="checkbox" checked id="snake" />Змейка на контроллере</label>
+          <div class="pair">
+            <label
+              >Шаг, см<input
+                type="number"
+                inputmode="decimal"
+                min="0.1"
+                max="100"
+                step="any"
+                value="10"
+                id="step"
+            /></label>
+            <label
+              >мА на точку<input
+                type="number"
+                inputmode="decimal"
+                min="1"
+                max="150"
+                step="any"
+                value="60"
+                id="ma"
+            /></label>
+          </div>
+          <small>Укажите паспортный ток на полном белом. Значение 60 мА дано для примера.</small>
+        </section>
+        <section id="pane" class="card" aria-live="polite">
+          <div class="head">
+            <h2>Порядок соединения</h2>
+            <span id="count"></span>
+          </div>
+          <div id="alert" role="alert" hidden></div>
+          <canvas id="draw" aria-label="Нумерация светодиодов от входа данных"></canvas>
+          <div class="legend"><b>● DIN · 0</b><span id="probe">Нажмите на точку</span><i id="last"></i></div>
+          <div class="stats">
+            <div class="stat"><b id="size"></b><small>между крайними точками*</small></div>
+            <div class="stat"><b id="amps"></b><small>ток ленты</small></div>
+            <div class="stat"><b id="watts"></b><small>на полном белом</small></div>
+          </div>
+          <small
+            >* Размер в сантиметрах при одинаковом шаге по обеим осям. Закладывайте место для креплений и
+            поворотов.</small
+          >
+        </section>
+      </div>
+      <section class="card" id="config">
+        <h2>Что указать в FireLamp</h2>
+        <div class="guide">
+          <div>
+            <b>Веб-интерфейс → Дисплей</b>
+            <p id="device"></p>
+          </div>
+          <div>
+            <b>Android → Подсветка → Гирлянда</b>
+            <p id="phone"></p>
+          </div>
+        </div>
+      </section>
+      <footer>
+        Расчёт не включает контроллер и запас блока питания. Подключайте ленту к отдельной линии 5 В с
+        защитой, объедините GND с ESP32. Для длинной ленты предусмотрите несколько точек питания. Начните с
+        низкой яркости.
+        <a href="https://github.com/andrk774/FireLamp_JeeUI_S3/blob/main/doc/BALCONY.md"
+          >Подробная инструкция</a
+        >
+      </footer>
+    </main>
+    <script>
+      const $ = (id) => document.getElementById(id),
+        num = (n) => n.toLocaleString("ru-RU", { maximumFractionDigits: 2 });
+      const put = (id, t) => ($(id).textContent = t);
+      function tiles(n) {
+        for (let c = 1; c <= 32; c++) if (n % c === 0 && n / c <= 256) return c;
+        return 0;
+      }
+      function update() {
+        put("probe", "Нажмите на точку");
+        const [w, h, pitch, ma] = ["w", "h", "step", "ma"].map((k) => $(k).valueAsNumber);
+        const n = w * h,
+          v = $("axis").value === "v",
+          snake = $("snake").checked,
+          xflip = $("corner").value[1] === "r",
+          yflip = $("corner").value[0] === "b";
+        const tx = tiles(w),
+          ty = tiles(h);
+        for (const b of document.querySelectorAll("button"))
+          b.setAttribute("aria-pressed", String(b.dataset.size === w + "," + h));
+        const msg = ["w", "h", "step", "ma"].some((k) => !$(k).value || !$(k).validity.valid)
+          ? "Проверьте размеры, шаг и ток. Число столбцов и рядов должно быть целым от 1 до 480."
+          : n > 480
+            ? "В режиме «Гирлянда» доступно до 480 точек на одно окно. Уменьшите размер или разделите установку на несколько контроллеров."
+            : !tx || !ty
+              ? "Для такого размера не получается разделить ленту на равные плитки до 256 точек. Измените число светодиодов."
+              : "";
+        $("alert").hidden = !msg;
+        put("alert", msg);
+        for (const el of document.querySelectorAll("#pane > :not(.head,#alert),#config")) el.hidden = !!msg;
+        put("count", msg ? "" : n + " LED");
+        if (msg) return;
+        const curr = (n * ma) / 1000;
+        put(
+          "size",
+          h === 1
+            ? num((w - 1) * pitch) + " см"
+            : w === 1
+              ? num((h - 1) * pitch) + " см"
+              : num((w - 1) * pitch) + " × " + num((h - 1) * pitch),
+        );
+        put("amps", num(curr) + " А");
+        put("watts", num(5 * curr) + " Вт");
+        put("last", n === 1 ? "Одна точка" : "● Конец · " + (n - 1));
+        const single = w === 1 || h === 1;
+        const mirr = [xflip && w > 1 ? "по горизонтали" : "", yflip && h > 1 ? "по вертикали" : ""]
+          .filter(Boolean)
+          .join(" и ");
+        const mult = tx * ty > 1;
+        put(
+          "device",
+          "Плитка " +
+            w / tx +
+            " × " +
+            h / ty +
+            ", плиток X × Y — " +
+            tx +
+            " × " +
+            ty +
+            ". " +
+            (v ? "Вертикальная" : "Горизонтальная") +
+            " лента. Змейка " +
+            (snake && !single ? "включена" : "выключена") +
+            ". " +
+            (mirr ? "Отражение " + mirr + (mult ? " на плитке и каскаде" : "") + "." : "Без отражений.") +
+            " Змейка каскада выключена.",
+        );
+        put(
+          "phone",
+          "Размер " +
+            w +
+            " × " +
+            h +
+            ". «Сборка змейкой» выключена. " +
+            (h < 5 ? "Отключите часы, для них нужно минимум пять рядов." : "Часы можно включить.") +
+            " На лампе включите приём DDP, порт 4048, пропуск строк 0. Подходят Pro и полная ESP32.",
+        );
+        const cv = $("draw"),
+          dpr = Math.min(devicePixelRatio || 1, 3),
+          cw = cv.clientWidth,
+          ch = cv.clientHeight;
+        cv.width = cw * dpr;
+        cv.height = ch * dpr;
+        const c = cv.getContext("2d");
+        c.scale(dpr, dpr);
+        const a = (cw - 40) / Math.max(1, w - 1),
+          b = (ch - 40) / Math.max(1, h - 1),
+          gap = Math.min(w > 1 ? a : Infinity, h > 1 ? b : Infinity, 36),
+          pts = [];
+        for (let i = 0; i < n; i++) {
+          const steps = v ? h : w,
+            strip = Math.floor(i / steps);
+          let along = i % steps;
+          if (snake && strip % 2) along = steps - 1 - along;
+          let x = v ? strip : along,
+            y = v ? along : strip;
+          if (xflip) x = w - 1 - x;
+          if (yflip) y = h - 1 - y;
+          pts.push([w === 1 ? cw / 2 : 20 + x * a, h === 1 ? ch / 2 : 20 + y * b]);
+        }
+        c.lineWidth = Math.min(2.2, gap * 0.17);
+        c.strokeStyle = "#386a7e";
+        c.beginPath();
+        for (const [i, [x, y]] of pts.entries()) {
+          if (!i || (!snake && i % (v ? h : w) === 0)) c.moveTo(x, y);
+          else c.lineTo(x, y);
+        }
+        c.stroke();
+        cv.onclick = (event) => {
+          const r = cv.getBoundingClientRect(),
+            x = event.clientX - r.left,
+            y = event.clientY - r.top;
+          let best = Infinity,
+            index = 0;
+          for (const [i, [px, py]] of pts.entries()) {
+            const distance = Math.hypot(px - x, py - y);
+            if (distance < best) {
+              best = distance;
+              index = i;
+            }
+          }
+          const [px, py] = pts[index];
+          const col = w === 1 ? 1 : Math.round((px - 20) / a) + 1;
+          const row = h === 1 ? 1 : Math.round((py - 20) / b) + 1;
+          put("probe", "LED " + index + " · столбец " + col + " · ряд " + row);
+        };
+        const label = gap >= 16;
+        c.textAlign = "center";
+        c.textBaseline = "middle";
+        c.font = "600 " + Math.min(12, Math.floor(gap * 0.49)) + "px system-ui";
+        for (const [i, [x, y]] of pts.entries()) {
+          const edge = !i || i === n - 1;
+          c.fillStyle = !i ? "#67ecd0" : i === n - 1 ? "#ffb973" : label ? "#19374a" : "#71afb9";
+          c.beginPath();
+          c.arc(
+            x,
+            y,
+            edge
+              ? Math.max(4, Math.min(13, gap * 0.46))
+              : Math.max(0.7, Math.min(13, gap * (label ? 0.45 : 0.23))),
+            0,
+            Math.PI * 2,
+          );
+          c.fill();
+          if (label) {
+            c.fillStyle = edge ? "#0a1622" : "#e3f5ff";
+            c.fillText(String(i), x, y);
+          }
+        }
+      }
+      $("presets").onclick = (e) => {
+        const size = e.target.dataset.size;
+        if (!size) return;
+        const [w, h] = size.split(",").map(Number);
+        $("w").value = w;
+        $("h").value = h;
+        $("step").value = h === 1 ? 500 / w : w * h === 216 ? 12 : 10;
+        $("axis").value = h === 1 ? "h" : "v";
+        $("snake").checked = h !== 1;
+        $("corner").value = "tl";
+        update();
+      };
+      document.addEventListener("input", update);
+      window.addEventListener("resize", update);
+      update();
+    </script>
+  </body>
+</html>

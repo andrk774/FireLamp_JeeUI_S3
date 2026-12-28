@@ -68,6 +68,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - run: node --test tests/command-confirmation.test.cjs
       - run: node tests/radio_cities.cjs
       - run: node tests/radio_directory.cjs
       - run: bash android/FireLampRemote/tools/test.sh

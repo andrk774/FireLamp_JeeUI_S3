@@ -67,7 +67,6 @@ private:
   gear::Key _key;
   uint32_t _lastToggle{0};
 #ifdef FIRELAMP_PRO
-  gear::RC5 _rc5;
   int64_t _change=0;
   decltype(_codes) _before{};
   bool _hasUndo=false;

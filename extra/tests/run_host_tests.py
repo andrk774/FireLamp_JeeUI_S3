@@ -21,6 +21,7 @@ run("https_test", [tests / "https_test.cpp", root / "src/https_client.cpp"],
 
 
 run("clock_test", [tests/"clock_test.cpp"])
+run("ir_frames", [tests / "ir_frames.cpp"])
 source = tests / "state_test.cpp"
 deps = root / ".pio/libdeps"
 arduino_json = next((deps / env / "ArduinoJson/src" for env in ("esp32S3_16MiB", "esp32")

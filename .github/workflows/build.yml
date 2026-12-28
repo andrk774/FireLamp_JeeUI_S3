@@ -42,6 +42,7 @@ jobs:
       - run: pio pkg install --library "bblanchon/ArduinoJson@7.3.2" -e ${{ steps.profiles.outputs.pro }} --no-save
       - run: python extra/tests/run_host_tests.py
       - run: python extra/tests/ir_test.py
+      - run: python extra/tests/ir_profiles_test.py
       - name: Check radio with offline stream fixtures
         run: |
           sudo apt-get update
@@ -77,6 +78,7 @@ jobs:
       - run: node extra/tests/device_panel.cjs
       - run: node extra/tests/studio.cjs
       - run: node extra/tests/pocket.cjs
+      - run: node extra/tests/handsets.cjs
       - run: node extra/tests/lab.cjs
       - run: |
           for name in center gear-layout gear bridge stage; do

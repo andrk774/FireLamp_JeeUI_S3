@@ -8,7 +8,7 @@ const fields={
   climate:[['offset','Поправка SCD4x, 0,1 °C',-150,150,0],['humidity','Высокая влажность, %',20,100,75],
     ['enclosure','TMP117 в корпусе'],['frost','Час выхода, 0 выкл.',0,12,0],['weatherCache','Кэш погоды до суток'],['resume','Вернуть таймер сна после сбоя']],
   sound:[['attack','Атака, % за блок',1,100,100],['decay','Спад, % за блок',1,100,15],['bassEnd','Первая полоса середины',1,8,5],['trebleStart','Начало высоких',9,15,10],['speech','Речевой профиль'],['mute','Остановить приём I²S']],
-  remote:[['feedback','Отклик ИК в углу'],['reverse','Обратное вращение'],['fast','Быстрый шаг яркости ×',1,6,1],['rc5','ИК RC5 вместо NEC'],['snooze','Повтор сигнала, мин, 0 выкл.',0,30,0]]
+  remote:[['feedback','Отклик ИК в углу'],['reverse','Обратное вращение'],['fast','Быстрый шаг яркости ×',1,6,1],['rc5','Только RC5 (выкл. — авто)'],['snooze','Повтор сигнала, мин, 0 выкл.',0,30,0]]
 };
 for(const [group,items] of Object.entries(fields)){
   for(const [id,text,min,max,initial] of items){
@@ -218,7 +218,7 @@ function show(d){
   text('timeline',d.events.length?'События кнопки за минуту, мс назад • код — '+d.events.map(([age,id])=>age+' • '+id).join(' / '):'');
   dma();
 }
-$('exportKeys').onclick=()=>download('lamp-remote',{protocol:data.rc5?'RC5':'NEC',bindings:data.bindings||[]});
+$('exportKeys').onclick=()=>download('lamp-remote',{protocol:data.rc5?'RC5':'Auto',bindings:data.bindings||[]});
 async function poll(){
   if(!document.hidden&&!busy){
     try{data=await request();online=true;show(data)}

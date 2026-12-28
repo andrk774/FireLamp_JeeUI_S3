@@ -20,6 +20,7 @@
 #include "radio_fw.hpp"
 #ifdef FIRELAMP_PRO
 #include "gear_telemetry.hpp"
+#include "ir_profiles.hpp"
 #endif
 #include "lamp.h"
 #include "components.hpp"
@@ -27,7 +28,11 @@
 #include "gpio_check.hpp"
 #include "log.h"
 
+#ifdef FIRELAMP_PRO
+#define IR_TASK_STACK 5120
+#else
 #define IR_TASK_STACK       3072
+#endif
 #define IR_TASK_PRIO        tskIDLE_PRIORITY + 1
 #define IR_LEARN_TIMEOUT    15000       // ms
 #define IR_REPEAT_WINDOW    250000      // NEC repeat frame must follow previous frame within this time, us
@@ -143,7 +148,11 @@ void IRRemote::start(){
     LOGE(T_irremote, printf, "GPIO %d is not usable\n", _gpio);
     return;
   }
+#ifdef FIRELAMP_PRO
+  _q = xQueueCreate(192,sizeof(uint32_t));
+#else
   _q = xQueueCreate(8, sizeof(uint32_t));
+#endif
   if (!_q) return;
   _run = true;
   _last_edge=0;_last_frame=0;_rx=false;
@@ -152,7 +161,8 @@ void IRRemote::start(){
   }
   pinMode(_gpio, INPUT_PULLUP);
 #ifdef FIRELAMP_PRO
-  _change=0;_rc5={};
+  _change=0;
+  {std::lock_guard<std::mutex> lock(handset::guard);handset::online=true;}
   attachInterruptArg(_gpio, IRRemote::_isr, this, CHANGE);
 #else
   attachInterruptArg(_gpio, IRRemote::_isr, this, FALLING);
@@ -161,6 +171,9 @@ void IRRemote::start(){
 }
 
 void IRRemote::stop(){
+#ifdef FIRELAMP_PRO
+  {std::lock_guard<std::mutex> lock(handset::guard);handset::online=handset::armed=false;}
+#endif
   if (_task_h) detachInterrupt(_gpio);
   if (_task_h){
     _run = false;
@@ -189,16 +202,11 @@ void IRAM_ATTR IRRemote::_isr(void* arg){
   const bool low=digitalRead(self->_gpio)==LOW;
   const uint32_t elapsed=uint32_t(now-self->_change);
   self->_change=now;
-  if(gear::cfg.value[gear::rc5Mode].load(std::memory_order_relaxed)){
-    if(auto frame=self->_rc5.edge(elapsed,low)){
-      uint32_t item=0x52430000u|frame;
-      BaseType_t woken=pdFALSE;
-      xQueueSendFromISR(self->_q,&item,&woken);
-      if(woken)portYIELD_FROM_ISR();
-    }
-    self->_rx=false;self->_last_frame=0;return;
-  }
-  if(!low)return;
+  uint32_t item=((elapsed>65535?65535:elapsed)<<1)|uint32_t(low);
+  BaseType_t awaken=pdFALSE;
+  xQueueSendFromISR(self->_q,&item,&awaken);
+  if(awaken)portYIELD_FROM_ISR();
+  return;
 #endif
   uint32_t d = now - self->_last_edge;
   self->_last_edge = now;
@@ -242,21 +250,79 @@ void IRAM_ATTR IRRemote::_isr(void* arg){
 }
 
 void IRRemote::_loop(){
-  uint32_t code, last{0};
 #ifdef FIRELAMP_PRO
-  uint32_t previousRC5=0,previousTime=0;
-#endif
+  using namespace handset;
+  Pulses pulses;
+  Gesture gesture;
+  Frame last;
+  uint32_t seen=0,token=0;
+  bool collecting=false,muted=false;
+  Sequence macro;
+  unsigned cursor=3;
+  uint32_t due=0;
+  auto advance=[&](uint32_t now){
+    if(cursor==3||int32_t(now-due)<0)return;
+    auto a=macro.step[cursor++];
+    if(!a||a>=unsigned(action_t::count)||gear::childLocked){cursor=3;return;}
+    _exec(action_t(a),false);
+    due=now+200;
+  };
+  auto run=[&](Sequence s,bool repeat){
+    if(gear::childLocked)return;
+    if(repeat){
+      if(!s.step[1] && s.step[0] && s.step[0]<unsigned(action_t::count))_exec(action_t(s.step[0]),true);
+      return;
+    }
+    macro=s;cursor=0;due=millis();advance(due);
+  };
+  auto finish=[&](){
+    Frame f=pulses.decode(gear::cfg[gear::rc5Mode]);
+    pulses.n=0;
+    if(!f.type||gear::childLocked)return;
+    const uint32_t now=millis();
+    bool repeat=f.type==Repeat;
+    if(repeat){
+      if((last.type!=NEC&&last.type!=LG)||now-seen>175)return;
+      f=last;
+    }else repeat=f.type==last.type&&f.value==last.value&&f.toggle==last.toggle&&now-seen<=155;
+    last=f;seen=now;
+    if(!repeat)muted=false;
+    Slot slot;
+    if(capture(f,now,slot)){muted=true;gesture={};return;}
+    if(muted)return;
+    if(!repeat)cursor=3;
+    if(slot.type){
+      gesture.press(slot,now,repeat,run);
+    }else if(f.legacy())_on_code(f.legacy(),repeat);
+  };
+  while(_run){
+    uint32_t edge;
+    if(xQueueReceive(_q,&edge,pdMS_TO_TICKS(12)+1)==pdTRUE){
+      if(!_run)break;
+      unsigned dt=edge>>1;
+      if(dt>=6500 && (edge&1)){
+        if(collecting)finish();
+        collecting=true;
+      }else if(collecting){
+        if((edge&1)!=(pulses.n&1)){collecting=false;pulses.n=0;}
+        else pulses.add(dt);
+      }
+    }else{
+      if(collecting)finish();
+      collecting=false;
+      {
+        std::lock_guard<std::mutex> lock(guard);
+        if(gear::childLocked||learning(millis())||token!=version){gesture={};cursor=3;}
+        token=version;
+      }
+      gesture.tick(millis(),run);
+      advance(millis());
+    }
+  }
+#else
+  uint32_t code,last=0;
   while (_run){
     if (xQueueReceive(_q, &code, portMAX_DELAY) != pdTRUE || !_run) continue;
-#ifdef FIRELAMP_PRO
-    if((code>>16)==0x5243){
-      const uint32_t now=millis();
-      const bool repeat=previousRC5==code && now-previousTime<220;
-      previousRC5=code;previousTime=now;last=0;
-      _on_code(gear::RC5::binding(code),repeat);
-      continue;
-    }
-#endif
     if (code == IR_REPEAT_FLAG){ // sentinel fails NEC command complement check
       if (last) _on_code(last, true);
       continue;
@@ -265,6 +331,7 @@ void IRRemote::_loop(){
     last = code;
     _on_code(code, false);
   }
+#endif
   _task_h = nullptr;
   vTaskDelete(NULL);
 }
@@ -400,7 +467,7 @@ void IRRemote::mkEmbUIpage(Interface *interf, JsonVariantConst data, const char*
   interf->json_frame_interface();
   interf->json_section_main("set_modcfg_irremote", "📺 ИК-пульт");
 #ifdef FIRELAMP_PRO
-  interf->comment(gear::cfg[gear::rc5Mode]?"Активен RC5. Обучите кнопки, одиночные нажатия и повторы различаются автоматически.":"Активен NEC. Для пульта Philips RC5 выберите RC5 в настройках оборудования.");
+  interf->comment(gear::cfg[gear::rc5Mode]?"Активен RC5. Обучите кнопки, одиночные нажатия и повторы различаются автоматически.":"Авто · здесь привязки NEC и RC5. Для остальных протоколов и макросов откройте /ir.html.");
 #else
   interf->comment("ИК-приемник (VS1838B, TSOP и т.п.) с выходом на GPIO. Поддерживается протокол NEC. Для назначения кнопки нажмите \"Обучить\" напротив действия, затем кнопку на пульте.");
 #endif

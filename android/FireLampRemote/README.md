@@ -1,4 +1,6 @@
-# FireLamp Remote 1.3
+# FireLamp Remote 1.4
+
+[ИК-пульты и макросы](../../doc/IR.md) · [Схемы подключения](../../doc/wiring/)
 
 [Прошивка FireLamp Pro](../../README.md) · [Рюкзак, альбом и игры](../../doc/POCKET.md) · [Галерея](images/) · [Радио](RADIO.md) · [Балкон и окна](../../doc/BALCONY.md)
 

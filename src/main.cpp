@@ -62,6 +62,7 @@ void led_fb_setup();
 #include "plus_boot.hpp"
 #include "health.hpp"
 #include "gear_api.hpp"
+#include "ir_api.hpp"
 #include "pro_access.hpp"
 #if ARDUINO_USB_CDC_ON_BOOT
 #include "pro_usb.hpp"
@@ -127,6 +128,7 @@ void setup() {
 #ifdef FIRELAMP_PRO
     gear::restore();
     gear::registerApi();
+    handset::setupApi();
 #endif
     // change periodic WebUI publish interval
     embui.setPubInterval(30);

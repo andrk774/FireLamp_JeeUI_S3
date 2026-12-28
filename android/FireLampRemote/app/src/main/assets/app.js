@@ -167,7 +167,7 @@ function dashboard(){
  ${btn('widget:'+i,`${icon(symbol(w))}<span>${esc(w.title)}<small>${esc(desc(w))}</small></span>`,'pick')}
  ${btn('up:'+i,icon('up'),'square','Выше',!i)}${btn('down:'+i,icon('down'),'square','Ниже',i===p.widgets.length-1)}</div>`).join('')+primary('add','Добавить виджет');
  const content=p.widgets.map((w,i)=>card(w,i)).join('');
- return head+error+(p.kind==='legacy'?'':btn('pocket',icon('magic')+'Пиксельный экран','outline add'))+`<div class="grid">${content}</div>`+(content?'':primary('add','Добавить виджет'))+
+ return head+error+(p.kind==='legacy'?'':btn('ir','ИК-пульты','outline add')+btn('pocket',icon('magic')+'Пиксельный экран','outline add'))+`<div class="grid">${content}</div>`+(content?'':primary('add','Добавить виджет'))+
  (p.kind==='demo'?btn('new',icon('plus')+'Подключить устройство','outline add'): '');
 }
 function symbol(w){return library[w.key]?library[w.key][1]:templates[w.type][1]}
@@ -214,7 +214,7 @@ function projects(){
 }
 function settings(){
  return `<h1>Настройки</h1><div class="panel">${pick('cfg:'+current.id,'config',current.name,'Настройки проекта')}${pick('interval','refresh','Обновление данных',db.interval?`Каждые ${db.interval} с`:'Вручную')}${pick('reset','home','Вернуть исходные виджеты','Только для текущего проекта')}</div>
- <h3>Подключение</h3><div class="panel">${pick('manual','wifi','Лампа по Wi-Fi','FireLamp Pro, ESP32 и Lite')}${pick('aboutLegacy','projects','Сервер Blynk Legacy','Виртуальные каналы и HTTP API')}${pick('privacy','info','Данные и камера','Хранение и разрешения')}</div><p class="help">FireLamp Remote · 1.3<br>Локальное управление и интернет-радио.</p>`;
+ <h3>Подключение</h3><div class="panel">${pick('manual','wifi','Лампа по Wi-Fi','FireLamp Pro, ESP32 и Lite')}${pick('aboutLegacy','projects','Сервер Blynk Legacy','Виртуальные каналы и HTTP API')}${pick('privacy','info','Данные и камера','Хранение и разрешения')}</div><p class="help">FireLamp Remote · 1.4<br>Локальное управление и интернет-радио.</p>`;
 }
 
 let modeTab='tv';
@@ -424,7 +424,7 @@ const manuals={
  tvHelp:['Подготовка ленты','Нужна FireLamp Pro или полная ESP32. Включите приём DDP в модуле потоков лампы, разрешите телефон как источник и поставьте пропуск строк 0. Включите свет. Подключите телефон к той же сети.','Укажите число LED на каждой стороне. Прокладка идёт по периметру экрана. Угол старта соответствует первому диоду. Выберите направление, начните с малой яркости.','Закрепите телефон горизонтально перед экраном, настройте рамку и запустите передачу. Защита по току и питание ленты настраиваются отдельно.']
 };
 let closePocket=null;
-function pocketPanel(){
+function pocketPanel(ir=false){
  if(closePocket||current.kind==='legacy')return;
  const p=current,host=document.createElement('div');
  host.style.cssText='position:fixed;inset:0;z-index:9999;overflow:auto;background:#0c131f';
@@ -434,7 +434,7 @@ function pocketPanel(){
   const raw=await request(body?'POST':'GET',p.base+path,body?JSON.stringify(body):'',p.id);
   return JSON.parse(raw||'{}');
  };
- closePocket=Pocket.mount(host,{app:true,io,exit,key:p.id,jump:i=>{
+ closePocket=(ir?Handsets:Pocket).mount(host,{app:true,io,exit,key:p.id,jump:i=>{
   exit();modeTab=i===6?'garland':'tv';nav(i===10?'radio':i===4?'home':'tv');
  }});
  app.inert=true;
@@ -443,6 +443,7 @@ function act(action){
  const [op,arg,extra]=action.split(':'),i=Number(arg),w=current.widgets[i],p=db.projects.find(x=>x.id===arg);
  if(manuals[op]){const [title,...texts]=manuals[op];return sheet(title,texts.map(t=>'<p>'+t+'</p>').join(''))}
  switch(op){
+  case 'ir':pocketPanel(true);break;
   case 'pocket':pocketPanel();break;
   case 'nav':nav(arg);break;
   case 'open':loadProject(p);break;

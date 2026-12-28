@@ -1,6 +1,8 @@
 # FireLamp Pro · ESP32-S3 N16R8
 
-[FireLamp Remote 1.3 для Android](android/FireLampRemote/) · [Пиксельный экран и игры](doc/POCKET.md) · [Галерея](android/FireLampRemote/images/) · [Лента на балконе и гирлянда на окне](doc/BALCONY.md)
+[Цветные схемы подключения](doc/wiring/) · [ИК-пульты и обучение HX1838](doc/IR.md)
+
+[FireLamp Remote 1.4 для Android](android/FireLampRemote/) · [Пиксельный экран и игры](doc/POCKET.md) · [Галерея](android/FireLampRemote/images/) · [Лента на балконе и гирлянда на окне](doc/BALCONY.md)
 
 <p>
   <a href="android/FireLampRemote/"><img src="android/FireLampRemote/images/v1.2/home.png" alt="Пульт FireLamp Remote" width="168"></a>

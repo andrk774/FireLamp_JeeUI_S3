@@ -9,7 +9,7 @@ mkdir -p build
 out=$(mktemp -d "$PWD/build/tmp.XXXXXX")
 mkdir -p "$out/classes" "$out/dex"
 "$A/aapt2" compile --dir "$src/res" -o "$out/res.zip"
-"$A/aapt2" link -I "$J" --manifest "$src/AndroidManifest.xml" --version-name 1.3 --version-code 4 -o "$out/app.apk" "$out/res.zip" -A "$src/assets"
+"$A/aapt2" link -I "$J" --manifest "$src/AndroidManifest.xml" --version-name 1.4 --version-code 5 -o "$out/app.apk" "$out/res.zip" -A "$src/assets"
 javac --release 8 -encoding UTF-8 -cp "$J" -d "$out/classes" "$src"/java/ru/firelamp/remote/*.java
 jar cf "$out/classes.jar" -C "$out/classes" .
 "$A/d8" --release --min-api 26 --lib "$J" --output "$out/dex" "$out/classes.jar"

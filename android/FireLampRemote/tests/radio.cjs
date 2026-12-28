@@ -22,7 +22,7 @@ async function check(browser,android){
    else if(c.op==='settings')Object.assign(s,c);
    return route.fulfill({json:{ok:true}});
   }
-  if(!['index.html','style.css','device.js','pocket.js','app.js','visuals.js','radio-cities.js','radio-directory.js','radio.js','radio.css','radio.html'].includes(key))return route.abort();
+  if(!['index.html','style.css','device.js','pocket.js','ir.js','app.js','visuals.js','radio-cities.js','radio-directory.js','radio.js','radio.css','radio.html'].includes(key))return route.abort();
   return route.fulfill({path:path.join(android?assets:web,key),headers:{'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src "+(android?"'none'":"'self'")}});
  });
  if(android)await page.addInitScript(f=>{

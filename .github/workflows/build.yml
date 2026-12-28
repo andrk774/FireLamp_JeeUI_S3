@@ -36,6 +36,7 @@ jobs:
         run: python -B extra/ci_matrix.py --github-output >> "$GITHUB_OUTPUT"
       - run: pip install platformio Pillow cryptography jsonschema paho-mqtt PyYAML numpy
       - run: python -B extra/tests/ci_matrix_test.py
+      - run: python -B extra/tests/ui_revision_test.py
       - run: python -B extra/tests/pixel_test.py
       - run: python extra/tests/check_manifest.py
       - run: pio pkg install --library "bblanchon/ArduinoJson@7.3.2" -e ${{ steps.profiles.outputs.pro }} --no-save

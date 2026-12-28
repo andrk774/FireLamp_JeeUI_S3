@@ -84,6 +84,14 @@ def project_functions(home, elf):
     return dict(sorted(groups.items()))
 
 
+def ui_revision(root=ROOT):
+    """Validate UI/firmware compatibility before compiling or inspecting an image."""
+    version=(root/'data/ui-version.txt').read_text(encoding='utf-8').strip()
+    if not version.isdecimal() or 'uiVersion='+version+';' not in (root/'src/health.hpp').read_text(encoding='utf-8') or "firelamp-ui-"+version+"'" not in (root/'data/lamp-sw.js').read_text(encoding='utf-8'):
+        raise ValueError('Firmware and UI revisions disagree')
+    return int(version)
+
+
 def filesystem(path):
     from littlefs import LittleFS
     data=path.read_bytes()
@@ -91,9 +99,7 @@ def filesystem(path):
     fs.context.buffer[:]=data
     fs.mount()
     try:
-        version=(ROOT/'data/ui-version.txt').read_text().strip()
-        if not version.isdecimal() or 'uiVersion='+version+';' not in (ROOT/'src/health.hpp').read_text() or "firelamp-ui-"+version+"'" not in (ROOT/'data/lamp-sw.js').read_text():
-            raise ValueError('Firmware and UI revisions disagree')
+        ui_revision()
         for name in [p.name for p in (ROOT/'data').iterdir() if p.suffix in ('.js','.html','.css','.webp','.jpg','.txt','.svg','.webmanifest')]:
             with fs.open('/'+name,'rb') as f:
                 if f.read()!=(ROOT/'data'/name).read_bytes():

@@ -134,6 +134,16 @@ int main(){
   assert(request(R"({"op":"paint","w":2,"h":1,"rgb":"ff00000000ff"})")==200);
   LedFB<CRGB> frame;
   compose(frame);assert(frame.at(3,3).r==255 && frame.at(4,0).b==255);
+  assert(request(R"({"op":"reel","w":1,"h":1,"ms":100,"n":2,"pixels":"e003"})")==200);
+  compose(frame);assert(frame.at(0,0).r==255);
+  nowMs+=100;compose(frame);assert(frame.at(0,0).b==255);
+  assert(request(R"({"op":"reel","w":32,"h":32,"ms":100,"n":4,"pixels":"11"})")==422);
+  assert(request(R"({"op":"ticker","w":2,"h":1,"ms":100,"n":3,"ink":"00ff00","pixels":"80"})")==200);
+  compose(frame);assert(frame.at(0,0).g==255 && frame.at(7,0).g==0);
+  nowMs+=100;compose(frame);assert(frame.at(0,0).g==0);
+  assert(request(R"({"op":"endLoop"})")==200 && !painted);
+  assert(request(R"({"op":"paint","w":2,"h":1,"rgb":"ff00000000ff"})")==200);
+  compose(frame);
   AsyncWebServerRequest previewRequest;
   preview(&previewRequest);capture(frame);preview(&previewRequest);
   assert(previewRequest.data.size()==2+8*4*3 && previewRequest.data[2]==255);

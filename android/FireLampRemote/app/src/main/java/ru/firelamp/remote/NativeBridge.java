@@ -39,6 +39,29 @@ public final class NativeBridge {
         deadlines.setRemoveOnCancelPolicy(true);
     }
 
+    @JavascriptInterface public int phoneCharge() {
+        android.os.BatteryManager bm=app.getSystemService(android.os.BatteryManager.class);
+        int pct=bm==null?-1:bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
+        return pct>=0 && pct<=100 ? pct : -1;
+    }
+
+    @JavascriptInterface public boolean alertAccess() {
+        return !closed && PocketAlerts.connected;
+    }
+
+    @JavascriptInterface public long alertTime() {
+        return !closed && windowFocused ? PocketAlerts.event : 0;
+    }
+
+    @JavascriptInterface public void openAlerts() {
+        if (closed || !windowFocused) return;
+        view.post(()->{
+            try {
+                view.getContext().startActivity(new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+            } catch (android.content.ActivityNotFoundException ignored) { }
+        });
+    }
+
     @JavascriptInterface public boolean saveSecret(String key, String value) {
         try { return !closed && secrets.save(key,value); }
         catch(Exception ignored){return false;}

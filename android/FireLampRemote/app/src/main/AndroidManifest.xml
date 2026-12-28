@@ -19,6 +19,13 @@
         android:fullBackupContent="false"
         android:enableOnBackInvokedCallback="true"
         android:usesCleartextTraffic="true">
+        <service android:name=".PocketAlerts" android:exported="true"
+            android:label="FireLamp · Значок уведомления"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService"/>
+            </intent-filter>
+        </service>
         <activity
             android:name=".MainActivity"
             android:exported="true"

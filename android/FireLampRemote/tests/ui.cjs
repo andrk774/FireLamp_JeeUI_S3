@@ -10,7 +10,7 @@ const source=path.resolve(__dirname,'../app/src/main/assets');
   const errors=[];p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(3400);
   await p.route('**/*',r=>{
    const key=path.basename(r.request().url());
-   if(!['index.html','style.css','device.js','app.js','visuals.js','radio-cities.js','radio-directory.js','radio.js','radio.css'].includes(key))return r.abort();
+   if(!['index.html','style.css','device.js','pocket.js','app.js','visuals.js','radio-cities.js','radio-directory.js','radio.js','radio.css'].includes(key))return r.abort();
    r.fulfill({path:path.join(source,key),headers:{'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; worker-src 'none'"}})
   });
   await p.addInitScript(f=>{

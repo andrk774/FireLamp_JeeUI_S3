@@ -59,7 +59,7 @@ async function run(browser,phone){
    }
    return route.fulfill({json:{ok:true}});
   }
-  if(!['style.css','device.js','index.html','app.js','visuals.js','radio.html',...radioAssets].includes(key))return route.abort();
+  if(!['style.css','device.js','index.html','pocket.js','app.js','visuals.js','radio.html',...radioAssets].includes(key))return route.abort();
   const csp="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://icons.invalid; connect-src "+(phone?"'none'":"'self' https://*.api.radio-browser.info");
   return route.fulfill({path:path.join(phone?assets:web,key),headers:{'Content-Security-Policy':csp}});
  });

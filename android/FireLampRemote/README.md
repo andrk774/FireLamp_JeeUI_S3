@@ -1,6 +1,6 @@
-# FireLamp Remote 1.2
+# FireLamp Remote 1.3
 
-[Прошивка FireLamp Pro](../../README.md) · [Галерея](images/) · [Радио](RADIO.md) · [Балкон и окна](../../doc/BALCONY.md)
+[Прошивка FireLamp Pro](../../README.md) · [Рюкзак, альбом и игры](../../doc/POCKET.md) · [Галерея](images/) · [Радио](RADIO.md) · [Балкон и окна](../../doc/BALCONY.md)
 
 <p>
   <img src="images/v1.2/home.png" alt="Управление лампой" width="175">

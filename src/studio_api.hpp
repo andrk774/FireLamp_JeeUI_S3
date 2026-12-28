@@ -14,6 +14,12 @@ constexpr unsigned side=32;
 static std::mutex imageMutex, scheduleMutex;
 static std::unique_ptr<uint8_t[]> painting;
 static unsigned paintW=0,paintH=0;
+// A short RGB332 loop or a horizontally scrolling, bit-packed marquee.
+// Reuse painting's allocation. No writes to flash on animation changes.
+static unsigned frames=0,scrollWidth=0,periodMs=0;
+static uint32_t loopStart=0;
+static unsigned loopMax=255;
+static uint8_t ink[3];
 static std::unique_ptr<uint8_t[]> previous;
 static uint32_t blendStart=0;
 static unsigned blendMs=0;
@@ -139,6 +145,25 @@ void compose(LedFB<CRGB>& frame){
     return;
   }
   if(!painting || !paintW || !paintH)return;
+  if(frames){
+    const uint32_t step=uint32_t(millis()-loopStart)/periodMs;
+    const unsigned offset=(step%frames)*paintW*paintH;
+    for(unsigned y=0;y<frame.h();++y){
+      const unsigned row=y*paintH/frame.h();
+      for(unsigned x=0;x<frame.w();++x){
+        const unsigned col=x*paintW/frame.w();
+        if(scrollWidth){
+          const unsigned bit=row*scrollWidth+(col+step)%scrollWidth;
+          const bool on=painting[bit/8] & (128u>>(bit%8));
+          frame.at(x,y)=on?CRGB(ink[0],ink[1],ink[2]):CRGB(0,0,0);
+        }else{
+          const unsigned pixel=painting[offset+row*paintW+col];
+          frame.at(x,y)=CRGB((pixel>>5)*loopMax/7,((pixel>>2)&7)*loopMax/7,(pixel&3)*loopMax/3);
+        }
+      }
+    }
+    return;
+  }
   const uint32_t age=millis()-blendStart;
   if(previous && age>=blendMs)previous.reset();
   for(unsigned y=0;y<frame.h();++y)
@@ -295,7 +320,10 @@ static void status(JsonObject o){
 #endif
   o["studio"]=1;o["drawing"]=painted.load();o["playlist"]=count;
   o["position"]=indexNext;o["rising"]=rising;o["clockOk"]=time(nullptr)>1600000000;
-  o["source"]=rising?"dawn":count?"playlist":live?"live":painted?"studio":"effect";
+  o["pocket"]=1;
+  bool looping=painted&&!show.mode&&!segmented&&frames;
+  o["loopFrames"]=looping?frames:0;
+  o["source"]=looping?(scrollWidth?"ticker":"reel"):rising?"dawn":count?"playlist":live?"live":painted?"studio":"effect";
   o["alarmWrites"]=alarmWrites;o["alarmError"]=alarmError;
   auto pinned=o["catalogPins"].to<JsonArray>();
   for(unsigned i=0;i<collection.size;i++)pinned.add(collection.ids[i]);
@@ -394,6 +422,9 @@ static void command(AsyncWebServerRequest *r,JsonVariant &json){
   }else if(!strcmp(op,"release")){
     std::lock_guard<std::mutex> lock(scheduleMutex);
     if(live)painted=live=false;
+  }else if(!strcmp(op,"endLoop")){
+    std::lock_guard<std::mutex> lock(scheduleMutex);
+    if(frames && !segmented && !show.mode)painted=false;
   }else if(!strcmp(op,"endShow")){
     std::lock_guard<std::mutex> lock(scheduleMutex);
     if(show.mode)painted=false;
@@ -425,6 +456,29 @@ static void command(AsyncWebServerRequest *r,JsonVariant &json){
 #endif
     show=next;show.start=millis();live=false;segmented=false;
     painting.swap(image);paintW=w;paintH=h;painted=true;
+  }else if(!strcmp(op,"reel")||!strcmp(op,"ticker")){
+    const bool scroll=!strcmp(op,"ticker");
+    for(auto k:{"w","h","ms","n"})if(!json[k].is<uint16_t>())return error();
+    unsigned w=json["w"],h=json["h"],ms=json["ms"],n=json["n"];
+    if(!w||w>side||!h||h>side||ms<50||ms>60000||!n||n>2048)return error();
+    if(!json["peak"].isNull()&&!json["peak"].is<uint8_t>())return error();
+    const unsigned bytes=scroll?(h*n+7)/8:w*h*n;
+    if(bytes>3840 || (scroll && n<w))return error();
+    uint8_t color[3]{};
+    auto fg=json["ink"].as<JsonString>();
+    if(scroll&&!decode(fg.c_str(),fg.size(),color,3))return error();
+    auto hex=json["pixels"].as<JsonString>();
+    std::unique_ptr<uint8_t[]> buf(new(std::nothrow) uint8_t[bytes]);
+    if(!buf)return r->send(503);
+    if(!decode(hex.c_str(),hex.size(),buf.get(),bytes))return error();
+    std::lock_guard<std::mutex> schedule(scheduleMutex);
+    if(rising||count||!myLamp.getPwr())return r->send(409);
+    std::lock_guard<std::mutex> lock(imageMutex);
+    previous.reset();blendMs=0;painting.swap(buf);paintW=w;paintH=h;
+    loopMax=json["peak"]|255u;
+    frames=scroll?1:n;scrollWidth=scroll?n:0;periodMs=ms;loopStart=millis();
+    std::copy_n(color,3,ink);
+    live=segmented=false;show.mode=0;painted=true;
   }else if(!strcmp(op,"paint")||!strcmp(op,"live")){
     if(!json["w"].is<unsigned>() || !json["h"].is<unsigned>())return error();
     unsigned w=json["w"],h=json["h"];
@@ -450,7 +504,7 @@ static void command(AsyncWebServerRequest *r,JsonVariant &json){
     if(blendMs&&painting&&paintW==w&&paintH==h){
       previous.swap(painting);blendStart=liveAt;
     }
-    show.mode=0;segmented=false;painting.swap(next);paintW=w;paintH=h;painted=true;
+    frames=0;show.mode=0;segmented=false;painting.swap(next);paintW=w;paintH=h;painted=true;
   }else if(!strcmp(op,"stop")){
     cancel();
   }else if(!strcmp(op,"queue")){

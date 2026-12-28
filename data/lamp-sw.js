@@ -1,5 +1,5 @@
-const key='firelamp-ui-7';
-const assets=["/command-confirmation.js", "/bridge.html", "/bridge.js", "/center.html", "/center.js", "/gear-layout.js", "/gear.html", "/gear.js", "/lab.html", "/lab.js", "/lamp.svg", "/pro.html", "/pro.js", "/qr.js", "/radio.html", "/radio.css", "/radio-cities.js", "/radio-directory.js", "/radio.js", "/stage-editor.js", "/stage-font.js", "/stage-fx.js", "/stage-media.js", "/stage-scenes.js", "/stage.html", "/stage.js", "/lamp.webmanifest"];
+const key='firelamp-ui-8';
+const assets=["/pocket.html", "/pocket.js", "/command-confirmation.js", "/bridge.html", "/bridge.js", "/center.html", "/center.js", "/gear-layout.js", "/gear.html", "/gear.js", "/lab.html", "/lab.js", "/lamp.svg", "/pro.html", "/pro.js", "/qr.js", "/radio.html", "/radio.css", "/radio-cities.js", "/radio-directory.js", "/radio.js", "/stage-editor.js", "/stage-font.js", "/stage-fx.js", "/stage-media.js", "/stage-scenes.js", "/stage.html", "/stage.js", "/lamp.webmanifest"];
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('firelamp-ui-')&&k!==key).map(k=>caches.delete(k))))));
 self.addEventListener('install',e=>e.waitUntil(caches.open(key).then(c=>c.addAll(assets))));
 self.addEventListener('fetch',e=>{

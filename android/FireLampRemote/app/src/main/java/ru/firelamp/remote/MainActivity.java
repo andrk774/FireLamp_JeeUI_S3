@@ -20,6 +20,22 @@ public final class MainActivity extends Activity {
     private WebView browser;
     private NativeBridge bridge;
     private boolean backPending;
+    private android.webkit.ValueCallback<android.net.Uri[]> selection;
+
+    @Override protected void onActivityResult(int code,int result,android.content.Intent intent) {
+        super.onActivityResult(code,result,intent);
+        if(code!=40 || selection==null)return;
+        android.net.Uri uri=result==RESULT_OK && intent!=null ? intent.getData():null;
+        boolean valid=false;
+        if(uri!=null && "content".equals(uri.getScheme())){
+            try{
+                String mime=getContentResolver().getType(uri);
+                valid="image/png".equals(mime)||"image/jpeg".equals(mime)||"image/gif".equals(mime);
+            }catch(SecurityException ignored){}
+        }
+        selection.onReceiveValue(valid ? new android.net.Uri[]{uri}:null);
+        selection=null;
+    }
 
     @SuppressWarnings({"deprecation","SetJavaScriptEnabled"})
     @Override public void onCreate(Bundle state) {
@@ -62,6 +78,16 @@ public final class MainActivity extends Activity {
         browser.setDownloadListener((url,ua,disp,mime,size)->{});
         browser.setWebViewClient(new AssetClient(getAssets()));
         browser.setWebChromeClient(new WebChromeClient(){
+            @Override public boolean onShowFileChooser(WebView view,
+                    android.webkit.ValueCallback<android.net.Uri[]> callback,FileChooserParams params) {
+                if(selection!=null || !AssetClient.HOME.equals(view.getUrl()))return false;
+                android.content.Intent picker=new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("image/*")
+                        .putExtra(android.content.Intent.EXTRA_MIME_TYPES,new String[]{"image/png","image/jpeg","image/gif"});
+                selection=callback;
+                try{startActivityForResult(picker,40);return true;}
+                catch(android.content.ActivityNotFoundException ex){selection=null;return false;}
+            }
             @Override public boolean onConsoleMessage(ConsoleMessage message){return true;}
         });
         bridge=new NativeBridge(browser);
@@ -90,6 +116,7 @@ public final class MainActivity extends Activity {
     @Override protected void onPause(){if(browser!=null)browser.onPause();super.onPause();}
 
     @Override protected void onDestroy(){
+        if(selection!=null){selection.onReceiveValue(null);selection=null;}
         if(bridge!=null)bridge.close();
         if(browser!=null){
             browser.removeJavascriptInterface("Native");

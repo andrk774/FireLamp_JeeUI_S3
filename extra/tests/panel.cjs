@@ -12,7 +12,7 @@ const path=require('node:path');
    const state={fw:'4.3.0',profile:'FireLamp Pro',effect:4,effect_lbl:'magma',brtpct:40,bright:100,engine_bri:100,pwr:true,width:3,height:16,fps:45,heap_min:68000,heap_block:25000,psram_free:7000000,uptime_s:1000};
    await p.route('**/*',async route=>{
     const url=new URL(route.request().url()),name=url.pathname;
-    if(['/pro.js','/pro.html'].includes(name))return route.fulfill({path:path.join(__dirname,'../../data',name)});
+    if(['/pro.js','/pro.html','/command-confirmation.js'].includes(name))return route.fulfill({path:path.join(__dirname,'../../data',name)});
     if(name==='/catalog')return route.fulfill({json:[{id:4,name:'magma'},{id:8,name:'tetris'},{id:9,name:'spectrum'},{id:5,name:'waves'},{id:6,name:'stars'},{id:7,name:'bubbles'}]});
     if(name==='/restore-preview')return route.fulfill({json:{count:1,bytes:75,paths:['/eff/magma.json']}});
     if(name==='/restore')writes.push(name);

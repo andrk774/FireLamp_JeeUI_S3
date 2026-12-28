@@ -620,3 +620,6 @@ Workflow запускается при изменениях в `main`, pull requ
 [Мастерская FireLamp Pro и 50 улучшений](doc/PLUS-50.md)
 
 [RGB, ИК-пульт и автономные шоу](doc/SHOW12.md)
+
+
+Локальные изменения и границы проверки: [APK insights](docs/APK-INSIGHTS.md).

@@ -157,6 +157,8 @@ async function send(query,remember=true,auto=false){
     const s=await (await get('/state')).json();
     if(remember&&(before.effect!==s.effect||before.bright!==s.bright)) previous=before;
     update(s);
+    const unconfirmed=LampConfirmation(query,s);
+    if(unconfirmed.length){note('Ответ получен, но изменение не подтверждено: '+unconfirmed.join(', '),true);return}
     if(s.effect!==before.effect){
       prefs.recent=[s.effect,...prefs.recent.filter(x=>x!==s.effect)].slice(0,10);
       prefs.hits[s.effect]=(prefs.hits[s.effect]||0)+1;persist();
@@ -434,6 +436,7 @@ async function params(){
   txt('sliders','Загружаю…');
   try{
     const {controls}=await studioRequest({op:'params',id});
+    if(!Array.isArray(controls)||controls.some(c=>!LampControlValue(c,c.value)))throw new Error('Invalid parameter schema');
     if(version!==editVersion||lamp.effect!==id)return;
     $('sliders').replaceChildren();
     if(!controls.length)txt('sliders','У эффекта нет настраиваемых параметров');
@@ -445,7 +448,10 @@ async function params(){
       range.onchange=async()=>{
         range.disabled=true;
         try{
-          const reply=await studioRequest({op:'set',id,idx,previous:c.value,value:+range.value});
+          const requested=+range.value;
+          if(!LampControlValue(c,requested))throw new Error('Invalid parameter value');
+          const reply=await studioRequest({op:'set',id,idx,previous:c.value,value:requested});
+          if(!LampControlValue(c,reply.controls?.[idx]?.value)||reply.controls[idx].value!==requested)throw new Error('Unconfirmed value');
           c.value=reply.controls[idx].value;
         }catch(e){notify(e.message==='HTTP 409'?'Настройки изменились на другом устройстве. Откройте их заново.':'Значение не применено. Откройте настройки эффекта заново.')}
         finally{range.disabled=false;range.value=value.textContent=c.value}

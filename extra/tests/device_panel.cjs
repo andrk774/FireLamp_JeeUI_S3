@@ -14,7 +14,7 @@ const path=require('node:path');
    let frames=0;
    await p.route('**/*',async route=>{
     const name=new URL(route.request().url()).pathname;
-    if(['/pro.js','/pro.html'].includes(name))return route.fulfill({path:path.join(__dirname,'../../data',name)});
+    if(['/pro.js','/pro.html','/command-confirmation.js'].includes(name))return route.fulfill({path:path.join(__dirname,'../../data',name)});
     if(name==='/catalog')return route.fulfill({json:catalog});
     if(name==='/frame'){
       frames++;

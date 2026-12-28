@@ -21,27 +21,98 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
+  host:
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.profiles.outputs.build }}
+      compatibility: ${{ steps.profiles.outputs.compatibility }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Resolve PlatformIO profiles
+        id: profiles
+        run: python -B extra/ci_matrix.py --github-output >> "$GITHUB_OUTPUT"
+      - run: pip install platformio Pillow cryptography jsonschema paho-mqtt PyYAML numpy
+      - run: python -B extra/tests/ci_matrix_test.py
+      - run: python -B extra/tests/pixel_test.py
+      - run: python extra/tests/check_manifest.py
+      - run: pio pkg install --library "bblanchon/ArduinoJson@7.3.2" -e ${{ steps.profiles.outputs.pro }} --no-save
+      - run: python extra/tests/run_host_tests.py
+      - run: python extra/tests/ir_test.py
+      - name: Check radio with offline stream fixtures
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          bash tests/test_radio.sh
+          bash tests/test_radio_player.sh
+      - run: |
+          for name in bench_test bench_mqtt bench_boot bridge_test portable_test timeplan_test \
+                      update_test stage_test panels_test build_profile_test integration_test \
+                      automation_test gear_api isolate_test gate_test usb_test companion_test \
+                      compare_builds_test fleet_test; do
+            python -B extra/tests/$name.py
+          done
+
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright
+      - run: npx playwright install --with-deps chromium
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: node tests/radio_cities.cjs
+      - run: node tests/radio_directory.cjs
+      - run: bash android/FireLampRemote/tools/test.sh
+      - run: node extra/tests/panel.cjs
+      - run: node extra/tests/device_panel.cjs
+      - run: node extra/tests/studio.cjs
+      - run: node extra/tests/lab.cjs
+      - run: |
+          for name in center gear-layout gear bridge stage; do
+            node extra/tests/$name.cjs
+          done
+
+  compatibility:
+    needs: host
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - env: esp32
-            chip: esp32
-            boot_offset: '0x1000'
-            partitions: extra/esp32_4MiB.csv
-          - env: esp32S3_16MiB
-            chip: esp32s3
-            boot_offset: '0x0'
-            partitions: extra/default_16MB.csv
+      matrix: ${{ fromJSON(needs.host.outputs.compatibility) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install platformio zopfli
+      - run: pio run -e ${{ matrix.env }}
+      - name: Check LedFB and firmware C++ modes
+        run: |
+          pio run -e ${{ matrix.env }} -t compiledb
+          python extra/tests/check_ledfb_std.py
+      - if: matrix.env == 'esp32_lite'
+        run: python -B extra/tests/cron_test.py
+
+  build:
+    needs: [host, browser]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.host.outputs.build) }}
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
 
       - name: Platformio cache
-        uses: actions/cache@v6
+        uses: actions/cache@v4
         with:
           path: |
             ~/.cache/pip
@@ -51,18 +122,27 @@ jobs:
           restore-keys: ${{ runner.os }}-pio-
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@v5
         with:
           python-version: '3.13'    # Tasmota platform supports Python 3.10 - 3.14 only
 
       - name: Install Platformio
-        run: pip install --upgrade platformio zopfli esptool
+        run: pip install --upgrade platformio zopfli esptool littlefs-python
 
       - name: Build firmware
         run: pio run -e ${{ matrix.env }}
 
+      - name: Check LedFB and firmware C++ modes
+        run: |
+          pio run -e ${{ matrix.env }} -t compiledb
+          python extra/tests/check_ledfb_std.py
       - name: Build LittleFS image
         run: pio run -e ${{ matrix.env }} -t buildfs
+
+      - name: Report OTA margins
+        run: |
+          set -o pipefail
+          python extra/tests/image_budget.py ${{ matrix.partitions }} .pio/build/${{ matrix.env }} ${{ matrix.flash }} | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Collect images
         run: |
@@ -79,13 +159,22 @@ jobs:
             0xe000 $BOOT_APP0 \
             0x10000 $B/firmware.bin \
             $FS_OFFSET $B/littlefs.bin
+          python extra/release_check.py ${{ matrix.env }} "$B" --factory out/factory-${{ matrix.chip }}.bin --out out/report-${{ matrix.chip }}.json
+          cp "$B/firmware.map" "out/firmware-${{ matrix.chip }}.map"
           ls -l out
+
+      - name: Compare PR with the reference build
+        if: github.event_name == 'pull_request'
+        run: python extra/compare_builds.py profiles/baseline/${{ matrix.env }}.json out/report-${{ matrix.chip }}.json >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
           name: firmware-${{ matrix.chip }}
-          path: out/*.bin
+          path: |
+            out/*.bin
+            out/*.map
+            out/*.json
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -95,7 +184,7 @@ jobs:
       contents: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
 
       - name: Check tag matches firmware version
         run: |

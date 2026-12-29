@@ -45,7 +45,10 @@ def prepare(dest, board, mode, lang, driver):
         raise ValueError('Select a new directory outside this repository')
     cfg = config((ROOT/'platformio.ini').read_text(),json.loads((ROOT/'profiles/revisions.json').read_text()),board,mode)
     dest.mkdir(parents=True)
-    for name in ['lib','src','data','resources','boards','include','extra','licenses','profiles']:
+    inputs = ['lib','src','data','resources','boards','include','extra','licenses','profiles']
+    if board == 'esp32S3_16MiB':
+        inputs.append('vendor/esp_audio_codec')
+    for name in inputs:
         if (ROOT/name).is_dir():
             shutil.copytree(ROOT/name, dest/name, ignore=shutil.ignore_patterns('user_config.h', 'user_cfg*','__pycache__','*.pyc','.git'))
     for name in ['LICENSE','LICENSE-MIT','ci_envs.ini']:

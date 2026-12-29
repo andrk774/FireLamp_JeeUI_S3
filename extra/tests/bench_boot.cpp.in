@@ -39,6 +39,11 @@ namespace gear{
   void registerApi(){assert(!network && owner::installed); ++registrations;}
 }
 #ifdef FIRELAMP_PRO
+namespace panel {
+  unsigned registrations=0, loads=0;
+  void routes(){assert(owner::installed && !network); ++registrations;}
+  void load(){assert(network && !plus50::recovering); ++loads;}
+}
 namespace handset {
   unsigned registrations=0;
   void setupApi(){assert(!network && owner::installed);++registrations;}
@@ -79,6 +84,7 @@ int main(){
   plus50::recovering=true;
   setup();loop();
   assert(network&&loopRan&&recoveryUrl);
+  assert(panel::registrations==1 && panel::loads==0);
   assert(handset::registrations==0 && gear::registrations==0);
   owner::installed=false;
   assert(!controller&&!displayAttempt&&!initialized&&!handlers&&!confirmed);
@@ -88,6 +94,7 @@ int main(){
   setup();loop();
   assert(network&&controller&&displayAttempt&&initialized&&handlers&&loopRan);
 #ifdef FIRELAMP_PRO
+  assert(panel::registrations==2 && panel::loads==1);
   assert(handset::registrations==1 && gear::registrations==1);
   assert(confirmed&&health::phases.size()==10);
   for(int i=0;i<10;++i)assert(health::phases[i]==i+1);

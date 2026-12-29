@@ -16,6 +16,7 @@ test/
 temp/
 !/data/eff/
 compile_commands.json
+/out/
 .github/workflows/*
 !.github/workflows/build.yml
 !data/clock.json

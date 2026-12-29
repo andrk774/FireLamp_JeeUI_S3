@@ -1,4 +1,5 @@
 from pathlib import Path
+import hashlib
 import json, sys, tempfile, re
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from build_profile import prepare, config, ROOT
@@ -13,6 +14,11 @@ with tempfile.TemporaryDirectory() as base:
         assert len(re.findall(r'github.com/[^\s#]+#[0-9a-f]{40}',cfg))==6
         assert ('-DLAMP_FEATURE_MIC' in cfg)==(mode=='audio')
         assert ('-DLAMP_FEATURE_REALTIME' in cfg)==(mode=='lamp')
+        codec = folder/'vendor/esp_audio_codec'
+        assert (codec/'LICENSE').is_file(), 'Missing ESP32-S3 audio codec license'
+        for line in (codec/'SHA256SUMS').read_text().splitlines():
+            digest, name = line.split()
+            assert hashlib.sha256((codec/name).read_bytes()).hexdigest() == digest, name
         if lang!='all':
             assert list(json.loads((folder/'resources/html/js/ui.i18n.json').read_text()))==[lang]
         try:

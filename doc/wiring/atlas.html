@@ -5,7 +5,7 @@
 <p>ESP32 допускает логику 3,3 В. Не подавайте 5 В на GPIO. Красный провод обозначает отдельную линию 5 В, оранжевый — 3,3 В, серый — общую землю. Не соединяйте выходы разных источников питания.</p>
 <p>Питайте светодиоды от отдельного БП через предохранители по сечению провода. Не пропускайте ток ленты через плату или USB. Начинайте с яркости 5 %. Для расчёта тока см. инструкцию «Балкон».</p>
 <p>Общая схема показывает один совместимый комплект. Остальные карточки — отдельные варианты. Перед совмещением проверьте занятость GPIO, I²S, питание и адреса I²C. HUB75 заменяет WS2812B.</p>
-<p>На S3 N16R8 не занимайте линии памяти 26–37 и USB 19/20. Для классической ESP32 примеры рассчитаны на WROOM без PSRAM. GPIO 34–39 работают только на вход, без внутренних подтяжек.</p>
+<p>На S3 N16R8 не занимайте линии памяти 26–37 и USB 19/20. Назначьте I²C на 8 и 9 до подключения TM1637 и ключа питания. На LOLIN S3 стандартные I²C 42 и 41 конфликтуют с этими примерами. Для классической ESP32 примеры рассчитаны на WROOM без PSRAM. GPIO 34–39 работают только на вход, без внутренних подтяжек.</p>
 <p>На I²C подключайте модули параллельно, с общей землёй и подтяжками к 3,3 В. Учитывайте суммарное сопротивление подтяжек. Показаны готовые платы с подходящим питанием, не голые микросхемы.</p>
 <p>Пометка Pro означает поддержку в esp32S3_16MiB. На обычной плате такая карточка показывает лишь электрическое подключение для разработки. Lite исключает микрофон, расширенный ИК-редактор и радио на плате.</p>
 <h2 id="s3">ESP32-S3 N16R8</h2>
@@ -77,12 +77,12 @@
 <text x="36" y="317" font-size="21" fill="#c6d8ee">ориентируйтесь на цвет шлейфа. Включите модуль ИК и сохраните</text>
 <text x="36" y="347" font-size="21" fill="#c6d8ee">GPIO 7. Выберите HX1838 · 17 в редакторе.</text>
 </svg></article>
-<article><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 541" role="img" aria-label="WS2812B · лента и матрица" font-family="DejaVu Sans, sans-serif" fill="#edf5ff">
+<article><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 645" role="img" aria-label="WS2812B · лента и матрица" font-family="DejaVu Sans, sans-serif" fill="#edf5ff">
 <rect width="100%" height="100%" rx="24" fill="#101d30"/>
 <text x="36" y="43" fill="#71e4cd" font-size="20">FIRELAMP   /   03    ·    ESP32-S3 N16R8</text>
 <text x="36" y="89" font-weight="bold" font-size="32">WS2812B · лента и матрица</text>
-<rect x="32" y="110" width="324" height="278" rx="16" fill="#21334d"/>
-<rect x="544" y="110" width="324" height="278" rx="16" fill="#21334d"/>
+<rect x="32" y="110" width="324" height="322" rx="16" fill="#21334d"/>
+<rect x="544" y="110" width="324" height="322" rx="16" fill="#21334d"/>
 <text x="50" y="147" font-size="22">БП 5 В</text>
 <text x="566" y="147" font-size="22">5V</text>
 <path d="M350 139H550" stroke="#ff6c78" stroke-width="6"/><circle cx="350" cy="139" r="8" fill="#ff6c78"/><circle cx="550" cy="139" r="8" fill="#ff6c78"/>
@@ -101,11 +101,16 @@
 <text x="50" y="367" font-size="22">Общий GND</text>
 <text x="566" y="367" font-size="22">Буфер GND, /1OE</text>
 <path d="M350 359H550" stroke="#a9b4cc" stroke-width="6"/><circle cx="350" cy="359" r="8" fill="#a9b4cc"/><circle cx="550" cy="359" r="8" fill="#a9b4cc"/>
-<text x="36" y="419" font-size="21" fill="#c6d8ee">Вход DIN по стрелке. 100 нФ у VCC буфера, 500–1000 мкФ ≥ 10 В у</text>
-<text x="36" y="449" font-size="21" fill="#c6d8ee">ленты с правильной полярностью. Неиспользуемые входы буфера</text>
-<text x="36" y="479" font-size="21" fill="#c6d8ee">зафиксируйте. Удерживайте DIN низким при снятом питании ленты.</text>
+<text x="50" y="411" font-size="22">Общий GND</text>
+<text x="566" y="411" font-size="22">10 кΩ → вход 1A</text>
+<path d="M350 403H550" stroke="#a9b4cc" stroke-width="6"/><circle cx="350" cy="403" r="8" fill="#a9b4cc"/><circle cx="550" cy="403" r="8" fill="#a9b4cc"/>
+<text x="36" y="463" font-size="21" fill="#c6d8ee">Вход DIN по стрелке. 100 нФ у VCC буфера, 500–1000 мкФ ≥ 10 В у</text>
+<text x="36" y="493" font-size="21" fill="#c6d8ee">ленты с правильной полярностью. Неиспользуемые входы буфера</text>
+<text x="36" y="523" font-size="21" fill="#c6d8ee">зафиксируйте. Если питание ленты отключается отдельно, отключайте</text>
+<text x="36" y="553" font-size="21" fill="#c6d8ee">выход буфера через /1OE до выключения. На схеме лента и буфер</text>
+<text x="36" y="583" font-size="21" fill="#c6d8ee">питаются вместе.</text>
 </svg></article>
-<article><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 981" role="img" aria-label="HUB75 · отдельный вариант" font-family="DejaVu Sans, sans-serif" fill="#edf5ff">
+<article><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1041" role="img" aria-label="HUB75 · отдельный вариант" font-family="DejaVu Sans, sans-serif" fill="#edf5ff">
 <rect width="100%" height="100%" rx="24" fill="#101d30"/>
 <text x="36" y="43" fill="#71e4cd" font-size="20">FIRELAMP   /   04    ·    ESP32-S3 N16R8</text>
 <text x="36" y="89" font-weight="bold" font-size="32">HUB75 · отдельный вариант</text>
@@ -159,9 +164,11 @@
 <text x="50" y="807" font-size="22">GPIO 17</text>
 <text x="566" y="807" font-size="22">CLK</text>
 <path d="M350 799H550" stroke="#64ecd1" stroke-width="6"/><circle cx="350" cy="799" r="8" fill="#64ecd1"/><circle cx="550" cy="799" r="8" fill="#64ecd1"/>
-<text x="36" y="859" font-size="21" fill="#c6d8ee">Каждый сигнал через буфер 74AHCT245 3,3 → 5 В, направление к IN</text>
-<text x="36" y="889" font-size="21" fill="#c6d8ee">панели, /OE буфера на GND. Подключите все земли. Для 1/16 без E</text>
-<text x="36" y="919" font-size="21" fill="#c6d8ee">оставьте E отключённым. Проверьте тип развёртки.</text>
+<text x="36" y="859" font-size="21" fill="#c6d8ee">Для 14 сигналов нужны два 74AHCT245. Питание 5 В, направление A →</text>
+<text x="36" y="889" font-size="21" fill="#c6d8ee">B от платы к IN панели, DIR на 5 В, /OE буферов на GND. OE панели</text>
+<text x="36" y="919" font-size="21" fill="#c6d8ee">— сигнал GPIO. Зафиксируйте неиспользуемые входы. Подключите все</text>
+<text x="36" y="949" font-size="21" fill="#c6d8ee">земли. Для 1/16 без E оставьте E отключённым. Проверьте тип</text>
+<text x="36" y="979" font-size="21" fill="#c6d8ee">развёртки.</text>
 </svg></article>
 <article><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 379" role="img" aria-label="Кнопка без фиксации" font-family="DejaVu Sans, sans-serif" fill="#edf5ff">
 <rect width="100%" height="100%" rx="24" fill="#101d30"/>
@@ -546,12 +553,12 @@
 <text x="36" y="331" font-size="21" fill="#c6d8ee">I²C · 0x48 · контроль температуры корпуса. Проверьте адрес и</text>
 <text x="36" y="361" font-size="21" fill="#c6d8ee">активируйте нужный датчик.</text>
 </svg></article>
-<article><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 541" role="img" aria-label="DS1307 · часы" font-family="DejaVu Sans, sans-serif" fill="#edf5ff">
+<article><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 585" role="img" aria-label="DS1307 · часы" font-family="DejaVu Sans, sans-serif" fill="#edf5ff">
 <rect width="100%" height="100%" rx="24" fill="#101d30"/>
 <text x="36" y="43" fill="#71e4cd" font-size="20">FIRELAMP   /   22    ·    ESP32-S3 N16R8</text>
 <text x="36" y="89" font-weight="bold" font-size="32">DS1307 · часы</text>
-<rect x="32" y="110" width="324" height="278" rx="16" fill="#21334d"/>
-<rect x="544" y="110" width="324" height="278" rx="16" fill="#21334d"/>
+<rect x="32" y="110" width="324" height="322" rx="16" fill="#21334d"/>
+<rect x="544" y="110" width="324" height="322" rx="16" fill="#21334d"/>
 <text x="50" y="147" font-size="22">БП 5 В</text>
 <text x="566" y="147" font-size="22">VCC</text>
 <path d="M350 139H550" stroke="#ff6c78" stroke-width="6"/><circle cx="350" cy="139" r="8" fill="#ff6c78"/><circle cx="550" cy="139" r="8" fill="#ff6c78"/>
@@ -570,9 +577,12 @@
 <text x="50" y="367" font-size="22">БП 5 В</text>
 <text x="566" y="367" font-size="22">HV</text>
 <path d="M350 359H550" stroke="#ff6c78" stroke-width="6"/><circle cx="350" cy="359" r="8" fill="#ff6c78"/><circle cx="550" cy="359" r="8" fill="#ff6c78"/>
-<text x="36" y="419" font-size="21" fill="#c6d8ee">I²C 0x68. Двунаправленный преобразователь уровней с подтяжками</text>
-<text x="36" y="449" font-size="21" fill="#c6d8ee">каждой стороны к её напряжению и общим GND. Не совмещайте с</text>
-<text x="36" y="479" font-size="21" fill="#c6d8ee">MPU6050.</text>
+<text x="50" y="411" font-size="22">Общий GND</text>
+<text x="566" y="411" font-size="22">GND преобразователя</text>
+<path d="M350 403H550" stroke="#a9b4cc" stroke-width="6"/><circle cx="350" cy="403" r="8" fill="#a9b4cc"/><circle cx="550" cy="403" r="8" fill="#a9b4cc"/>
+<text x="36" y="463" font-size="21" fill="#c6d8ee">I²C 0x68. Двунаправленный преобразователь уровней с подтяжками</text>
+<text x="36" y="493" font-size="21" fill="#c6d8ee">каждой стороны к её напряжению и общим GND. Не совмещайте с</text>
+<text x="36" y="523" font-size="21" fill="#c6d8ee">MPU6050.</text>
 </svg></article>
 <article><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 629" role="img" aria-label="INA226 · Pro" font-family="DejaVu Sans, sans-serif" fill="#edf5ff">
 <rect width="100%" height="100%" rx="24" fill="#101d30"/>
@@ -668,12 +678,12 @@
 <text x="36" y="317" font-size="21" fill="#c6d8ee">ориентируйтесь на цвет шлейфа. Включите модуль ИК и сохраните</text>
 <text x="36" y="347" font-size="21" fill="#c6d8ee">GPIO 27. Обучите NEC в настройках модуля.</text>
 </svg></article>
-<article><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 541" role="img" aria-label="WS2812B · лента и матрица" font-family="DejaVu Sans, sans-serif" fill="#edf5ff">
+<article><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 645" role="img" aria-label="WS2812B · лента и матрица" font-family="DejaVu Sans, sans-serif" fill="#edf5ff">
 <rect width="100%" height="100%" rx="24" fill="#101d30"/>
 <text x="36" y="43" fill="#71e4cd" font-size="20">FIRELAMP   /   03    ·    ESP32 WROOM</text>
 <text x="36" y="89" font-weight="bold" font-size="32">WS2812B · лента и матрица</text>
-<rect x="32" y="110" width="324" height="278" rx="16" fill="#21334d"/>
-<rect x="544" y="110" width="324" height="278" rx="16" fill="#21334d"/>
+<rect x="32" y="110" width="324" height="322" rx="16" fill="#21334d"/>
+<rect x="544" y="110" width="324" height="322" rx="16" fill="#21334d"/>
 <text x="50" y="147" font-size="22">БП 5 В</text>
 <text x="566" y="147" font-size="22">5V</text>
 <path d="M350 139H550" stroke="#ff6c78" stroke-width="6"/><circle cx="350" cy="139" r="8" fill="#ff6c78"/><circle cx="550" cy="139" r="8" fill="#ff6c78"/>
@@ -692,11 +702,16 @@
 <text x="50" y="367" font-size="22">Общий GND</text>
 <text x="566" y="367" font-size="22">Буфер GND, /1OE</text>
 <path d="M350 359H550" stroke="#a9b4cc" stroke-width="6"/><circle cx="350" cy="359" r="8" fill="#a9b4cc"/><circle cx="550" cy="359" r="8" fill="#a9b4cc"/>
-<text x="36" y="419" font-size="21" fill="#c6d8ee">Вход DIN по стрелке. 100 нФ у VCC буфера, 500–1000 мкФ ≥ 10 В у</text>
-<text x="36" y="449" font-size="21" fill="#c6d8ee">ленты с правильной полярностью. Неиспользуемые входы буфера</text>
-<text x="36" y="479" font-size="21" fill="#c6d8ee">зафиксируйте. Удерживайте DIN низким при снятом питании ленты.</text>
+<text x="50" y="411" font-size="22">Общий GND</text>
+<text x="566" y="411" font-size="22">10 кΩ → вход 1A</text>
+<path d="M350 403H550" stroke="#a9b4cc" stroke-width="6"/><circle cx="350" cy="403" r="8" fill="#a9b4cc"/><circle cx="550" cy="403" r="8" fill="#a9b4cc"/>
+<text x="36" y="463" font-size="21" fill="#c6d8ee">Вход DIN по стрелке. 100 нФ у VCC буфера, 500–1000 мкФ ≥ 10 В у</text>
+<text x="36" y="493" font-size="21" fill="#c6d8ee">ленты с правильной полярностью. Неиспользуемые входы буфера</text>
+<text x="36" y="523" font-size="21" fill="#c6d8ee">зафиксируйте. Если питание ленты отключается отдельно, отключайте</text>
+<text x="36" y="553" font-size="21" fill="#c6d8ee">выход буфера через /1OE до выключения. На схеме лента и буфер</text>
+<text x="36" y="583" font-size="21" fill="#c6d8ee">питаются вместе.</text>
 </svg></article>
-<article><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 981" role="img" aria-label="HUB75 · отдельный вариант" font-family="DejaVu Sans, sans-serif" fill="#edf5ff">
+<article><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1041" role="img" aria-label="HUB75 · отдельный вариант" font-family="DejaVu Sans, sans-serif" fill="#edf5ff">
 <rect width="100%" height="100%" rx="24" fill="#101d30"/>
 <text x="36" y="43" fill="#71e4cd" font-size="20">FIRELAMP   /   04    ·    ESP32 WROOM</text>
 <text x="36" y="89" font-weight="bold" font-size="32">HUB75 · отдельный вариант</text>
@@ -750,9 +765,11 @@
 <text x="50" y="807" font-size="22">GPIO 33</text>
 <text x="566" y="807" font-size="22">CLK</text>
 <path d="M350 799H550" stroke="#64ecd1" stroke-width="6"/><circle cx="350" cy="799" r="8" fill="#64ecd1"/><circle cx="550" cy="799" r="8" fill="#64ecd1"/>
-<text x="36" y="859" font-size="21" fill="#c6d8ee">Каждый сигнал через буфер 74AHCT245 3,3 → 5 В, направление к IN</text>
-<text x="36" y="889" font-size="21" fill="#c6d8ee">панели, /OE буфера на GND. Подключите все земли. Для 1/16 без E</text>
-<text x="36" y="919" font-size="21" fill="#c6d8ee">оставьте E отключённым. Проверьте тип развёртки.</text>
+<text x="36" y="859" font-size="21" fill="#c6d8ee">Для 14 сигналов нужны два 74AHCT245. Питание 5 В, направление A →</text>
+<text x="36" y="889" font-size="21" fill="#c6d8ee">B от платы к IN панели, DIR на 5 В, /OE буферов на GND. OE панели</text>
+<text x="36" y="919" font-size="21" fill="#c6d8ee">— сигнал GPIO. Зафиксируйте неиспользуемые входы. Подключите все</text>
+<text x="36" y="949" font-size="21" fill="#c6d8ee">земли. Для 1/16 без E оставьте E отключённым. Проверьте тип</text>
+<text x="36" y="979" font-size="21" fill="#c6d8ee">развёртки.</text>
 </svg></article>
 <article><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 379" role="img" aria-label="Кнопка без фиксации" font-family="DejaVu Sans, sans-serif" fill="#edf5ff">
 <rect width="100%" height="100%" rx="24" fill="#101d30"/>
@@ -1137,12 +1154,12 @@
 <text x="36" y="331" font-size="21" fill="#c6d8ee">I²C · 0x48 · контроль температуры корпуса. Проверьте адрес и</text>
 <text x="36" y="361" font-size="21" fill="#c6d8ee">активируйте нужный датчик.</text>
 </svg></article>
-<article><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 541" role="img" aria-label="DS1307 · часы" font-family="DejaVu Sans, sans-serif" fill="#edf5ff">
+<article><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 585" role="img" aria-label="DS1307 · часы" font-family="DejaVu Sans, sans-serif" fill="#edf5ff">
 <rect width="100%" height="100%" rx="24" fill="#101d30"/>
 <text x="36" y="43" fill="#71e4cd" font-size="20">FIRELAMP   /   22    ·    ESP32 WROOM</text>
 <text x="36" y="89" font-weight="bold" font-size="32">DS1307 · часы</text>
-<rect x="32" y="110" width="324" height="278" rx="16" fill="#21334d"/>
-<rect x="544" y="110" width="324" height="278" rx="16" fill="#21334d"/>
+<rect x="32" y="110" width="324" height="322" rx="16" fill="#21334d"/>
+<rect x="544" y="110" width="324" height="322" rx="16" fill="#21334d"/>
 <text x="50" y="147" font-size="22">БП 5 В</text>
 <text x="566" y="147" font-size="22">VCC</text>
 <path d="M350 139H550" stroke="#ff6c78" stroke-width="6"/><circle cx="350" cy="139" r="8" fill="#ff6c78"/><circle cx="550" cy="139" r="8" fill="#ff6c78"/>
@@ -1161,9 +1178,12 @@
 <text x="50" y="367" font-size="22">БП 5 В</text>
 <text x="566" y="367" font-size="22">HV</text>
 <path d="M350 359H550" stroke="#ff6c78" stroke-width="6"/><circle cx="350" cy="359" r="8" fill="#ff6c78"/><circle cx="550" cy="359" r="8" fill="#ff6c78"/>
-<text x="36" y="419" font-size="21" fill="#c6d8ee">I²C 0x68. Двунаправленный преобразователь уровней с подтяжками</text>
-<text x="36" y="449" font-size="21" fill="#c6d8ee">каждой стороны к её напряжению и общим GND. Не совмещайте с</text>
-<text x="36" y="479" font-size="21" fill="#c6d8ee">MPU6050.</text>
+<text x="50" y="411" font-size="22">Общий GND</text>
+<text x="566" y="411" font-size="22">GND преобразователя</text>
+<path d="M350 403H550" stroke="#a9b4cc" stroke-width="6"/><circle cx="350" cy="403" r="8" fill="#a9b4cc"/><circle cx="550" cy="403" r="8" fill="#a9b4cc"/>
+<text x="36" y="463" font-size="21" fill="#c6d8ee">I²C 0x68. Двунаправленный преобразователь уровней с подтяжками</text>
+<text x="36" y="493" font-size="21" fill="#c6d8ee">каждой стороны к её напряжению и общим GND. Не совмещайте с</text>
+<text x="36" y="523" font-size="21" fill="#c6d8ee">MPU6050.</text>
 </svg></article>
 <article><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 629" role="img" aria-label="INA226 · Pro" font-family="DejaVu Sans, sans-serif" fill="#edf5ff">
 <rect width="100%" height="100%" rx="24" fill="#101d30"/>

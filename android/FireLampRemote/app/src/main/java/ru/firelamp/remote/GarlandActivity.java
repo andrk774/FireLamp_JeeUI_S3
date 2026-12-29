@@ -30,6 +30,7 @@ public final class GarlandActivity extends Activity {
     private GarlandStream stream;
     private Matrix matrix;
     private TextView status;
+    private boolean interrupted;
     private Button toggle;
 
     private static int integer(JSONObject obj,String key) throws JSONException {
@@ -163,6 +164,10 @@ public final class GarlandActivity extends Activity {
                     }
                 });
         controls(false);
+        if(interrupted){
+            status.setText("В фоне передача прервана. Нажмите «Старт».");
+            interrupted=false;
+        }
         stream.preview();
     }
 
@@ -172,7 +177,11 @@ public final class GarlandActivity extends Activity {
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
-    @Override protected void onPause() { release(); super.onPause(); }
+    @Override protected void onPause() {
+        interrupted=stream!=null && stream.active();
+        release();
+        super.onPause();
+    }
     @Override protected void onDestroy() { release(); super.onDestroy(); }
 
     private final class Matrix extends View {

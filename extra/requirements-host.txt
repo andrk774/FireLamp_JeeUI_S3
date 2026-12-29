@@ -1,0 +1,10 @@
+platformio
+Pillow
+cryptography
+jsonschema
+paho-mqtt
+PyYAML
+numpy
+littlefs-python
+requests
+pyserial

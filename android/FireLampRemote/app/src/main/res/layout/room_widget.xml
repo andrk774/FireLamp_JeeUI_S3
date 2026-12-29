@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/launch_room" android:orientation="vertical"
+    android:background="@drawable/widget_card" android:gravity="center_vertical"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:padding="8dp">
+    <TextView android:id="@+id/widget_brand" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="FIRELAMP" android:textColor="#68EBBD" android:textSize="11sp" android:textStyle="bold"/>
+    <TextView android:id="@+id/room_label" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end"
+        android:textColor="#FFFFFF" android:text="Выбрать пульт" android:textSize="16sp"/>
+    <TextView android:id="@+id/room_state" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:maxLines="2" android:ellipsize="end"
+        android:textColor="#CFDDEB" android:text="Коснитесь для настройки" android:textSize="12sp"/>
+    <LinearLayout android:id="@+id/steps" android:orientation="horizontal"
+        android:layout_width="match_parent" android:layout_height="44dp" android:visibility="gone">
+        <TextView android:id="@+id/low" android:layout_weight="1" android:gravity="center"
+            android:layout_width="0dp" android:layout_height="match_parent" android:maxLines="1"
+            android:ellipsize="end" android:textColor="#68EBBD" android:textStyle="bold" android:textSize="13sp"/>
+        <TextView android:id="@+id/normal" android:layout_weight="1" android:gravity="center"
+            android:layout_width="0dp" android:layout_height="match_parent" android:maxLines="1"
+            android:ellipsize="end" android:textColor="#68EBBD" android:textStyle="bold" android:textSize="13sp"/>
+        <TextView android:id="@+id/high" android:layout_weight="1" android:gravity="center"
+            android:layout_width="0dp" android:layout_height="match_parent" android:maxLines="1"
+            android:ellipsize="end" android:textColor="#68EBBD" android:textStyle="bold" android:textSize="13sp"/>
+        <TextView android:id="@+id/extend" android:layout_weight="1" android:gravity="center"
+            android:layout_width="0dp" android:layout_height="match_parent" android:maxLines="1"
+            android:ellipsize="end" android:textColor="#68EBBD" android:textStyle="bold" android:textSize="13sp"/>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/extras" android:orientation="horizontal"
+        android:layout_width="match_parent" android:layout_height="44dp" android:visibility="gone">
+        <TextView android:id="@+id/shade" android:layout_weight="1" android:gravity="center"
+            android:layout_width="0dp" android:layout_height="match_parent" android:maxLines="1"
+            android:ellipsize="end" android:textColor="#68EBBD" android:textStyle="bold" android:textSize="13sp"/>
+        <TextView android:id="@+id/away" android:layout_weight="1" android:gravity="center"
+            android:layout_width="0dp" android:layout_height="match_parent" android:maxLines="1"
+            android:ellipsize="end" android:textColor="#68EBBD" android:textStyle="bold" android:textSize="13sp"/>
+        <TextView android:id="@+id/another" android:layout_weight="1" android:gravity="center"
+            android:layout_width="0dp" android:layout_height="match_parent" android:maxLines="1"
+            android:ellipsize="end" android:textColor="#68EBBD" android:textStyle="bold" android:textSize="13sp"/>
+    </LinearLayout>
+</LinearLayout>

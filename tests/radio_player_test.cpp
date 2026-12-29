@@ -26,7 +26,7 @@ struct Driver {
 } drv;
 void cancelAt(Cancel point){if(drv.cancel==point)++generation;}
 void reset() {
-    drv={};generation=7;levels=0;now=0;onDelay=[](){cancelAt(Cancel::delay);};
+    drv={};generation=7;levels=0;prebufferOnly=false;now=0;onDelay=[](){cancelAt(Cancel::delay);};
 }
 esp_audio_err_t start(Codec codec,void** handle){
     assert(!*handle && drv.codec==Codec::none);
@@ -249,6 +249,21 @@ void errors(){
     auto text=stalled.go({},false);
     assert(text && strstr(text,"звука") && drv.attempts==0);
 }
+void silentAlarm(){
+    Bytes in;mp3(in,4);
+    Run alarm;prebufferOnly=true;
+    fake::onDelay=[](){
+        assert(!drv.enabled && !drv.allocated && drv.writes.empty() && drv.attempts==0 && !levels);
+        if(now>=3000)prebufferOnly=false;
+    };
+    assert(!alarm.go(in) && !drv.writes.empty());
+    Run cancelled;prebufferOnly=true;
+    fake::onDelay=[](){++generation;prebufferOnly=false;};
+    cancelled.go(in);
+    assert(drv.attempts==0 && !drv.enabled && drv.writes.empty());
+    Run stalled;prebufferOnly=true;now=UINT32_MAX-17;
+    assert(stalled.go(in) && drv.attempts==0 && drv.writes.empty());
+}
 void cancellation(){
     Bytes in;mp3(in,3);
     Run prebuffer;drv.cancel=Cancel::delay;
@@ -266,6 +281,6 @@ void cancellation(){
 }
 }
 int main(){
-    transitions();fragmented();monoAndRecovery();errors();cancellation();
+    transitions();fragmented();monoAndRecovery();errors();silentAlarm();cancellation();
     std::cout<<"Radio Session::pump host checks passed. No stream or hardware used.\n";
 }

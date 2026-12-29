@@ -24,6 +24,7 @@ public final class CatalogApiTest {
 
     private static void urls() throws Exception {
         for (String path : new String[]{"stations/search?name=%D0%A2&countrycode=RU&tag=local&limit=40",
+                "stations/search?language=russian&languageExact=true&codec=MP3",
                 "stations/search?geo_lat=55.1&geo_long=56&geo_distance=10&has_geo_info=true&codec=AAC&bitrateMin=32",
                 "stations/byuuid/" + ID, "stations/byuuid?uuids=" + ID + "%2C" + ID, "url/" + ID,
                 "countries?order=stationcount&reverse=true", "tags?hidebroken=true", "states", "servers"}) {

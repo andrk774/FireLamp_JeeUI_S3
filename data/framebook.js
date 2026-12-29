@@ -1,0 +1,548 @@
+'use strict';
+window.FrameBook=(()=>{
+ const black='#000000',clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+ const rgb=LampColor.rgb,hex=LampColor.hex;
+ const eq=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
+ function shift(c,n,x,y){
+  return c.map((_,i)=>c[((Math.floor(i/n)-y)%n+n)%n*n+((i%n-x)%n+n)%n]);
+ }
+ function fill(c,n,start,value,wrap){
+  const original=c[start];if(original===value)return;
+  const stack=[start];
+  while(stack.length){
+   const i=stack.pop();if(c[i]!==original)continue;
+   c[i]=value;
+   if(i>=n)stack.push(i-n);
+   if(i+n<c.length)stack.push(i+n);
+   if(i%n)stack.push(i-1);else if(wrap)stack.push(i+n-1);
+   if(i%n<n-1)stack.push(i+1);else if(wrap)stack.push(i-n+1);
+  }
+ }
+ function resize(colors,n,m){
+  const sample=x=>Math.floor((x+.5)*n/m);
+  return Array.from({length:m*m},(_,i)=>colors[sample(Math.floor(i/m))*n+sample(i%m)]);
+ }
+ function pack(c){const [r,g,b]=rgb(c);return (r&224)|((g&224)>>3)|(b>>6)}
+ function unpack(v){return hex([(v>>5)*255/7,((v>>2)&7)*255/7,(v&3)*85])}
+ function duration(frames,total){
+  const open=frames.filter(f=>!f.lock),room=frames.filter(f=>f.lock).reduce((sum,f)=>sum-f.ms,total);
+  if(!open.length||room<20*open.length||room>60000*open.length)throw Error('Проверьте длительность и закреплённые паузы');
+  let used=0,rest=open.reduce((v,f)=>v+f.ms,0);
+  for(let i=0;i<open.length;i++){
+   const left=open.length-i-1,free=room-used;
+   const ms=clamp(Math.round(free*open[i].ms/rest),Math.max(20,free-left*60000),Math.min(60000,free-left*20));
+   rest-=open[i].ms;open[i].ms=ms;used+=ms;
+  }
+ }
+ function collapse(frames){
+  const out=[];
+  for(const item of frames){
+   const prev=out[out.length-1];
+   if(prev&&!prev.lock&&!item.lock&&prev.ms+item.ms<=60000&&eq(prev.c,item.c))prev.ms+=item.ms;
+   else out.push({...item});
+  }return out;
+ }
+ const markup=`
+ <div class="row"><button id="grab">Снять кадр</button><button id="blank">Чистый</button><button id="linkFrame">Связанная копия</button><button id="cloneFrame">Копия</button><button id="undoFrame">Отменить</button></div>
+ <div id="frames" class="row"></div>
+ <div class="row"><button id="playBook" class="go">Смотреть</button><button id="deleteFrame">Удалить</button><label>мс <input id="ms" type="number" value="180" min="20" max="60000"></label><label><input type="checkbox" id="lock"> Закрепить паузу</label></div>
+ <div class="row"><input type="color" id="ink" value="#ff9052"><select id="brush" aria-label="Кисть">
+ <option value="dot">Карандаш</option><option value="erase">Ластик по цвету</option><option value="pour">Заливка</option><option value="pick">Пипетка</option><option value="region">Выделение</option><option value="stamp">Штамп</option><option value="pen">Наклон пера</option></select>
+ <select id="mirror" aria-label="Отражение"><option>Без зеркала</option><option>По X</option><option>По Y</option><option>По обеим</option></select></div>
+ <div class="row"><label><input type="checkbox" id="wrap"> Цилиндр</label><label><input type="checkbox" id="ghost"> Соседи</label>
+ <label><input type="checkbox" id="fault"> Дефекты</label><label><input type="checkbox" id="blink"> Инверсии</label></div>
+ <canvas id="repeat" hidden></canvas>
+ <output id="cursor"></output>
+ <details><summary>Выделение, движение и кисти</summary>
+ <p>Выберите инструмент «Выделение» и протяните прямоугольник. Без выделения используется весь кадр. Координаты с нуля.</p>
+ <div class="row"><button id="deselect">Весь кадр</button><button id="outline">Обводка</button><button id="pickStamp">Запомнить штамп</button><button id="quarter">Плитка ↻</button></div>
+ <div class="row">Центр X <input id="cx" type="number" value="7" min="-64" max="64"> Y <input id="cy" type="number" value="7" min="-64" max="64"><button id="pivot">Вращать ↻</button></div>
+ <div class="row">Сдвиг X <input id="dx" type="number" value="1" min="-64" max="64"> Y <input id="dy" type="number" value="0" min="-64" max="64"><button id="moveFrame">Сдвинуть</button></div>
+ <div class="row">Шаги <input id="steps" type="number" value="4" min="2" max="12"><button id="tween">Промежуточные кадры</button><button id="steady">Стабилизировать по области</button></div>
+ <div class="row"><button id="mask">Маска из светлых точек</button><button id="unmask">Убрать маску</button>
+ <button id="replace">Заменить оттенок</button><label>±° <input type="number" id="radius" min="0" max="180" value="15"></label></div>
+ <p>Для замены выберите исходный цвет пипеткой, затем новый в палитре кисти. Изменятся все кадры внутри маски.</p>
+ </details>
+ <details><summary>Монтаж и проверка клипа</summary>
+ <div class="row"><button id="collapse">Склеить повторы</button><label>Оставить <input type="number" id="nKeep" min="2" max="64" value="4"></label><button id="keep">Ключевые кадры</button></div>
+ <div class="row">Всего мс <input type="number" id="total" min="20" max="360000" value="3000"><button id="stretch">Растянуть</button></div>
+ <div class="row"><button id="hist">Статистика цветов</button><output id="histOut"></output></div>
+ <p id="budget"></p><button id="reel">Цикл RGB332 на Pro</button>
+ <canvas id="rounded"></canvas>
+ <p>Оригинал и RGB332. Автономный цикл показывает все кадры с одной паузой, взятой из текущего кадра.</p>
+ </details>
+ <details><summary>Фото, лист спрайтов и PNG</summary>
+ <p>Укажите размер сетки, одинаковое внешнее поле и промежуток в пикселях.</p>
+ <div class="row">Столбцы <input type="number" id="cols" value="1" min="1" max="16"> Строки <input type="number" id="rows" value="1" min="1" max="16"> Поле <input type="number" id="pad" value="0" min="0" max="512"> Зазор <input type="number" id="gap" value="0" min="0" max="512"></div>
+ <label><input type="checkbox" id="letterbox"> Сохранить пропорции в квадрате</label>
+ <p>Оригинал остаётся на устройстве. До закрытия мастерской можно повторно взять выбранное фото.</p>
+ <button id="reframe" disabled>Снова из оригинала</button>
+ <button id="reduce" hidden>Уменьшить фото локально</button>
+ <input type="file" id="sheet" accept="image/png,image/jpeg">
+ <p>Порог силуэта <input type="range" id="threshold" max="255" value="120"><button id="binary">Применить силуэт</button></p>
+ <button id="contact">Нумерованный лист PNG</button><div id="sheetOutput"></div>
+ </details>`;
+ function mount($,say,grab,send,saveFile){
+  const num=id=>{let e=$(id);return Math.round(clamp(+e.value,+e.min,+e.max))};
+  const side=()=>+$('size').value;
+  let n=side(),frames=[],index=0,play=false,origin=0,mask=null,stamp=null,area=null,lastColor='',undo=[],drag=null;
+  const frame=c=>({c,ms:180,lock:false}),now=()=>frames[index],empty=()=>Array(n*n).fill(black);
+  frames=[frame(empty())];
+  const copy=c=>c.slice(),bounds=()=>area||[0,0,n-1,n-1];
+  function each(fn){
+   const [a,b,x,y]=bounds();
+   for(let j=b;j<=y;j++)for(let i=a;i<=x;i++)fn(j*n+i,i,j);
+  }
+  function backup(){
+   const aliases=new Map();
+   undo.push({n,index,frames:frames.map(f=>{
+    if(!aliases.has(f.c))aliases.set(f.c,copy(f.c));return {...f,c:aliases.get(f.c)};
+   })});if(undo.length>10)undo.shift();
+  }
+  const total=()=>frames.reduce((s,f)=>s+f.ms,0);
+  function view(canvas,c,w=n,h=n){
+   if(canvas.width!==w)canvas.width=w;if(canvas.height!==h)canvas.height=h;
+   const g=canvas.getContext('2d');
+   c.forEach((v,i)=>{g.fillStyle=v;g.fillRect(i%w,Math.floor(i/w),1,1)});
+  }
+  const both=(a,b)=>Array.from({length:n},(_,i)=>a.slice(i*n,i*n+n).concat(b.slice(i*n,i*n+n))).flat();
+  function refresh(){
+   const f=now();$('ms').value=f.ms;$('lock').checked=!!f.lock;
+   $('playBook').textContent=play?'Стоп':'Смотреть';
+   $('frames').replaceChildren(...frames.map((f,i)=>{
+    const a=document.createElement('button');a.textContent=(i+1)+(f.lock?' •':'');
+    a.setAttribute('aria-pressed',i===index);a.onclick=()=>{index=i;play=false;refresh()};return a;
+   }));
+   $('undoFrame').disabled=!undo.length;
+   const cap=Math.min(64,Math.floor(3840/n/n));
+   $('budget').textContent=frames.length+' кадров · '+total()+' мс. Автономно до '+cap+' кадров '+n+' × '+n+'.';
+   $('reel').disabled=!send||frames.length>cap;
+   view($('rounded'),both(f.c,f.c.map(v=>unpack(pack(v)))),2*n,n);
+   $('repeat').hidden=!$('wrap').checked;if(!$('repeat').hidden)view($('repeat'),both(f.c,f.c),2*n,n);
+  }
+  function image(time,overlays=true){
+   if(play){
+    let t=(time-origin)%total();if(t<0)t+=total();
+    return (frames.find(f=>(t-=f.ms)<0)||now()).c;
+   }
+   const c=copy(now().c);
+   if(!overlays)return c;
+   const prev=frames[(index+frames.length-1)%frames.length].c,next=frames[(index+1)%frames.length].c;
+   for(let i=0;i<n*n;i++){
+    if($('ghost').checked&&c[i]===black){
+     if(prev[i]!==black)c[i]='#1d6675';if(next[i]!==black)c[i]=prev[i]===black?'#903973':'#85559f';
+    }
+    if($('fault').checked&&frames.length>=3&&prev[i]===next[i]&&prev[i]!==now().c[i])c[i]='#ff0022';
+    if($('blink').checked&&frames.length>=3){
+     const light=v=>parseInt(v.slice(3,5),16)*.7+parseInt(v.slice(1,3),16)*.3;
+     let count=0;
+     frames.forEach((f,j)=>{if(Math.abs(light(f.c[i])-light(frames[(j+1)%frames.length].c[i]))>120)count++});
+     if(count>=3)c[i]='#ffe544';
+    }
+   }
+   if(area)each((i,x,y)=>{if(x===area[0]||x===area[2]||y===area[1]||y===area[3])c[i]='#58ffe8'});
+   return c;
+  }
+  function edit(id,fn){
+   $(id).onclick=()=>{try{play=false;backup();fn();refresh()}catch(e){say(e.message)}};
+  }
+  function insert(c){
+   if(c.length!==n*n)throw Error('Размер кадра изменился. Повторите захват.');
+   if(frames.length>=64)throw Error('Предел в 64 кадра');
+   frames.splice(++index,0,frame(c));
+  }
+  edit('blank',()=>insert(empty()));
+  edit('cloneFrame',()=>insert(copy(now().c)));edit('linkFrame',()=>insert(now().c));
+  edit('grab',()=>{insert(grab());say('Кадр добавлен')});
+  edit('deleteFrame',()=>{frames.splice(index,1);if(!frames.length)frames.push(frame(empty()));index=Math.min(index,frames.length-1)});
+  $('playBook').onclick=()=>{play=!play;origin=performance.now();refresh()};
+  $('undoFrame').onclick=()=>{
+   const prior=undo.pop();if(!prior)return;
+   ({frames,index,n}=prior);$('size').value=n;$('size').dispatchEvent(new Event('input'));
+   play=false;area=mask=drag=null;refresh();
+  };
+  $('size').addEventListener('input',()=>{
+   if(n===side())return;
+   backup();const cache=new Map();
+   for(const f of frames){if(!cache.has(f.c))cache.set(f.c,resize(f.c,n,side()));f.c=cache.get(f.c)}
+   n=side();area=mask=drag=null;refresh();
+  });
+  $('ms').onchange=()=>{backup();now().ms=num('ms');refresh()};
+  $('lock').onchange=()=>{backup();now().lock=$('lock').checked;refresh()};
+  $('wrap').onchange=refresh;
+  function touch(x,y,e,first){
+   x=clamp(Math.floor(x*n),0,n-1);y=clamp(Math.floor(y*n),0,n-1);
+   const brush=$('brush').value,ink=$('ink').value,c=now().c,at=y*n+x;
+   if(first){
+    play=false;drag=[x,y];
+    if(brush!=='pick'&&brush!=='region')backup();
+   }else if(!drag)return;
+   if(brush==='region'){
+    area=[Math.min(drag[0],x),Math.min(drag[1],y),Math.max(drag[0],x),Math.max(drag[1],y)];return;
+   }
+   if(brush==='pick'){
+    lastColor=c[at];$('ink').value=lastColor;
+    $('cursor').textContent='Кадр '+(index+1)+' · '+x+', '+y+' · '+lastColor+' · RGB332 '+pack(lastColor);return;
+   }
+   const put=(x,y,v)=>{if(x>=0&&y>=0&&x<n&&y<n&&(!mask||mask[y*n+x]))c[y*n+x]=v};
+   if(brush==='pour'){
+    const tmp=copy(c);fill(tmp,n,at,ink,$('wrap').checked);
+    tmp.forEach((v,i)=>{if(!mask||mask[i])c[i]=v});
+   }else if(brush==='stamp'){
+    if(!stamp)return say('Сначала запомните штамп');
+    stamp.forEach(([a,b,v])=>put(x+a,y+b,v));
+   }else if(brush==='pen'){
+    const q=Math.atan2(e.tiltY||0,e.tiltX||0);
+    for(let k=-2;k<=2;k++)put(x+Math.round(k*Math.cos(q)),y+Math.round(k*Math.sin(q)),ink);
+   }else{
+    const m=$('mirror').selectedIndex;
+    const steps=Math.max(1,Math.abs(drag[0]-x),Math.abs(drag[1]-y));
+    for(let k=1;k<=steps;k++){
+     let a=Math.round(drag[0]+(x-drag[0])*k/steps),b=Math.round(drag[1]+(y-drag[1])*k/steps);
+     for(let i of m&1?[a,n-1-a]:[a])for(let j of m&2?[b,n-1-b]:[b]){
+      if(brush==='erase'){if(c[j*n+i]===ink)put(i,j,black)}else put(i,j,ink);
+     }
+    }
+   }
+   drag=[x,y];
+  }
+  function end(){drag=null;refresh()}
+  const repeat=$('repeat');
+  function repeatPen(e,first){
+   let rect=repeat.getBoundingClientRect();touch((((e.clientX-rect.x)/rect.width)*2+1)%1,(e.clientY-rect.y)/rect.height,e,first);
+  }
+  repeat.onpointerdown=e=>{repeat.setPointerCapture(e.pointerId);repeatPen(e,true)};
+  repeat.onpointermove=e=>{if(drag)repeatPen(e,false)};repeat.onpointerup=repeat.onpointercancel=end;
+  $('deselect').onclick=()=>area=null;
+  $('mask').onclick=()=>{mask=now().c.map(c=>c!==black);say('Маска зафиксирована')};
+  $('unmask').onclick=()=>{mask=null;say('Маска снята')};
+  $('pickStamp').onclick=()=>{
+   stamp=[];const [x,y]=bounds();each((i,a,b)=>stamp.push([a-x,b-y,now().c[i]]));
+   area=null;$('brush').value='stamp';
+  };
+  edit('outline',()=>{
+   const old=copy(now().c);
+   each((i,x,y)=>{
+    if(old[i]===black&&((x&&old[i-1]!==black)||(x<n-1&&old[i+1]!==black)||(y&&old[i-n]!==black)||(y<n-1&&old[i+n]!==black)))now().c[i]=$('ink').value;
+   });area=null;
+  });
+  function transform(source,fn){
+   const out=copy(source);each(i=>out[i]=black);
+   each((i,x,y)=>{
+    const [a,b]=fn(x,y).map(Math.round);
+    if(a>=0&&a<n&&b>=0&&b<n)out[b*n+a]=source[i];
+   });
+   return out;
+  }
+  function apply(c){now().c.splice(0,n*n,...c);area=null}
+  edit('quarter',()=>{
+   const [l,t,r,b]=bounds();if(r-l!==b-t)throw Error('Выберите квадрат');
+   apply(transform(now().c,(x,y)=>[r-y+t,t+x-l]));
+  });
+  edit('pivot',()=>{const a=num('cx'),b=num('cy');apply(transform(now().c,(x,y)=>[a-y+b,b+x-a]))});
+  edit('moveFrame',()=>apply(shift(now().c,n,num('dx'),num('dy'))));
+  edit('tween',()=>{
+   let steps=num('steps'),c=now().c;
+   if(frames.length+steps>64)throw Error('Слишком много кадров');
+   for(let j=1;j<=steps;j++)insert(transform(c,(x,y)=>[x+num('dx')*j/steps,y+num('dy')*j/steps]));
+   area=null;
+  });
+  edit('steady',()=>{
+   const ref=now().c;
+   for(let f of frames){
+    let best=Infinity,stable=f.c;
+    for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++){
+     const test=shift(f.c,n,i,j);let error=Math.abs(i)+Math.abs(j);
+     each(k=>{if(ref[k]!==test[k])error+=10});
+     if(error<best){best=error;stable=test}
+    }
+    f.c=stable;
+   }area=null;
+  });
+  edit('replace',()=>{
+   if(!lastColor)throw Error('Сначала выберите исходный цвет пипеткой');
+   const angle=c=>{const [,a,b]=LampColor.lab(rgb(c));return Math.atan2(b,a)*180/Math.PI};
+   const start=angle(lastColor),target=$('ink').value,range=num('radius');
+   for(const c of new Set(frames.map(f=>f.c)))c.forEach((v,i)=>{
+    const d=Math.abs(start-angle(v));
+    if((!mask||mask[i])&&(v===lastColor||(v!==black&&Math.min(d,360-d)<=range)))c[i]=target;
+   });
+  });
+  edit('collapse',()=>{frames=collapse(frames);index=0});
+  edit('stretch',()=>duration(frames,num('total')));
+  edit('keep',()=>{
+   const ranks=frames.map((f,i)=>[i,i===0?Infinity:f.c.filter((v,k)=>frames[i-1].c[k]!==v).length]);
+   const keep=new Set(ranks.sort((a,b)=>b[1]-a[1]).slice(0,num('nKeep')).map(x=>x[0]));
+   frames=frames.filter((f,i)=>keep.has(i));index=0;
+  });
+  $('hist').onclick=()=>{
+   const freq=new Map();
+   for(const frame of frames)for(const c of frame.c)freq.set(c,(freq.get(c)||0)+frame.ms);
+   $('histOut').textContent=[...freq].sort((a,b)=>b[1]-a[1]).slice(0,10).map(([c,t])=>c+' '+(100*t/(n*n*total())).toFixed(1)+'%').join(' · ');
+  };
+  $('reel').onclick=async()=>{
+   try{
+    if(!send||frames.length*n*n>3840)throw Error('Уменьшите размер клипа');
+    if(now().ms<50)throw Error('На лампе нужно от 50 мс на кадр');
+    if(frames.some(f=>f.ms!==now().ms))throw Error('Для автономного показа выберите одинаковые паузы');
+    await send({op:'reel',w:n,h:n,n:frames.length,ms:now().ms,peak:48,
+     pixels:frames.map(f=>f.c.map(c=>pack(c).toString(16).padStart(2,'0')).join('')).join('')});
+    say('Цикл передан на Pro');
+   }catch(e){say(e.message)}
+  };
+  let original=null,imageRevision=0;
+  $('sheet').onchange=()=>{
+   original=$('sheet').files[0];$('reframe').disabled=!original;
+   importImage(false);
+  };
+  $('reduce').onclick=()=>importImage(true);
+  $('reframe').onclick=()=>importImage(false);
+  async function importImage(reduce){
+   const turn=++imageRevision,f=original;if(!f)return;
+   $('reduce').hidden=true;
+   let im;
+   try{
+    if(f.size>24000000)throw Error('Файл больше 24 МБ');
+    if(f.size>4000000&&!reduce){
+     $('reduce').hidden=false;
+     return say('Фото больше 4 МБ. Можно уменьшить копию для одного кадра.');
+    }
+    if(reduce&&(num('rows')!==1||num('cols')!==1||num('pad')||num('gap')))throw Error('Для уменьшения выберите один кадр без полей');
+    im=reduce?await createImageBitmap(f,{resizeWidth:512,resizeQuality:'high'}):await createImageBitmap(f);
+    if(imageRevision!==turn)return;
+    const rows=num('rows'),cols=num('cols'),pad=num('pad'),gap=num('gap');
+    const w=(im.width-2*pad-(cols-1)*gap)/cols,h=(im.height-2*pad-(rows-1)*gap)/rows;
+    if(w<1||h<1||rows*cols+frames.length>64)throw Error('Проверьте поля, сетку и лимит 64 кадров');
+    const tmp=document.createElement('canvas');tmp.width=tmp.height=n;
+    const g=tmp.getContext('2d',{willReadFrequently:true});
+    backup();
+    for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
+     g.fillStyle=black;g.fillRect(0,0,n,n);
+     const fit=$('letterbox').checked,tw=fit?n*w/Math.max(w,h):n,th=fit?n*h/Math.max(w,h):n;
+     g.drawImage(im,pad+i*(w+gap),pad+j*(h+gap),w,h,(n-tw)/2,(n-th)/2,tw,th);
+     let pix=g.getImageData(0,0,n,n).data;
+     insert(empty().map((_,k)=>hex(Array.from(pix.slice(4*k,4*k+3)))));
+    }
+    refresh();say('Добавлено кадров '+(rows*cols));
+   }catch(e){say(e.message)}finally{im?.close()}
+  };
+  edit('binary',()=>apply(now().c.map(v=>rgb(v).reduce((a,b)=>a+b)>3*num('threshold')?$('ink').value:black)));
+  $('contact').onclick=()=>{
+   const sheet=document.createElement('canvas');sheet.width=4*144;sheet.height=158*Math.ceil(frames.length/4);
+   const g=sheet.getContext('2d');g.fillStyle='#0a1724';g.fillRect(0,0,sheet.width,sheet.height);g.imageSmoothingEnabled=false;
+   frames.forEach((f,i)=>{
+    let tmp=document.createElement('canvas');view(tmp,f.c);
+    const x=i%4*144+6,y=Math.floor(i/4)*158+4;g.drawImage(tmp,x,y,132,132);g.fillStyle='white';g.font='14px sans-serif';g.fillText((i+1)+' · '+f.ms+' мс',x,y+150);
+   });
+   $('sheetOutput').replaceChildren(sheet);saveFile('FireLamp.png',sheet.toDataURL('image/png'));
+  };
+  refresh();
+  return {touch,end,image,all:()=>frames,preview:()=>now().c,load(list){
+   backup();frames=list;area=mask=drag=null;index=0;play=false;refresh();
+  }};
+ }
+ return {markup,mount,shift,fill,pack,unpack,resize,duration,collapse};
+})();
+
+// Library entries contain plain RGB and timing only. Never evaluate a file or
+// forward it to a lamp while it is being previewed or imported.
+window.LampGallery=(()=>{
+ const markup=`
+ <p>Альбом хранится на устройстве. Кадры сохраняются отдельной версией, исходник остаётся в списке.</p>
+ <div class="row"><input id="artName" maxlength="52" placeholder="Название"><input id="author" maxlength="48" placeholder="Автор"><input id="origin" maxlength="120" placeholder="Источник"></div>
+ <div class="row"><input id="tags" list="tagOptions" maxlength="120" placeholder="Подборки через запятую"><datalist id="tagOptions"></datalist>
+ <input id="license" maxlength="100" placeholder="Условия использования"></div>
+ <div class="row"><label><input id="publish" type="checkbox"> Публичный показ</label><label><input id="remix" type="checkbox"> Изменение</label>
+ <label><input type="checkbox" id="personal" checked> Личное</label></div>
+ <div class="row"><label>Обложка · кадр <input id="coverFrame" type="number" min="1" value="1" max="64"></label><button id="archive" class="go">Сохранить версию</button></div>
+ <div class="row"><input id="tagSearch" placeholder="Поиск по тегам">
+ <select id="silhouette" aria-label="Форма рисунка"><option>Все формы</option><option>Горизонтальные</option><option>Вертикальные</option><option>Квадратные</option></select>
+ <select aria-label="Условия" id="rights"><option>Все</option><option>Публичные</option><option>Для правок</option><option>Корзина · 7 дней</option></select>
+ <select id="sortBy" aria-label="Сортировка"><option>Новые</option><option>Источник</option><option>Близкие к образцу</option></select></div>
+ <output id="artUsage"></output><div id="artList"></div>
+ <div class="row"><button id="bundle">Сохранить подборку</button><button id="share">Поделиться JSON</button><button id="poster">Лист миниатюр PNG</button></div>
+ <details><summary>Открыть подборку</summary>
+ <input id="incoming" type="file" multiple accept=".json,application/json">
+ <textarea id="pasted" placeholder="Можно вставить JSON"></textarea>
+ <button id="inspect">Проверить без импорта</button><div id="candidates"></div>
+ <button id="acceptArt" hidden>Добавить выбранные</button><p id="report"></p></details>`;
+ const clean=(v,n=120)=>typeof v==='string'?v.slice(0,n):'';
+ const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+ function parse(v){
+  if(!v||![8,16,24,32].includes(v.n)||!Array.isArray(v.frames)||!v.frames.length||v.frames.length>64)throw Error('Размер или количество кадров');
+  const frames=v.frames.map(f=>{
+   if(typeof f?.rgb!=='string'||f.rgb.length!==v.n*v.n*6||!/^[\da-f]+$/i.test(f.rgb)||!Number.isInteger(f.ms)||f.ms<20||f.ms>60000)throw Error('Повреждённый кадр');
+   return {rgb:f.rgb.toLowerCase(),ms:f.ms,lock:f.lock===true};
+  });
+  const personal=v.personal!==false;
+  return {title:clean(v.title,52)||'Без имени',author:clean(v.author,48),origin:clean(v.origin),license:clean(v.license,100),
+    tags:clean(v.tags),publish:!personal&&v.publish===true,remix:v.remix===true,personal,
+    cover:Number.isInteger(v.cover)&&v.cover>=0&&v.cover<frames.length?v.cover:0,frames,n:v.n};
+ }
+ function unique(a,b){return a.n!==b.n||a.frames.length!==b.frames.length||a.frames.some((f,i)=>f.rgb!==b.frames[i].rgb||f.ms!==b.frames[i].ms)}
+ function encode(type,source){
+  const data=new TextEncoder().encode(source);if(data.length>2097152)throw Error('Подборка больше 2 МиБ');
+  let text='';for(let i=0;i<data.length;i+=4096)text+=String.fromCharCode(...data.subarray(i,i+4096));
+  return 'data:'+type+';base64,'+btoa(text);
+ }
+ function cover(v){
+  const c=document.createElement('canvas');c.width=c.height=v.n;const ctx=c.getContext('2d');
+  const frame=v.frames[v.cover].rgb;
+  for(let i=0;i<v.n*v.n;i++){ctx.fillStyle='#'+frame.slice(i*6,i*6+6);ctx.fillRect(i%v.n,Math.floor(i/v.n),1,1)}
+  c.style.width='76px';c.setAttribute('aria-label',v.title);return c;
+ }
+ function preview(v){
+  return '<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
+   '<title>'+escape(v.title)+'</title><body style="max-width:580px;margin:auto;padding:20px;background:#102136;color:white;font:18px system-ui"><h1>'+escape(v.title)+'</h1>'+
+   '<img width="256" alt="Обложка" style="image-rendering:pixelated" src="'+cover(v).toDataURL()+'"><p>'+escape(v.author+' · '+v.license)+'</p>'+
+   '<p>Откройте «Мастерская света → Альбом → Открыть подборку». Скопируйте данные ниже в поле JSON, нажмите «Проверить без импорта» и укажите работу. Для показа выберите «Кадры» и включите личную Pro.</p>'+
+   '<textarea readonly rows="8" style="width:100%">'+escape(JSON.stringify({clips:[parse(v)]}))+'</textarea></body></html>';
+ }
+ function mount($,say,book,saveFile,project){
+  const store='firelamp.clips.v1',targets=['author','origin','tags','license'];
+  const uid=()=>Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+  const bytes=v=>new TextEncoder().encode(JSON.stringify(v)).length;
+  let stored,clips=[],selection=[],pending=[],loaded='',focus=null;
+  try{
+   stored=localStorage.getItem(store);
+   const decoded=JSON.parse(stored||'[]');
+   for(const v of decoded)try{
+    if(v.deleted&&Date.now()-v.deleted>7*86400000)continue;
+    clips.push({...parse(v),id:clean(v.id)||uid(),saved:Number(v.saved)||0,deleted:Number(v.deleted)||0,last:clean(v.last)});
+   }catch{}
+  }catch{}
+  function commit(next){
+   if(next.length>96||bytes(next)>2000000)throw Error('Для альбома доступно до 96 записей и 2 МБ. Сохраните копию.');
+   if(localStorage.getItem(store)!==stored)throw Error('Альбом изменился в другой вкладке. Экспортируйте текущую работу и откройте мастерскую заново.');
+   const text=JSON.stringify(next);
+   localStorage.setItem(store,text);stored=text;clips=next;
+  }
+  function guard(fn){return ()=>{try{fn()}catch(e){say(e.message)}}}
+  function button(el,label,fn){
+   const b=document.createElement('button');b.textContent=label;b.onclick=guard(fn);el.append(b);return b;
+  }
+  function build(){
+   const fields=Object.fromEntries(targets.map(k=>[k,$(k).value]));
+   return {id:uid(),saved:Date.now(),...parse({...fields,n:+$('size').value,title:$('artName').value,cover:+$('coverFrame').value-1,
+    publish:$('publish').checked,remix:$('remix').checked,personal:$('personal').checked,
+    frames:book.all().map(f=>({rgb:f.c.join('').replaceAll('#',''),ms:f.ms,lock:f.lock}))})};
+  }
+  function read(v){
+   const target=+$('size').value;
+   book.load(v.frames.map(f=>({ms:f.ms,lock:f.lock,c:FrameBook.resize(f.rgb.match(/.{6}/g).map(x=>'#'+x),v.n,target)})));
+   loaded=v.id;$('artName').value=v.title+' · вариант';
+   for(const k of targets)$(k).value=v[k];
+   for(const k of ['publish','personal','remix'])$(k).checked=v[k];
+   $('coverFrame').value=v.cover+1;
+   $('tab-editor').click();say('Открыта копия '+v.n+' × '+v.n+' → '+target+' × '+target);
+  }
+  function distance(v,w){
+   const map=t=>FrameBook.resize(t.frames[t.cover].rgb.match(/.{6}/g).map(c=>'#'+c),t.n,6);
+   const b=map(w);
+   return map(v).reduce((s,c,i)=>s+LampColor.rgb(c).reduce((k,x,j)=>k+Math.abs(x-LampColor.rgb(b[i])[j]),0),0);
+  }
+  function shape(v){
+   const frame=v.frames[v.cover].rgb;
+   let l=v.n,t=v.n,r=-1,b=-1;
+   for(let j=0;j<v.n*v.n;j++){
+    if(frame.slice(j*6,j*6+6)==='000000')continue;
+    const x=j%v.n,y=Math.floor(j/v.n);
+    l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);
+   }
+   return r-l>b-t?1:r-l<b-t?2:3;
+  }
+  function refresh(){
+   const host=$('artList'),rights=$('rights').selectedIndex,q=$('tagSearch').value.trim().toLowerCase();
+   host.replaceChildren();
+   const tags=new Set(clips.flatMap(v=>v.tags.split(',').map(s=>s.trim()).filter(Boolean)));
+   $('tagOptions').replaceChildren(...[...tags].map(t=>new Option(t,t)));
+   selection=clips.filter(v=>(v.tags+' '+v.title+' '+v.author).toLowerCase().includes(q)&&
+    (!$('silhouette').selectedIndex||shape(v)===$('silhouette').selectedIndex)&&
+    (rights===3?!!v.deleted:!v.deleted&&(!rights||(rights===1?v.publish:v.remix))));
+   if($('sortBy').selectedIndex===1)selection.sort((a,b)=>a.origin.localeCompare(b.origin));
+   else if($('sortBy').selectedIndex===2&&focus)selection.sort((a,b)=>distance(a,focus)-distance(b,focus));
+   else selection.sort((a,b)=>b.saved-a.saved);
+   $('artUsage').textContent=selection.length+' работ · '+(bytes(selection)/1024).toFixed(1)+' КиБ · личные работы исключены из обмена';
+   for(const v of selection){
+    const line=document.createElement('div');line.className='row';line.append(cover(v));
+    const title=document.createElement('span');
+    title.textContent=[v.title,v.n+' × '+v.n,v.frames.length+' к.',v.author,v.origin,v.license,v.tags,v.personal?'личное':'',new Date(v.saved).toLocaleDateString('ru-RU'),v.last].filter(Boolean).join(' · ');
+    line.append(title);
+    if(!v.deleted){
+     button(line,'Открыть копию',()=>read(v));
+     button(line,'Похожие',()=>{focus=v;$('sortBy').selectedIndex=2;refresh()});
+     button(line,'Добавить теги',()=>{
+      const tags=[...new Set((v.tags+','+$('tags').value).split(',').map(t=>t.trim()).filter(Boolean))].join(', ');
+      if(tags.length>120)throw Error('Слишком много тегов');
+      commit(clips.map(c=>c===v?{...c,tags}:c));refresh();
+     });
+     if(v.publish&&!v.personal)button(line,'HTML',()=>saveFile('FireLamp.html',encode('text/html',preview(v))));
+    }
+    button(line,v.deleted?'Восстановить':'В корзину',()=>{commit(clips.map(c=>c===v?{...c,deleted:v.deleted?0:Date.now()}:c));refresh()});
+    host.append(line);
+   }
+  }
+  $('archive').onclick=guard(()=>{const item=build();commit([item,...clips]);loaded=item.id;refresh();say('Версия сохранена на этом устройстве')});
+  $('silhouette').onchange=$('rights').onchange=$('sortBy').onchange=$('tagSearch').oninput=refresh;
+  function shareable(){
+   const list=selection.filter(v=>!v.deleted&&!v.personal&&v.publish);
+   if(!list.length)throw Error('Нет работ с разрешённым показом. Снимите «Личное» только для своих публичных работ.');
+   return list;
+  }
+  function bundle(share){
+   const uri=encode('application/json',JSON.stringify({clips:shareable().map(parse)}));
+   if(share&&window.Native?.shareStudio){
+    if(!window.Native.shareStudio('FireLamp.json',uri))throw Error('Не удалось открыть меню обмена');
+   }else saveFile('FireLamp.json',uri);
+  }
+  $('bundle').onclick=guard(()=>bundle(false));$('share').onclick=guard(()=>bundle(true));
+  $('poster').onclick=guard(()=>{
+   const list=shareable(),canvas=document.createElement('canvas');canvas.width=720;canvas.height=Math.ceil(list.length/4)*168;
+   const ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;ctx.fillStyle='#091725';ctx.fillRect(0,0,720,canvas.height);
+   list.forEach((v,i)=>{
+    const x=i%4*180+12,y=Math.floor(i/4)*168+6;
+    ctx.drawImage(cover(v),x,y,130,130);ctx.font='14px sans-serif';ctx.fillStyle='white';ctx.fillText(v.title,x,y+149,154);
+   });
+   saveFile('FireLamp.png',canvas.toDataURL());
+  });
+  function inspect(sources){
+   const host=$('candidates');host.replaceChildren();pending=[];const issues=[];
+   for(const [filename,text] of sources){
+    try{
+     if(text.length>2100000)throw Error();
+     const list=JSON.parse(text).clips;
+     if(!Array.isArray(list)||list.length>96||!list.length)throw Error();
+     list.forEach((row,i)=>{
+      try{
+       const v=parse(row),name=filename+' · '+v.title;
+       if(clips.some(c=>!unique(v,c))||pending.some(p=>!unique(p.v,v))){issues.push(name+' (повтор)');return}
+       const label=document.createElement('label'),input=document.createElement('input');
+       label.className='row';input.type='checkbox';label.append(input,cover(v),document.createTextNode(name));
+       host.append(label);pending.push({v,input});
+      }catch{issues.push(filename+' № '+(i+1)+' (повреждён)')}
+     });
+    }catch{issues.push(filename+' (неверный файл)')}
+   }
+   $('report').textContent=issues.join(' · ');$('acceptArt').hidden=!pending.length;
+  }
+  $('inspect').onclick=()=>inspect([['JSON',$('pasted').value]]);
+  $('incoming').onchange=async()=>{
+   try{
+    const files=[...$('incoming').files];if(files.length>10||files.reduce((a,f)=>a+f.size,0)>2100000)throw Error('Не более 10 файлов общим объёмом до 2 МиБ');
+    const src=await Promise.all(files.map(async f=>[f.name,await f.text()]));inspect(src);
+   }catch(e){say(e.message)}
+  };
+  $('acceptArt').onclick=guard(()=>{
+   const added=pending.filter(x=>x.input.checked).map(x=>({...x.v,id:uid(),saved:Date.now()}));
+   commit([...added,...clips]);refresh();
+   $('report').textContent+=' '+pending.map(x=>x.v.title+(x.input.checked?' (добавлено)':' (пропуск)')).join(' · ');
+   pending=[];$('acceptArt').hidden=true;$('candidates').replaceChildren();
+  });
+  return {refresh,shown(){
+   if(!loaded)return;
+   const last=project.name+' · '+new Date().toLocaleString('ru-RU');
+   try{commit(clips.map(c=>c.id===loaded?{...c,last}:c))}catch{}
+  }};
+ }
+ return {markup,mount,parse,unique,preview};
+})();

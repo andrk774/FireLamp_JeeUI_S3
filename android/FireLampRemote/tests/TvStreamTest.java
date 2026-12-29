@@ -5,6 +5,7 @@ import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.net.SocketTimeoutException;
+import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CountDownLatch;
@@ -63,6 +64,54 @@ public final class TvStreamTest {
         for (int i=0;i<8;i++) {
             check(red[i] == 0xffff0100);
             check(blue[i] == 0xff0000ff);
+        }
+    }
+
+    private static ByteBuffer quadrants(){
+        // Simulate an Image.Plane with position offset, padded rows and a six-byte step.
+        int stride=6,rowStride=W*stride+24;
+        ByteBuffer plane=ByteBuffer.allocateDirect(H*rowStride+10);
+        plane.position(10);
+        for(int y=0;y<H;y++)for(int x=0;x<W;x++){
+            int offset=10+y*rowStride+x*stride;
+            plane.put(offset,(byte)(x<W/2?255:0));
+            plane.put(offset+1,(byte)(y<H/2?255:0));
+            plane.put(offset+2,(byte)(x>=W/2?255:0));
+            plane.put(offset+3,(byte)255);
+        }
+        return plane.asReadOnlyBuffer();
+    }
+
+    private static void screenSample(){
+        ByteBuffer plane=quadrants();
+        int[] colors=TvStream.screenSample(plane,W,H,6*W+24,6,C);
+        int a=0xffffff00,b=0xff00ffff,c=0xff0000ff,d=0xffff0000;
+        check(Arrays.equals(colors,new int[]{a,b,b,c,c,d,d,a}));
+        check(plane.position()==10);
+        bad(()->TvStream.screenSample(plane,W,H+1,W*6+24,6,C));
+        bad(()->TvStream.screenSample(plane,W,H,W*6-1,6,C));
+        bad(()->TvStream.screenSample(plane,W,H,W*6,3,C));
+        bad(()->TvStream.screenSample(plane,W,0,W*6,6,C));
+        check(TvStream.screenSample(ByteBuffer.wrap(new byte[]{1,2,3,4}),1,1,4,4,C)[0]==0xff010203);
+    }
+
+    private static void screenNetwork() throws Exception {
+        Events callback=new Events();
+        InetAddress ip=InetAddress.getByAddress(new byte[]{127,0,0,1});
+        try(DatagramSocket server=new DatagramSocket(4048,ip);
+            TvStream stream=new TvStream(LOCAL,false,callback,BIND)){
+            server.setSoTimeout(2000);
+            stream.configure(C);
+            check(stream.start());
+            ByteBuffer frame=quadrants();
+            stream.screen(frame,W,H,6*W+24,6);
+            byte[] packet=receive(server);
+            check(Arrays.equals(packet,TvStream.packet(C,callback.next(),1)));
+            stream.stop();
+            stream.screen(frame,W,H,6*W+24,6);
+            server.setSoTimeout(250);
+            try{receive(server);throw new AssertionError("Frame sent after projection stop");}
+            catch(SocketTimeoutException expected){check(callback.errors.isEmpty());}
         }
     }
 
@@ -194,8 +243,10 @@ public final class TvStreamTest {
     public static void main(String[] args) throws Exception {
         sampling();
         protocol();
+        screenSample();
         isolation();
         network();
-        System.out.println("TV OK: NV21, crop, four rotations, RGB order, DDP, dimming, smoothing, stop, loopback");
+        screenNetwork();
+        System.out.println("TV OK: RGBA screen, padded rows, projection stop, NV21, crop, four rotations, RGB order, DDP, dimming, smoothing, stop, loopback");
     }
 }

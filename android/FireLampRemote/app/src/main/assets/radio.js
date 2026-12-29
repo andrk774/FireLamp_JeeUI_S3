@@ -62,9 +62,9 @@ function lampStation(row){
  if(u.protocol==='https:'&&/^\d+\.\d+\.\d+\.\d+$/.test(u.hostname))throw Error('Для HTTPS на лампе нужно доменное имя сервера.');
  return item;
 }
-function catalog(rows){
+function catalog(rows,local=false){
  if(!Array.isArray(rows)||rows.length>12)throw Error('Проверьте список станций. Максимум 12.');
- const clean=rows.map(station);
+ const clean=rows.map(row=>local&&window.RadioPhone?RadioPhone.enrich(row,station(row),station):station(row));
  if(new Set(clean.map(r=>r.url)).size!==rows.length)throw Error('Такая ссылка уже есть в списке станций.');
  return clean;
 }
@@ -72,7 +72,7 @@ function phoneConfig(){
  const raw=localStorage.getItem(stationKey),s=defaults();
  if(!raw)return s;
  const saved=JSON.parse(raw);
- s.stations=catalog(saved.stations);
+ s.stations=catalog(saved.stations,true);
  s.index=valid(saved.index,0,s.stations.length-1)?saved.index:s.stations.length?0:-1;
  for(const k of ['bass','mid','treble'])if(valid(saved[k],-12,12))s[k]=saved[k];
  if(valid(saved.volume,0,100))s.volume=saved.volume;
@@ -122,7 +122,65 @@ function mount(root,opt={}){
  const host=r=>{try{return new URL(r.url).host}catch(ignore){return ''}};
  // Radio Browser runs on the control device. The S3 only receives one validated
  // station or a compact user list, never a large third-party API response.
- const directory=window.RadioDirectory;
+ const directory=window.RadioDirectory,tools=app&&window.RadioPhone;
+ let transfer=null,importing=null;
+ const journal=tools&&tools.journal(),discover=tools&&tools.discovery(),stats=tools&&tools.statistics();
+ const cast=tools&&opt.studio?tools.ticker(opt.studio,find):null;
+ let analyzer;
+ const weekly=tools&&native?setInterval(()=>{
+  if(!phone||!ready||!visible()||busy||editor||dragging||transfer||!document.hasFocus())return;
+  const index=tools.scheduled(s.stations,new Date());
+  if(index<0)return;
+  try{storePhone(s)}catch(e){notice(e.message);return}
+  update({op:'play',index});
+ },10000):null;
+ function fileResult(status,text){
+  const out=find('[data-m3u]'),msg=find('[data-report]');
+  if(!phone||closed||!out||!msg)return;
+  importing=null;
+  if(status==='read'){out.value=text;msg.textContent='Список открыт. Нажмите «Проверить» перед добавлением.'}
+  else msg.textContent=status==='saved'?'Файл M3U сохранён.':status==='cancel'?'Операция отменена.':'Ошибка файла. Нужен M3U в UTF-8 до 64 КиБ.';
+ }
+ if(tools)window.radioFileResult=fileResult;
+ const folder=()=>find('[data-folder]')?.value||'';
+ function dismiss(){
+  transfer=null;
+  const box=find('[data-plan]');
+  if(box){box.hidden=true;box.replaceChildren()}
+ }
+ async function send(kind){
+  if(!phone||!tools||!opt.lamp||editor)return;
+  const v=++version;
+  busy=true;clearTimeout(timer);paint();notice('');
+  try{
+   if(kind==='commitTransfer'){
+    const plan=transfer;
+    dismiss();
+    if(!plan)return;
+    if(plan.tune&&(!live(s)||plan.source!==active()?.url))throw Error('Эфир изменился. Повторите передачу.');
+    await tools.commit(plan,lamp,catalog,()=>current(v));
+    if(!current(v))return;
+    if(plan.tune){
+     const now=nativeCall({op:'status'});
+     if(now.state==='playing'&&now.station!==undefined&&now.station!==active().name)
+      throw Error('На телефоне уже другая станция. Проверьте оба плеера.');
+     if(live(now))nativeCall({op:'stop'});
+     s.state='stopped';busy=false;output(false);
+    }else notice('Станции добавлены на лампу.',true);
+    return;
+   }
+   dismiss();
+   const handoff=kind==='handoff',selection=active();
+   const rows=handoff?[selection]:s.stations.filter(r=>(!folder()||r.folder===folder())&&(!favorites||r.favorite));
+   const plan=await tools.preview(handoff,rows,lamp,catalog,lampStation);
+   if(!current(v))return;
+   transfer={...plan,source:selection?.url};
+   const box=find('[data-plan]');
+   box.innerHTML=tools.confirm(plan,opt.name,button,esc);box.hidden=false;
+   box.scrollIntoView({block:'nearest'});
+  }catch(err){if(current(v))notice(err.message)}
+  finally{if(current(v)){busy=false;paint();schedule()}}
+ }
  let browsing=false,lookup=0,checkSeq=0,checkKey='',checkedAt=0,debounce,refreshCatalog;
  let found=[],offset=0,more=false,filterSet=null,browseAt=0,metadata=new Map(),showing=0;
  const el=k=>find('[data-cat="'+k+'"]');
@@ -140,6 +198,7 @@ function mount(root,opt={}){
   select.innerHTML='<option value="">Все страны</option>'+entries.map(c=>'<option value="'+c+'">'+esc(directory.country(c))+'</option>').join('');
   select.value=entries.includes(chosen)?chosen:'';
  }
+ const languageOptions=Object.entries({russian:'Русский',english:'Английский',german:'Немецкий',french:'Французский',spanish:'Испанский',italian:'Итальянский',portuguese:'Португальский',chinese:'Китайский',japanese:'Японский',turkish:'Турецкий',arabic:'Арабский',tatar:'Татарский',kazakh:'Казахский',ukrainian:'Украинский',polish:'Польский'}).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('');
  function buildSearch(){
   el('panel').innerHTML='<div class="rd-row rd-spread"><h2>Radio Browser</h2><div class="rd-row rd-filters">'+
    button('reload',svg('refresh'),'rd-plain','Обновить каталог')+button('leave',svg('close'),'rd-plain','Закрыть каталог')+'</div></div>'+
@@ -148,8 +207,12 @@ function mount(root,opt={}){
    '<div class="rd-shortcuts">'+button('top','Популярные')+button('russia','Россия')+button('filters',svg('sliders')+'Фильтры')+'</div>'+
    '<div class="rd-facets" data-cat="filters" hidden><label>Страна<select data-cat="country"></select></label>'+
    '<label>Жанр<select data-cat="genre">'+genres.map(([tag,title])=>'<option value="'+tag+'">'+title+'</option>').join('')+'</select></label>'+
+   '<label>Язык эфира<select data-cat="language"><option value="">Любой</option>'+languageOptions+'</select></label>'+
+   '<label>Или второй<select data-cat="second"><option value="">Без второго</option>'+languageOptions+'</select></label>'+
+   '<label class="rd-city">Формат<select data-cat="format"><option value="">Все совместимые</option><option>MP3</option><option>AAC</option></select></label>'+
    '<label class="rd-city">Город или регион<input data-cat="city" maxlength="60" type="search" placeholder="Например, Миасс" autocomplete="off" enterkeyhint="search"></label>'+
    '<div class="rd-choices" data-cat="suggest" hidden></div><small>Поиск по региону и в радиусе 30 км от выбранного города. Часть станций не указала местоположение.</small>'+
+   (phone&&tools?discover.html(button):'')+
    button('reset','Сбросить фильтры','rd-reset')+'</div>'+
    '<div data-cat="status" class="rd-results-status" role="status" aria-live="polite"></div>'+
    '<div data-cat="results"></div>'+button('more','Показать ещё','rd-more')+
@@ -222,6 +285,7 @@ function mount(root,opt={}){
   });
  }
  function renderFound(){
+  if(phone&&discover)discover.populate(find,found,esc);
   const container=el('results');
   const items=found.slice(0,showing);
   container.innerHTML=items.map((item,i)=>{
@@ -241,13 +305,15 @@ function mount(root,opt={}){
   const seq=++lookup;
   clearTimeout(debounce);
   if(!append){
-   filterSet={name:el('query').value.trim(),code:el('country').value,city:el('city').value.trim(),tag:el('genre').value};
+   filterSet={name:el('query').value.trim(),code:el('country').value,city:el('city').value.trim(),tag:el('genre').value,
+    languages:[...new Set([el('language').value,el('second').value].filter(Boolean))],format:el('format').value};
    found=[];offset=0;showing=0;more=false;el('results').replaceChildren();
   }
   const f=filterSet;
-  cmd('russia').setAttribute('aria-pressed',f.code==='RU'&&!f.tag&&!f.city);
-  cmd('top').setAttribute('aria-pressed',!f.code&&!f.tag&&!f.city&&!f.name);
-  cmd('filters').setAttribute('aria-pressed',!el('filters').hidden||!!f.tag||!!f.city||!!f.code&&f.code!=='RU');
+  const custom=f.languages.length||f.format;
+  cmd('russia').setAttribute('aria-pressed',f.code==='RU'&&!f.tag&&!f.city&&!custom);
+  cmd('top').setAttribute('aria-pressed',!f.code&&!f.tag&&!f.city&&!f.name&&!custom);
+  cmd('filters').setAttribute('aria-pressed',!el('filters').hidden||!!custom||!!f.tag||!!f.city||!!f.code&&f.code!=='RU');
   cmd('more').hidden=true;browseAt=0;
   browseStatus('Ищем станции…');
   try{
@@ -256,12 +322,12 @@ function mount(root,opt={}){
     const page=await directory.search(f,offset,validate);
     if(closed||!browsing||seq!==lookup)return;
     const prev=found.length;
-    for(const item of page.items)if(!found.some(x=>x.station.url===item.station.url||x.station.uuid===item.station.uuid))found.push(item);
+    for(const item of page.items)if(!(phone&&discover&&discover.blocked(item))&&!found.some(x=>x.station.url===item.station.url||x.station.uuid===item.station.uuid))found.push(item);
     offset+=directory.batch;more=page.more;partial=partial||page.partial;
     if(found.length>prev)break;
    }while(more&&++skipped<2);
    browseAt=Date.now();
-   const context=[f.code&&directory.country(f.code),f.city,genres.find(g=>g[0]===f.tag&&f.tag)?.[1]].filter(Boolean).join(' · ');
+   const context=[f.code&&directory.country(f.code),f.city,f.format,...f.languages.map(lang=>el('language').querySelector('[value='+lang+']').textContent),genres.find(g=>g[0]===f.tag&&f.tag)?.[1]].filter(Boolean).join(' · ');
    browseStatus(found.length?((context?context+' · ':'')+(partial?'Часть результатов недоступна':'Проверено Radio Browser')):
     (more?'На этой странице нет подходящих потоков.':'Станций MP3 или AAC не найдено. Попробуйте другое название или измените фильтры.'));
    showing=Math.min(found.length,showing+10);
@@ -285,10 +351,10 @@ function mount(root,opt={}){
   const rows=s.stations.slice();
   if(kind==='saveResult'&&old){
    if(old.url===entry.url)return;
-   rows[index]={...old,url:entry.url};
+   rows[index]={...old,url:entry.url,meter:undefined,show:undefined};
   }else if(old)rows[index]={...old,favorite:!old.favorite};
   else rows.push({...entry,favorite:kind==='loveResult'});
-  update({op:'save',stations:catalog(rows)});
+  update({op:'save',stations:catalog(rows,phone)});
  }
  function filterAction(kind,i){
   if(kind==='leave'){hideSearch();return}
@@ -307,7 +373,7 @@ function mount(root,opt={}){
   }
   if(['top','russia','reset'].includes(kind)){
    el('country').value=kind==='russia'?'RU':'';
-   el('genre').value=el('city').value='';el('suggest').hidden=true;
+   el('format').value=el('language').value=el('second').value=el('genre').value=el('city').value='';el('suggest').hidden=true;
    if(kind==='top')el('query').value='';
   }
   searchNow();
@@ -317,7 +383,7 @@ function mount(root,opt={}){
    const r=s.stations[+span.dataset.health];
    if(!r)return;
    const m=metadata.get(r.uuid);
-   span.textContent=m?m.msg:host(r);span.classList.toggle('rd-warn',!!m&&m.warn);
+   span.textContent=(phone&&stats&&stats.flagged(r.url)?'Сбои · ':'')+(r.folder?r.folder+' · ':'')+(m?m.msg:host(r));span.classList.toggle('rd-warn',!!m&&m.warn);
    const cover=span.closest('.rd-item').querySelector('img');
    if(m&&m.logo&&cover&&cover.dataset.key!==m.logo){
     cover.dataset.key=m.logo;directory.logo(cover,m.logo);
@@ -366,7 +432,8 @@ function mount(root,opt={}){
   if(text&&!ok&&box.getBoundingClientRect().top<0)box.scrollIntoView({block:'center'});
  }
  function layout(){
-  resetDirectory();
+  analyzer?.stop();cast?.stop();
+  transfer=importing=null;resetDirectory();
   s=defaults();ready=false;busy=false;favorites=false;editor=null;lastList='';lastOptions='';dirty.clear();
   root.classList.add('rd');
   root.innerHTML=`<div class="rd-row rd-spread rd-title"><h1>Интернет-радио</h1>${button('refresh',svg('refresh'),'rd-plain','Обновить состояние')}</div>
@@ -385,15 +452,17 @@ function mount(root,opt={}){
     <div data-cat="library">
     <div class="rd-row rd-spread"><h2>Мои станции<span class="rd-count"></span></h2><div class="rd-row rd-filters">${button('filter',svg('heart'),'rd-filter rd-plain','Только избранные')}${button('add',svg('plus'),'rd-primary','Добавить ссылку вручную')}</div></div>
     <div class="rd-sources">${button('browse',svg('search')+'Каталог','rd-primary','Поиск в Radio Browser')}${button('new',svg('link')+'По ссылке','','Ввести ссылку вручную')}</div>
+    ${phone&&tools?tools.panel(opt,button):''}
     <div data-editor></div><div class="rd-list"></div></div>
    </section>
-   <div class="rd-card rd-options">${controls(phone)}</div>
+   <div class="rd-card rd-options">${controls(phone)}${phone&&tools?tools.controls(detail,button,opt):''}</div>
   </div>
   <p class="rd-note"></p>`;
   if(app){
    cmd('phone').setAttribute('aria-pressed',phone);
    cmd('lamp').setAttribute('aria-pressed',!phone);
   }
+  analyzer=phone&&window.RadioSpectrum?RadioSpectrum.attach(find,opt.studio):null;
   const missing=app&&!phone&&!opt.lamp;
   find('.rd-note').textContent=phone?
    (native?'Список хранится на телефоне. Для воспроизведения нужен интернет.':'В демо можно собрать список станций. Воспроизведение на телефоне доступно в APK.'):
@@ -418,6 +487,7 @@ function mount(root,opt={}){
   find('[data-title]').textContent=row?row.name:!ready?'Радио':count?'Выберите станцию':'Ваш эфир';
   const info=find('[data-meta]');
   info.textContent=playing&&s.title?s.title:row?host(row):phone?'На телефоне':opt.name||'FireLamp Pro';
+  if(phone&&playing&&s.usingBackup)info.textContent='Резерв · '+info.textContent;
   info.title=info.textContent;
   cmd('play').innerHTML=svg(playing?'stop':count||row?'play':'search');
   cmd('play').setAttribute('aria-label',playing?'Остановить':count||row?'Слушать':'Найти первую станцию');
@@ -455,11 +525,17 @@ function mount(root,opt={}){
     else el.value=k==='alarmIndex'&&s[k]<0?0:s[k];
    }
   });
-  const signature=JSON.stringify([s.stations,s.index,favorites,playing,ready,noAudio]);
+  if(phone&&tools){
+   tools.paint(find,s.stations,s.state==='playing',locked,editor,esc);
+   tools.stream(find,s,locked);stats.sync(s.stations,s);
+   find('[data-compare]').textContent=stats.html();
+   journal.view(find,esc);
+  }
+  const signature=JSON.stringify([s.stations,s.index,favorites,playing,ready,noAudio,folder()]);
   if(signature!==lastList){
    lastList=signature;
    const items=s.stations.map((r,i)=>{
-    if(favorites&&!r.favorite)return '';
+    if(favorites&&!r.favorite||folder()&&folder()!==r.folder)return '';
     const active=i===s.index;
     return `<div class="rd-row rd-item">
      <button type="button" class="rd-tune" data-rd="tune:${i}" aria-current="${active}" ${noAudio?'disabled':''}>
@@ -477,6 +553,7 @@ function mount(root,opt={}){
  const portsField=k=>['bclk','lrck','dout'].includes(k);
  function openEditor(i){
   if(editor||busy||!ready)return;
+  dismiss();
   const target=find('[data-editor]');
   const row=s.stations[i]||{name:'',url:'',favorite:false};
   editor={index:i};
@@ -486,6 +563,7 @@ function mount(root,opt={}){
    <label>Прямая ссылка на поток<input name="address" type="url" maxlength="320" value="${esc(row.url)}" placeholder="https://…/stream.mp3" autocapitalize="none" spellcheck="false" required></label>
    <p>Вставьте адрес MP3 или AAC, в том числе из своей сети. Без ключей и паролей. Адрес сохранится ${phone?'на телефоне':'на лампе'}.</p>
    <p class="rd-warn" data-http hidden>HTTP не шифрует трафик. По возможности используйте HTTPS.</p>
+   ${phone&&tools?tools.fields(row,s.stations,esc):''}
    <label class="rd-check"><input type="checkbox" name="favorite" ${row.favorite?'checked':''}>В избранное</label>
    <p class="rd-warn" role="alert" data-issue></p>
    <div class="rd-actions"><button type="submit" class="rd-primary">Сохранить</button>${button('cancel','Отмена')}${i>=0?button('delete','Удалить','rd-danger'):''}</div>
@@ -502,10 +580,12 @@ function mount(root,opt={}){
   try{
    const i=editor.index,rows=s.stations.slice();
    if(remove){if(i<0)return;rows.splice(i,1)}
-   else rows[i<0?rows.length:i]={name:find('[name=station]').value,url:find('[name=address]').value,favorite:find('[name=favorite]').checked};
+   else rows[i<0?rows.length:i]={...(phone&&tools?tools.extras(find):{}),name:find('[name=station]').value,url:find('[name=address]').value,favorite:find('[name=favorite]').checked};
    if(!remove&&i>=0&&s.stations[i].uuid&&rows[i].url.trim()===s.stations[i].url)rows[i].uuid=s.stations[i].uuid;
+   if(!remove&&phone&&i>=0&&rows[i].url.trim()===s.stations[i].url&&(rows[i].backup||'')===(s.stations[i].backup||''))rows[i].meter=s.stations[i].meter;
+   if(!remove&&phone&&i>=0&&rows[i].show?.time===s.stations[i].show?.time&&rows[i].show)rows[i].show.last=s.stations[i].show?.last;
    if(!remove&&!phone)lampStation(rows[i<0?rows.length-1:i]);
-   update({op:'save',stations:catalog(rows)});
+   update({op:'save',stations:catalog(rows,phone)});
   }catch(e){find('[data-issue]').textContent=e.message}
  }
  function nativeCall(action){
@@ -523,19 +603,22 @@ function mount(root,opt={}){
    const next=old?rows.findIndex(r=>r.url===old.url):-1;
    if(next<0&&!m.preview&&live(m))Object.assign(m,nativeCall({op:'stop'}));
    if(next>=0)m.preview=phonePreview=null;
+   if(next>=0&&live(m)&&(old.trim||0)!==(rows[next].trim||0))
+    nativeCall({op:'settings',trim:rows[next].trim||0,...audio(m)});
    m.stations=rows;m.index=m.preview?-1:next<0&&rows.length?0:next;
+   if(find('[data-folder]'))find('[data-folder]').value='';
   }else if(op==='settings'){
-   const levels={...audio(m),...action};
+   const levels={...audio(m),...action,trim:(m.preview||m.stations[m.index])?.trim||0};
    const result=nativeCall(levels);
    const {op:ignored,...settings}=levels;
    Object.assign(m,settings,result,{index:m.index});
   }else if(op==='play'||op==='prev'||op==='next'||op==='tune'){
-   const n=m.stations.length;
    const index=op==='tune'?m.stations.findIndex(r=>r.url===action.station.url):
-    op==='play'?action.index:m.index<0?(op==='next'?0:n-1):(m.index+(op==='next'?1:-1)+n)%n;
-   const selected=op==='tune'?action.station:m.stations[index];
+    op==='play'?action.index:tools.navigate(m.stations,m.index,op==='next');
+   const selected=index<0?action.station:m.stations[index];
+   const meter=index>=0&&(m.qualityOn||+find('[data-history]')?.value>0)?tools.identify(selected):undefined;
    const {name,url}=selected;
-   const response=nativeCall({op:'play',index:index<0?12:index,name,url,catalog:!!selected.uuid,sleepMin:m.sleepMin,...audio(m)});
+   const response=nativeCall({op:'play',index:index<0?12:index,name,url,meter,retry:selected.retry,interval:selected.interval,backup:selected.backup,lighter:selected.lighter,trim:selected.trim||0,catalog:!!selected.uuid,sleepMin:m.sleepMin,...audio(m)});
    phonePreview=index<0?selected:null;
    Object.assign(m,response,{index,preview:phonePreview});
   }else{
@@ -548,7 +631,7 @@ function mount(root,opt={}){
    if(m.preview)m.index=-1;
    if(m.index<0&&!m.preview&&m.stations.length)m.index=0;
   }
-  if(op&&op!=='stop'&&op!=='tune')storePhone(m);
+  if(op&&op!=='stop'&&(op!=='tune'||m.index>=0))storePhone(m);
   return m;
  }
  function schedule(){
@@ -561,7 +644,10 @@ function mount(root,opt={}){
   clearTimeout(timer);
   if(!background){busy=true;notice('');paint()}
   try{
-   if(phone)s=phoneCall(action);
+   if(phone){
+    s=phoneCall(action);
+    if(journal){journal.listen(active(),s);stats.observe(active(),s);cast?.update(s)}
+   }
    else{
     if(action){
      if(action.op==='save'){
@@ -622,11 +708,48 @@ function mount(root,opt={}){
  function settings(values){update({op:'settings',...values})}
  function handle(action){
   const [kind,arg]=action.split(':'),i=Number(arg);
-  if(busy)return;
+  if(busy||editor&&['readList','writeList','commitList','openFile','saveFile'].includes(kind))return;
   if(kind==='lamp'||kind==='phone')return output(kind==='phone');
   if(kind==='retry'||kind==='refresh'){if(!editor){checkedAt=0;return update()}return}
   if(!ready)return;
+  if(transfer&&kind!=='commitTransfer')dismiss();
   switch(kind){
+   case 'hideStation':case 'restoreStation':
+    discover.change(find,found,kind);return searchNow();
+   case 'discover':{
+    const day=discover.pick(found,journal);
+    found=[day,...found.filter(r=>r!==day)];
+    browseStatus('Станция дня · '+day.station.name);renderFound();
+    el('results').scrollIntoView({block:'start'});return;
+   }
+   case 'finishSong':return update({op:'finishSong'});
+   case 'ticker':return cast?.toggle(s);
+   case 'openFile':return window.Native.radioDocument(false,'');
+   case 'saveFile':{
+    const text=tools.exportList(s.stations);
+    if(find('[data-m3u]').value!==text){handle('writeList');find('[data-report]').textContent='Проверьте избранное выше и снова нажмите «Сохранить .m3u».';return}
+    return window.Native.radioDocument(true,text);
+   }
+   case 'clearRecent':journal.clear();return paint();
+   case 'writeList':{
+    const out=find('[data-m3u]');out.value=tools.exportList(s.stations);out.select();
+    importing=null;find('[data-report]').textContent='Скопируйте выделенный текст.';return;
+   }
+   case 'readList':{
+    const {additions,errors}=tools.playlist(find('[data-m3u]').value,s.stations,station);
+    importing=additions;
+    find('[data-report]').innerHTML='<small>'+esc(errors.join(' · '))+'</small>'+
+     (additions.length?'<p>'+additions.map(r=>esc(r.name)+' · '+esc(host(r))).join(', ')+'</p>'+button('commitList','Добавить · '+additions.length):'<p>Нет новых ссылок.</p>');
+    return;
+   }
+   case 'commitList':{
+    if(!importing?.length)return;
+    const rows=catalog([...s.stations,...importing],true);
+    importing=null;find('[data-report]').replaceChildren();
+    return update({op:'save',stations:rows});
+   }
+   case 'dismissTransfer':return dismiss();
+   case 'handoff':case 'copyFolder':case 'commitTransfer':return send(kind);
    case 'play':
     if(live(s))return update({op:'stop'});
     if(s.preview&&s.preview.uuid)return update({op:'tune',station:s.preview});
@@ -671,6 +794,7 @@ function mount(root,opt={}){
  root.onsubmit=e=>{e.preventDefault();submit(false)};
  root.oninput=e=>{
   const el=e.target;
+  if(el.matches('[data-m3u]')){importing=null;find('[data-report]').replaceChildren();return}
   if(el.dataset.cat==='query'||el.dataset.cat==='city'){
    if(el.dataset.cat==='city')suggest();
    queuedSearch();return;
@@ -681,7 +805,11 @@ function mount(root,opt={}){
  };
  root.onchange=e=>{
   const el=e.target;
-  if(el.dataset.cat==='country'||el.dataset.cat==='genre'){
+  if(el.matches('[data-diagnostics]'))return update({op:'diagnostics',enabled:el.checked});
+  if(el.matches('[data-passport]')){journal.view(find,esc);return}
+  if(el.matches('[data-history]')){journal.set(+el.value);journal.listen(active(),s);paint();return}
+  if(el.matches('[data-folder]')){dismiss();paint();return}
+  if(['country','genre','language','second','format'].includes(el.dataset.cat)){
    if(el.dataset.cat==='country'){el.closest('[data-cat=panel]').querySelector('[data-cat=city]').value='';find('[data-cat=suggest]').hidden=true}
    searchNow();return;
   }
@@ -691,7 +819,7 @@ function mount(root,opt={}){
  };
  root.onpointerdown=e=>{if(e.target.dataset.knob)dragging=true};
  function endDrag(){if(dragging){dragging=false;schedule()}}
- function visibility(){if(!visible())clearTimeout(timer);else if(!editor){refreshDirectory();update()}}
+ function visibility(){if(!visible()){clearTimeout(timer);analyzer?.stop();cast?.stop()}else if(!editor){refreshDirectory();update()}}
  document.addEventListener('visibilitychange',visibility);
  document.addEventListener('pointerup',endDrag);
  document.addEventListener('pointercancel',endDrag);
@@ -699,7 +827,9 @@ function mount(root,opt={}){
  return {
   back(){if(browsing){hideSearch();return true}if(!editor)return false;closeEditor();schedule();return true},
   destroy(){
-   closed=true;version++;clearTimeout(timer);resetDirectory();
+   analyzer?.stop();cast?.stop();
+   if(window.radioFileResult===fileResult)delete window.radioFileResult;
+   clearInterval(weekly);closed=true;version++;clearTimeout(timer);resetDirectory();
    document.removeEventListener('visibilitychange',visibility);
    document.removeEventListener('pointerup',endDrag);
    document.removeEventListener('pointercancel',endDrag);

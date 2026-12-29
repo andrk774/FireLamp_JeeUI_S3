@@ -15,7 +15,8 @@ final class TvFrameView extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path shade = new Path();
     private final float dp;
-    private final int horizontal, vertical, start;
+    private final int start;
+    private final TvOptics optics;
     private final boolean reverse;
     // Publish complete snapshots to the camera thread. Never mutate a published RectF.
     private volatile RectF region;
@@ -25,10 +26,9 @@ final class TvFrameView extends View {
     private float x0, y0;
     private static final int LEFT = 1, RIGHT = 2, TOP = 4, BOTTOM = 8, MOVE = 16;
 
-    TvFrameView(Context context, int h, int v, int start, boolean reverse, float[] saved) {
+    TvFrameView(Context context, TvOptics optics, int start, boolean reverse, float[] saved) {
         super(context);
-        horizontal = h;
-        vertical = v;
+        this.optics=optics;
         this.start = start;
         this.reverse = reverse;
         dp = getResources().getDisplayMetrics().density;
@@ -42,7 +42,7 @@ final class TvFrameView extends View {
     void reset() { region = defaults(); invalidate(); }
 
     void showColors(int[] argb) {
-        colors = argb != null && argb.length == 2 * (horizontal + vertical) ? argb : null;
+        colors = argb != null && argb.length == optics.size ? argb : null;
         invalidate();
     }
 
@@ -121,15 +121,15 @@ final class TvFrameView extends View {
             c.save();
             c.translate(x, y);
             c.rotate(90f * side);
-            int n = (side & 1) == 0 ? horizontal : vertical;
-            float spacing = ((side & 1) == 0 ? w : h) / n;
+            int n = optics.count[side];
+            float spacing = ((side & 1) == 0 ? w : h) / Math.max(1,n);
             paint.setStrokeCap(Paint.Cap.BUTT);
             paint.setStrokeWidth(5 * dp);
             for (int i = 0; i < n; i++) {
                 // TvStream reports physical edges clockwise from top left, independent of wiring.
                 paint.setColor(colors == null ? 0xff455058 : colors[index]);
-                c.drawLine((i + .05f) * spacing, -5 * dp,
-                           (i + .95f) * spacing, -5 * dp, paint);
+                c.drawLine(optics.edge(side,(i+.05f)/n)*n*spacing, -5 * dp,
+                           optics.edge(side,(i+.95f)/n)*n*spacing, -5 * dp, paint);
                 index++;
             }
             paint.setStrokeWidth(3 * dp);

@@ -5,12 +5,20 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.NFC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-feature android:name="android.hardware.nfc" android:required="false" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+    <queries>
+        <intent><action android:name="android.speech.RecognitionService"/></intent>
+    </queries>
     <application
         android:label="FireLamp Remote"
         android:icon="@drawable/ic_launcher"
@@ -19,6 +27,29 @@
         android:fullBackupContent="false"
         android:enableOnBackInvokedCallback="true"
         android:usesCleartextTraffic="true">
+        <provider android:name=".StudioShare" android:authorities="ru.firelamp.remote.studio"
+            android:exported="false" android:grantUriPermissions="true"/>
+        <receiver android:name=".RoomWidget" android:label="FireLamp · Пульт комнаты"
+            android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/room_widget_info"/>
+        </receiver>
+        <service android:name=".ScreenLightService" android:exported="false"
+            android:foregroundServiceType="mediaProjection" android:stopWithTask="true"/>
+        <service android:name=".HomeControls" android:exported="true" android:enabled="@bool/supports_controls"
+            android:permission="android.permission.BIND_CONTROLS"
+            android:label="FireLamp Remote" android:icon="@drawable/ic_tile">
+            <intent-filter>
+                <action android:name="android.service.controls.ControlsProviderService"/>
+            </intent-filter>
+        </service>
+        <service android:name=".LampTile" android:exported="true"
+            android:icon="@drawable/ic_tile" android:label="FireLamp"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE"/>
+            </intent-filter>
+        </service>
         <service android:name=".PocketAlerts" android:exported="true"
             android:label="FireLamp · Значок уведомления"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
@@ -34,6 +65,27 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.nfc.action.NDEF_DISCOVERED"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:scheme="firelamp" android:host="project"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEARCH"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="text/plain"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="firelamp" android:host="project"/>
+                <data android:scheme="firelamp" android:host="room"/>
             </intent-filter>
         </activity>
         <activity

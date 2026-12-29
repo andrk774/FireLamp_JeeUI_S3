@@ -400,12 +400,16 @@ static void http_restore(AsyncWebServerRequest *request){
     return request->send(400,"text/plain","empty backup");
   size_t needed=0;
   for (const auto &e: entries) needed += e.body.size();
-  if (needed > LittleFS.totalBytes()-LittleFS.usedBytes())
+  const size_t total=LittleFS.totalBytes(), used=LittleFS.usedBytes();
+  const size_t staging=restore_plan::stagingBytes(entries);
+  if (used>total || staging > total-used)
     return request->send(507,"text/plain","not enough space for restore");
   if (request->url() == "/restore-preview"){
     JsonDocument plan;
     plan["count"]=cnt;
     plan["bytes"]=needed;
+    plan["stagingBytes"]=staging;
+    plan["freeBytes"]=total-used;
     plan["includes_nvs"]=!presets && doc["nvs"].size()>0;
     plan["network_may_change"]=!presets;
     plan["different_profile"]=doc["profile"].is<const char*>() && doc["profile"] != lamp_profile;

@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "total": 324,
+  "lengths": [
+    1200,
+    1500,
+    1200,
+    1500
+  ],
+  "sides": [
+    72,
+    90,
+    72,
+    90
+  ],
+  "density": 60,
+  "cut": 1,
+  "roll": 5000,
+  "ma": 60,
+  "pieces": [
+    {
+      "section": 1,
+      "side": 0,
+      "count": 72,
+      "first": 0,
+      "last": 71,
+      "start": 0,
+      "capacity": 72,
+      "folded": false,
+      "roll": 1
+    },
+    {
+      "section": 2,
+      "side": 1,
+      "count": 90,
+      "first": 72,
+      "last": 161,
+      "start": 0,
+      "capacity": 90,
+      "folded": false,
+      "roll": 1
+    },
+    {
+      "section": 3,
+      "side": 2,
+      "count": 72,
+      "first": 162,
+      "last": 233,
+      "start": 0,
+      "capacity": 72,
+      "folded": false,
+      "roll": 2
+    },
+    {
+      "section": 4,
+      "side": 3,
+      "count": 90,
+      "first": 234,
+      "last": 323,
+      "start": 0,
+      "capacity": 90,
+      "folded": false,
+      "roll": 1
+    }
+  ],
+  "reels": [
+    48,
+    228
+  ],
+  "anchors": [
+    72,
+    90,
+    72,
+    90
+  ]
+}

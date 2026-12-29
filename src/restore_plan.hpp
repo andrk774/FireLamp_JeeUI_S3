@@ -39,6 +39,20 @@ inline bool parse(JsonObjectConst files, bool presets, std::vector<Entry>& entri
   return true;
 }
 
+// LittleFS updates out-of-line content in 4 KiB blocks. Reserve a metadata
+// pair and round each staged file separately, allowing for CTZ pointers.
+// Tiny JSON files can share metadata. Verification below still handles ENOSPC.
+inline size_t stagingBytes(const std::vector<Entry>& entries){
+  if(entries.empty())return 0;
+  size_t bytes=8192, small=0;
+  for(const auto &e:entries){
+    size_t n=e.body.size();
+    if(n<=128)small+=n+e.path.size()+64;
+    else bytes+=((n+4031)/4032)*4096;
+  }
+  return bytes+((small+4095)/4096)*4096;
+}
+
 // Stage every file before changing a live path. Old files survive until the
 // settings writer confirms success. Never overwrite a previous recovery file.
 template<class FS, class Commit>

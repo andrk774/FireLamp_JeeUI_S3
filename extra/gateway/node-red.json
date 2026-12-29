@@ -1,0 +1,7 @@
+[
+  {"id":"edd2a4baacd4abaa","type":"tab","label":"FireLamp • локальная имитация"},
+  {"id":"edd2a4baacd4abab","z":"edd2a4baacd4abaa","type":"inject","name":"Вечер","payload":"{\"data\":{\"on\":true,\"bri\":153,\"fx\":2}}","payloadType":"json","props":[{"p":"payload"}],"once":false,"x":120,"y":100,"wires":[["edd2a4baacd4abac"]]},
+  {"id":"edd2a4baacd4abad","z":"edd2a4baacd4abaa","type":"inject","name":"Выключено","payload":"{\"data\":{\"on\":false,\"bri\":153,\"fx\":2}}","payloadType":"json","props":[{"p":"payload"}],"once":false,"x":120,"y":160,"wires":[["edd2a4baacd4abac"]]},
+  {"id":"edd2a4baacd4abac","z":"edd2a4baacd4abaa","type":"function","name":"Яркость активной сцены","func":"const s=msg.payload.data; if (!s || typeof s.on !== 'boolean' || !Number.isFinite(s.bri) || s.bri < 0 || s.bri > 255) return null; msg.payload={percent:s.on ? Math.round(s.bri*100/255) : 0, effect:s.fx}; return msg;","outputs":1,"x":370,"y":140,"wires":[["edd2a4baacd4abae"]]},
+  {"id":"edd2a4baacd4abae","z":"edd2a4baacd4abaa","type":"debug","name":"Состояние","active":true,"tosidebar":true,"console":false,"complete":"payload","targetType":"msg","x":610,"y":140,"wires":[]}
+]

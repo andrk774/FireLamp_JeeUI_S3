@@ -1,0 +1,22 @@
+{
+  "zone": "Asia/Yekaterinburg",
+  "latitude": 55.0,
+  "longitude": 60.0,
+  "except": ["2028-02-29"],
+  "anchors": {"sleep": "22:30"},
+  "defaultBell": "normal",
+  "bellDays": {"2027-09-01": "short"},
+  "bells": {"normal": ["08:45","09:40"], "short": ["08:30","09:10"]},
+  "rules": [
+    {"at":"06:45","shift":["2027-01-01",2,2],"effect":2,"level":7,"fade":[[15,0]]},
+    {"at":"lesson","lesson":2,"days":[1,2,3,4,5],"effect":1,"level":6,"fade":[[3,0]]},
+    {"at":"window","bearing":135,"radius":25,"effect":2,"level":8,"weekly":2,"fade":[[8,0]]},
+    {"at":"17:00","lastWorking":true,"effect":3,"level":9,"fade":[[12,0]]},
+    {"at":"random","window":["17:15","17:45"],"effect":4,"level":6,"fade":[[8,0]],
+      "allowed":[["Europe/Berlin","14:00","20:00"],["Asia/Yekaterinburg","17:40","19:00"]],"maxWait":60},
+    {"at":"dusk","fallback":"19:50","effect":5,"level":8,"fade":[[10,0]],
+      "replace":{"from":"2027-01-01","through":"2027-01-03","rule":{"at":"18:00","effect":3,"level":8}}},
+    {"at":"@sleep","offset":-30,"effect":1,"level":12,"fade":[[20,5],[30,0]]},
+    {"at":"@sleep","off":true,"priority":100}
+  ]
+}

@@ -18,7 +18,7 @@ final class CatalogApi {
     static final int MAX_JSON = 400 * 1024, MAX_LOGO = 96 * 1024;
     private static final String UUID = "[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}";
     private static final Set<String> FIELDS = new HashSet<>(Arrays.asList(
-            "name", "countrycode", "state", "tag", "order", "reverse", "hidebroken", "has_geo_info",
+            "name", "countrycode", "state", "tag", "language", "languageExact", "order", "reverse", "hidebroken", "has_geo_info",
             "geo_lat", "geo_long", "geo_distance", "limit", "offset", "codec", "is_https", "bitrateMin", "bitrateMax"));
 
     static URL endpoint(String raw, boolean logo) throws IOException {

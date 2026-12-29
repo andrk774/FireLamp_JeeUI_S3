@@ -66,16 +66,16 @@ void setError(const char* text){
     snprintf(error,sizeof(error),"%s",text);
 }
 void stop(){
-    ++generation;requested=false;levels=0;station[0]=title[0]=error[0]=0;
+    ++generation;prebufferOnly=false;requested=false;levels=0;station[0]=title[0]=error[0]=0;
     state="stopped";retries=0;selection.clearPreview();
 }
-const char* play(int index,const Station* candidate=nullptr){
+const char* play(int index,const Station* candidate=nullptr,bool prepare=false){
     if(!candidate&&(index<0||index>=directory->count))return "Выберите сохранённую станцию";
     const auto& o=directory->cfg;
     if(!o.enabled())return "Укажите выводы BCLK, LRC и DIN усилителя";
     if(!canUsePins(o))return "Настройте дисплей и проверьте конфликты GPIO";
-    stop();selection.start(index,candidate);requested=true;due=millis();state="connecting";
-    if(o.light&&!myLamp.getPwr())EVT_POST(LAMP_SET_EVENTS,e2int(evt::lamp_t::pwron));
+    stop();prebufferOnly=prepare;selection.start(index,candidate);requested=true;due=millis();state="connecting";
+    if(!prepare&&o.light&&!myLamp.getPwr())EVT_POST(LAMP_SET_EVENTS,e2int(evt::lamp_t::pwron));
     return nullptr;
 }
 void worker(void*){
@@ -115,6 +115,7 @@ void status(AsyncWebServerRequest* req){
         JsonDocument d;
         dumpConfig(*directory,d);
         d["state"]=state;d["station"]=station;d["title"]=title;d["error"]=error;
+        d["prebuffering"]=prebufferOnly.load();
         dumpSelection(selection,d);d["eq"]=true;d["clockReady"]=time(nullptr)>1704067200;
         if(d.overflowed())return req->send(503);
         out=req->beginResponseStream("application/json");
@@ -159,7 +160,7 @@ void command(AsyncWebServerRequest* r,JsonVariant& value){
             if(changed&&!canUsePins(next->cfg))return reject(409,"Конфликт выводов или дисплей не настроен");
         }
         if(!save(*next))return reject(503,"Не удалось записать настройки в NVS");
-        if(i<0&&selection.index>=0)stop();
+        if(prebufferOnly.load()||(i<0&&selection.index>=0))stop();
         selection.commit(i);
         directory.swap(next);
         dirty=false;
@@ -232,6 +233,7 @@ void poll(){
         if(!save(*directory))strlcpy(error,"Громкость не сохранена",sizeof(error));
     }
     if(cfg.alarm&&now-alarmClock>=1000){
+        bool upcoming=false;
         alarmClock=now;
         time_t wall=time(nullptr);tm local{};
         if(wall>1704067200&&localtime_r(&wall,&local)){
@@ -241,10 +243,24 @@ void poll(){
                 lastDay=day;
                 Preferences store;
                 if(store.begin("fl-radio",false)&&store.putInt("day",day)==sizeof(int)){
-                    if(auto issue=play(cfg.alarmIndex))setError(issue);
-                }else setError("Не удалось сохранить срабатывание будильника");
+                    if(prebufferOnly.load()&&requested&&selection.index==cfg.alarmIndex){
+                        prebufferOnly=false;
+                        if(cfg.light&&!myLamp.getPwr())EVT_POST(LAMP_SET_EVENTS,e2int(evt::lamp_t::pwron));
+                    }else if(auto issue=play(cfg.alarmIndex))setError(issue);
+                }else{
+                    if(prebufferOnly.load())stop();
+                    setError("Не удалось сохранить срабатывание будильника");
+                }
+            }else if(local.tm_sec>=57){
+                // Use the local clock at the future instant, including DST and date rollover.
+                time_t future=wall+3;
+                tm next{};
+                upcoming=localtime_r(&future,&next)&&alarmDue(cfg,(next.tm_year+1900)*1000+
+                             next.tm_yday,next.tm_hour*60+next.tm_min,lastDay);
+                if(upcoming&&!requested&&!busy)play(cfg.alarmIndex,nullptr,true);
             }
         }
+        if(!upcoming&&prebufferOnly.load())stop();
     }
     if(requested&&!busy&&int32_t(now-due)>=0){
         busy=true;

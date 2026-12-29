@@ -7,6 +7,7 @@ const id=i=>'faa90000-5aab-4a00-a001-'+String(i+1).padStart(12,'0');
 const names=['Северное сияние','Утро в городе','Летняя волна','Тихий джаз','Дорога домой','Голос Урала'];
 const data=names.map((name,i)=>({name,stationuuid:id(i),countrycode:'RU',state:'Москва',codec:i%2?'AAC':'MP3',
  lastcheckok:1,hls:0,url_resolved:'https://audio.invalid/live'+i,bitrate:i%2?96:128,clickcount:100-i}));
+data[0].geo_lat=55.046;data[0].geo_long=60.108;
 data[5].favicon='https://icons.invalid/mark.png';
 const manual={name:'Домашняя сеть',url:'http://192.168.1.8:7890/live',favorite:false};
 async function run(browser,phone){
@@ -33,6 +34,10 @@ async function run(browser,phone){
   assert(p.endsWith('/search'));assert.equal(q.get('hidebroken'),'true');
   if(q.get('name')==='Медленно')await new Promise(r=>setTimeout(r,480));
   let rows=data.filter(x=>!q.get('name')||x.name.toLowerCase().includes(q.get('name').toLowerCase()));
+  if(q.has("language")){
+   assert.equal(q.get("languageExact"),"true");
+   rows=rows.filter(x=>q.get("language")==="russian"?x===data[0]:x===data[1]);
+  }
   return rows.concat([{...data[0],stationuuid:id(90),url_resolved:'http://127.0.0.1/',name:'Недопустимый адрес'},
    {...data[1],stationuuid:id(91),url_resolved:'https://host.invalid/v',lastcheckok:0,name:'Не работает'}]);
  };
@@ -59,7 +64,7 @@ async function run(browser,phone){
    }
    return route.fulfill({json:{ok:true}});
   }
-  if(!['style.css','device.js','index.html','pocket.js','ir.js','app.js','visuals.js','radio.html',...radioAssets].includes(key))return route.abort();
+  if(!['style.css','device.js','index.html','pocket.js','ir.js','wiring.js','radio-spectrum.js','assistance.js','groups.js','routines.js','radio-phone.js','motion.js','chroma.js','framebook.js','signage.js','pixel-games.js','workshop.js','app.js','visuals.js','radio.html',...radioAssets].includes(key))return route.abort();
   const csp="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://icons.invalid; connect-src "+(phone?"'none'":"'self' https://*.api.radio-browser.info");
   return route.fulfill({path:path.join(phone?assets:web,key),headers:{'Content-Security-Policy':csp}});
  });
@@ -81,7 +86,7 @@ async function run(browser,phone){
  const input=page.locator('[data-cat=query]');
  const getCommands=async()=>phone?await page.evaluate(()=>window.calls):commands;
  await page.goto('https://app.local/'+(phone?'index':'radio')+'.html');
- if(phone)await page.click('[data-action="nav:radio"]');
+ if(phone)await page.click('[data-action="nav:radio"]').catch(err=>{console.log(errors);throw err});
  await wait('.rd-item').catch(async err=>{console.log(errors,(await page.locator("body").innerText()).slice(-500));throw err});assert.equal(requests.length,0);
  await tap('browse');await wait('[data-result="5"]');
  assert.equal(await page.locator('.rd-result').count(),6);
@@ -110,10 +115,29 @@ async function run(browser,phone){
   await page.evaluate(()=>window.scrollTo(0,0));await page.waitForTimeout(220);
   await page.screenshot({path:process.env.RADIO_SHOTS+(phone?'Android':'Web')+'.png'});
  }
- await tap('filters');await page.selectOption('[data-cat=genre]','jazz');
+ await tap('filters');
+ if(phone){
+  await tap('discover');await wait('[data-cat=status]:has-text("Станция дня")');
+  await tap('hideStation');await wait('[data-hidden-list]:visible');
+  assert.equal(await page.locator('.rd-result').count(),5);
+  await tap('restoreStation');await wait('[data-result="5"]');
+ }
+ await page.selectOption('[data-cat=language]','russian');await wait('[data-cat=status]:has-text("Русский")');
+ assert.equal(await page.locator('.rd-result').count(),1);
+ await page.selectOption('[data-cat=second]','english');await wait('[data-cat=status]:has-text("Английский")');
+ assert.equal(await page.locator('.rd-result').count(),2);
+ await page.selectOption('[data-cat=format]','AAC');await wait('[data-cat=status]:has-text("AAC")');
+ assert.equal(await page.locator('.rd-result').count(),1);
+ assert((await page.locator('.rd-result').innerText()).includes('Утро'));
+ await tap('reset');await wait('[data-result="5"]');
+ await page.selectOption('[data-cat=genre]','jazz');
  await page.fill('[data-cat=city]','Миасс');await wait('[data-rd="city:0"]');
  await tap('city:0');await wait('[data-result="0"]');
  assert(requests.some(r=>{const q=new URL(r).searchParams;return q.get('geo_distance')==='30000'&&q.get('tag')==='jazz'&&q.get('countrycode')==='RU'}));
+ if(phone){
+  await page.click('[data-rd-map] summary');await page.click('[data-rd-map] div button');
+  await wait('[data-rd-map] p:has-text("Северное сияние")');
+ }
  await tap('reset');await input.fill('Медленно');await input.press('Enter');await page.waitForTimeout(60);
  await input.fill('джаз');await input.press('Enter');await wait('.rd-result:has-text("Тихий джаз")');
  await page.waitForTimeout(530);assert.equal(await page.locator('.rd-result').count(),1);

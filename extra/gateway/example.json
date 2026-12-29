@@ -1,0 +1,8 @@
+{
+  "id": "desk",
+  "lamp": "192.168.1.51",
+  "broker": "192.168.1.21",
+  "entities": ["energy","hold","washer","channel","tasks","queue","grid"],
+  "rules": {"base":["on","bri","seg.fx"],"display":["text"],"solar":["studio"]},
+  "buttons": {"wall":{"single":{"next":true},"double":{"on":false},"hold":{"on":true,"bri":40}}}
+}

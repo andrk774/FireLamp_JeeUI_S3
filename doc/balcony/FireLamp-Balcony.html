@@ -283,6 +283,48 @@
           height: 255px;
         }
       }
+      #energy{border-top:1px solid var(--edge);margin-top:24px}
+      #lab p,#lab details{margin:12px 0}
+      #lab .card+section,#lab h2:not(:first-child){margin-top:20px}
+      #lab button{margin:8px 0}
+      #lab button:disabled{opacity:.5}
+      #lab canvas{cursor:default}
+      #pathView{height:115px;margin-top:10px}
+      #energy h2{margin:24px 0 10px}
+      #bench p,#results li{margin:12px 0}
+      #bench ol{padding-left:24px}
+      #results{max-height:60vh;overflow:auto}
+      #bench small,#results,#fault{overflow-wrap:anywhere}
+      #results li::marker{color:var(--accent)}
+      #loadError,#fault{color:#ffbe92}
+      #trace{height:auto;cursor:default}
+      #trace[hidden],#openMap[hidden]{display:none}
+      #energy textarea,#lab textarea,#bench textarea{display:block;width:100%;font:inherit;color:var(--fg);background:#0f1925;border:1px solid var(--edge);border-radius:10px;padding:10px}
+      #energy ol{overflow-wrap:anywhere}
+      #config details{margin-top:16px}summary{cursor:pointer;color:var(--accent);font-weight:600}
+      #issue,#branchError{color:#ffbe92}
+      #frame b,#power h2{color:var(--accent)}
+      #bill,#power fieldset{margin:16px 0}
+      #frame p,#power p{margin:10px 0}
+      #perimeter{cursor:default;margin:10px 0}
+      #power fieldset{border:1px solid var(--edge);border-radius:12px;min-width:0}
+      .scroll{overflow-x:auto}
+      table{width:100%;text-align:left;border-collapse:collapse;font-variant-numeric:tabular-nums}
+      th,td{padding:10px 6px;border-bottom:1px solid var(--edge);white-space:nowrap}
+      #stickers{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));margin-top:16px}
+      #stickers div{border:1px dashed var(--sub);padding:8px;font-size:14px;break-inside:avoid}
+      #stickers b{display:block}
+      #modes button,#power button{white-space:normal}
+      #power fieldset{overflow-wrap:anywhere;grid-template-columns:repeat(2,minmax(0,1fr))}
+      #power button{flex-basis:120px}
+      #power fieldset button{grid-column:1 / -1}
+      @media print{
+        body,#bill,main{color:black;background:white;margin:0;padding:0;border:none}
+        #frame:not([hidden])~footer,main:has(#frame:not([hidden]))>:not(#frame),#frame .layout,#bill>:not(#stickers){display:none}
+        #frame #stickers b{color:black}
+        #stickers{display:block}
+        #stickers div{display:inline-block;width:55mm;min-height:15mm;border-color:black}
+      }
     </style>
   </head>
   <body>
@@ -290,6 +332,14 @@
       <div class="logo">FIRELAMP · БАЛКОН</div>
       <h1>Как разложить ленту</h1>
       <p>Схема для одного окна с WS2812B на 5 В. Работает без интернета и не меняет настройки контроллера.</p>
+      <nav id="modes" class="choices" aria-label="Режим расчёта">
+        <button data-mode="matrix" aria-pressed="true">Матрица</button>
+        <button data-mode="frame" aria-pressed="false">Периметр</button>
+        <button data-mode="power" aria-pressed="false">Питание</button>
+        <button data-mode="lab" aria-pressed="false">Мастерская</button>
+        <button data-mode="bench" aria-pressed="false">Стенд</button>
+      </nav>
+      <div id="matrix">
       <div class="choices" id="presets">
         <button data-size="20,10">Окно 20 × 10</button><button data-size="12,18">12 × 18</button
         ><button data-size="18,12">18 × 12</button><button data-size="150,1">Линия 150</button
@@ -374,12 +424,197 @@
             <p id="phone"></p>
           </div>
         </div>
+        <details>
+          <summary>Сравнить длину перемычек</summary>
+          <p>Между соседними полосами берём прямую от последнего LED до первого LED следующей полосы. Весь путь включает расстояние по полосам. Добавьте припуск на пайку и изгибы. Минимум длины перемычек выделен цветом.</p>
+          <ul id="routes"></ul>
+        </details>
+        <details id="cone">
+          <summary>Длина спирали для ёлки</summary>
+          <p>Расчёт на конусе с постоянным подъёмом, без длины подводки. Для цилиндра укажите одинаковые диаметры.</p>
+          <div class="pair">
+            <label>Низ, диаметр в см<input id="base" type="number" min="1" max="1000" step="any" value="80" required></label>
+            <label>Верх, диаметр в см<input id="tip" type="number" min="0" max="1000" step="any" value="5" required></label>
+            <label>Высота, см<input id="height" type="number" min="1" max="2000" step="any" value="160" required></label>
+            <label>Витки<input id="turns" type="number" min="1" max="100" value="8" required></label>
+          </div>
+          <p id="winding"></p>
+        </details>
+      </section>
+      </div>
+      <div id="frame" hidden>
+        <div class="layout">
+          <section class="card controls">
+            <h2>Размеры сторон, мм</h2>
+            <small>Введите доступные длины уже без припуска под разъёмы. Вид спереди, вход вверху слева, направление по часовой стрелке.</small>
+            <div class="pair">
+              <label>Верх →<input id="topmm" type="number" min="1" max="50000" value="1200" required></label>
+              <label>Правая ↓<input id="rightmm" type="number" min="1" max="50000" value="1500" required></label>
+              <label>Низ ←<input id="bottommm" type="number" min="1" max="50000" value="1200" required></label>
+              <label>Левая ↑<input id="leftmm" type="number" min="1" max="50000" value="1500" required></label>
+              <label>Диодов на метр<input id="density" type="number" min="1" max="240" value="60" required></label>
+              <label>Катушка, мм<input id="roll" type="number" min="1" max="50000" value="5000" required></label>
+              <label>Шаг резки, LED<input id="cut" type="number" min="1" max="120" value="1" required></label>
+              <label>Ток, мА/LED<input id="pixelmA" type="number" min="1" max="150" value="60" required></label>
+            </div>
+            <small>Вводите число диодов между метками ✂. Перед резкой сверьте метки на своей ленте.</small>
+            <div id="issue" role="alert"></div>
+          </section>
+          <section class="card" id="preview">
+            <div class="head">
+              <h2>60 делений на раме</h2><b id="sectionTotal"></b>
+            </div>
+            <canvas id="perimeter" aria-label="Развёртка периметра, минута и волна проветривания"></canvas>
+            <div class="head">
+              <label>Минута <input id="minute" type="range" min="0" max="59" value="0"></label>
+              <button id="advance">+1 мин</button><button id="reed" aria-pressed="false">Открыть створку</button>
+            </div>
+            <b id="timeLabel"></b>
+            <p id="vent"></p>
+            <small>Схема без масштаба. Нулевая минута в центре верхней полосы. Янтарная точка отмечает выбранную минуту, бирюзовый след движется при открытии.</small>
+            <p id="capacity"></p>
+          </section>
+        </div>
+        <section id="bill" class="card">
+          <div class="head"><h2>Раскрой и адреса</h2>
+            <button id="csv">Ведомость CSV</button>
+            <button id="manifest">План JSON</button>
+            <button id="labels">Печать бирок</button>
+          </div>
+          <p id="sum"></p><p id="spare"></p>
+          <details id="repair">
+            <summary>Замена отрезка и складывание рамы</summary>
+            <p>Вводите длину до исходного размера секции, кратно шагу резки. Свободное место останется у OUT. Для более длинной замены верните часть зазора. Смена размеров, катушки, плотности или шага выше сбросит замены и петли.</p>
+            <div class="pair">
+              <label>Секция<select id="segment"></select></label>
+              <label>Новая длина, LED<input type="number" id="replacement" min="1" required></label>
+            </div>
+            <label class="check"><input id="fold" type="checkbox">Петля закрыта, погасить секцию</label>
+            <div class="head"><button id="replace">Применить</button><button id="revert">Вернуть весь раскрой</button></div>
+            <p id="repairStatus" role="status"></p>
+            <small>Положение петель задаётся вручную. В режиме часов Python чёрный кадр передаётся на сложенные отрезки. Это не отключает их питание.</small>
+          </details>
+          <div class="scroll"><table>
+            <thead><tr><th>Секция</th><th>LED</th><th>Длина, мм</th><th>Адреса</th><th>Катушка</th><th>Начало от угла, мм</th><th>Петля</th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table></div>
+          <p id="reels"></p>
+          <small>Отрезки отсортированы по маршруту данных. Катушки подобраны от длинных отрезков к коротким. Связывайте только одинаковые коды перемычек. Последний OUT не возвращайте к началу.</small>
+          <div id="stickers"></div>
+        </section>
+      </div>
+      <section id="power" class="card" hidden>
+        <h2>Паспорт ветвей 5 В</h2>
+        <p>Заполните поля по фактическим измерениям при стабильной нагрузке. В начале и конце измеряйте между местными +5 В и GND. Длину кабеля вводите в одну сторону, сопротивление указывайте для всей пары проводов.</p>
+        <div class="choices">
+          <button id="branch">+ Ветвь</button>
+          <button id="example">Заполнить пример</button>
+          <button id="powerSave">Скачать паспорт JSON</button>
+        </div>
+        <div id="branches"></div>
+        <p role="alert" id="branchError"></p>
+        <small>Потери I²R относятся только к кабелю с одним током на всей длине. Замер на концах ленты включает распределённую нагрузку и сопротивление дорожек. При нескольких вводах питания не складывайте падения напряжений.</small>
+        <section id="energy">
+          <h2>Ток покоя и автономность</h2>
+          <p>Снимите два показания на одном вводе 5 В при одинаковой работе Wi-Fi. Первый раз без ленты, второй раз с подключённой лентой, все пиксели чёрные. Между опытами полностью отключайте питание.</p>
+          <div class="pair">
+            <label>Без ленты, мА<input id="boardmA" type="number" step="any" min="0" max="10000" required></label>
+            <label>С чёрной лентой, мА<input id="blackmA" type="number" step="any" min="0" max="100000" required></label>
+          </div>
+          <p id="idle"></p>
+          <div class="pair">
+            <label>Остаток на выходе, Вт·ч<input id="battery" type="number" step="any" min="0" max="10000" required></label>
+            <label>Вся сборка, А<input id="load" type="number" step="any" min="0.001" max="100" required></label>
+          </div>
+          <p id="batteryTime"></p>
+          <small>Прогноз при постоянной нагрузке 5 В. Используйте измеренную полезную энергию. Номинал аккумулятора в мА·ч без пересчёта не подходит. Повербанк может выключиться при малом токе.</small>
+          <h2>Сравнение расхода по сценам</h2>
+          <p>Одна строка на сцену. Введите название, длительность в секундах и показания ваттметра в Вт·ч до и после. Разделитель — вертикальная черта. В рейтинге сравниваются только полные замеры одинаковой длительности.</p>
+          <label>Длительность опыта, с<input type="number" id="session" min="1" max="86400" value="120" required></label>
+          <label>Журнал<textarea id="runs" rows="4" placeholder="Огонь | 120 | 4,2 | 4,4"></textarea></label>
+          <ol id="ranking"></ol>
+          <p id="skipped"></p>
+        </section>
+      </section>
+      <div id="lab" hidden>
+        <section class="card">
+          <h2>Вывеска с вырезом</h2>
+          <p>Столбцы идут сверху вниз змейкой. Вырез пропускает целые ячейки, координаты сохраняются на всей ширине. Начало координат вверху слева. Укажите нулевую ширину выреза для сплошной панели.</p>
+          <div class="layout">
+            <div class="controls">
+              <div class="pair">
+                <label>Столбцы<input id="signW" value="15" type="number" min="1" max="64" required></label>
+                <label>Ряды<input id="signH" value="10" type="number" min="1" max="64" required></label>
+                <label>X выреза<input id="cutX" value="4" type="number" min="0" max="63" required></label>
+                <label>Y выреза<input id="cutY" value="2" type="number" min="0" max="63" required></label>
+                <label>Ширина<input id="cutW" value="7" type="number" min="0" max="64" required></label>
+                <label>Высота<input id="cutH" value="6" type="number" min="0" max="64" required></label>
+              </div>
+              <button id="makeMap">Собрать карту</button>
+              <p>Перемычки идут вокруг выреза. Оранжевым отмечен один и тот же ряд на всех столбцах.</p>
+            </div>
+            <div>
+              <canvas id="signPreview" aria-label="Карта с вырезом"></canvas>
+              <label>Проверить ряд<input type="range" id="horizon" min="0" max="9" value="4"></label>
+              <p id="checkResult" role="status"></p>
+            </div>
+          </div>
+          <details>
+            <summary>Проверить собственную карту и зеркала</summary>
+            <label>JSON с w, h, map по строкам. −1 означает пропуск<textarea id="signJSON" rows="5" maxlength="35000"></textarea></label>
+            <label>Адреса намеренных повторов через пробел<input type="text" id="mirrors" maxlength="1500"></label>
+            <small>Оранжевый ряд сохраняет горизонт, розовый выделяет ошибочное совпадение, фиолетовый — заявленное зеркало. Контроллер Pro требует уникальные адреса даже для зеркал. Экспорт блокируется при любых повторах.</small>
+          </details>
+          <button id="saveMap">Скачать карту для /api/gear</button>
+          <p>В Pro выберите ширину и высоту всей вывески. Пакет предполагает линейную физическую цепь с адресами от нуля. Отправка из калькулятора отключена.</p>
+          <h2>Остатки для этой цепи</h2>
+          <p>Укажите число LED на каждом исправном остатке. Если собираете цепь произвольной формы с гибкими перемычками, сначала берите самые длинные остатки, единственный новый разрез нужен максимум на последнем отрезке.</p>
+          <div class="pair">
+            <label>Длины, LED<input id="remnants" value="23 62 30 57 14" maxlength="2000"></label>
+            <label>Шаг резки, LED<input id="scrapStep" value="1" type="number" min="1" max="120" required></label>
+          </div>
+          <p id="scrapResult"></p>
+          <small>Минимум стыков для одной цепи. Дополнительные разрезы на поворотах, провода вокруг отверстия и вводы питания рассчитывайте отдельно.</small>
+        </section>
+        <section class="card">
+          <h2>Гирлянда с разным шагом</h2>
+          <p>Задайте интервалы от одного диода до следующего. Световая точка проходит равные расстояния за одинаковое время. Серая часть после последнего LED моделирует продолжение ленты только на экране.</p>
+          <label>Измеренные промежутки, мм<input id="gaps" value="30 30 120 75 75 75 90 60" maxlength="2000"></label>
+          <label>Виртуальные промежутки, мм<input id="tail" value="65 65 65 65" maxlength="2000"></label>
+          <label>Скорость, мм/с<input type="number" id="pace" value="80" min="1" max="1000" required></label>
+          <canvas id="pathView" aria-label="Фактические и виртуальные позиции диодов"></canvas>
+          <p id="position"></p>
+          <button id="motion" aria-pressed="false">Пуск</button>
+          <button id="pathSave">Только реальные позиции JSON</button>
+        </section>
+      </div>
+      <section id="bench" class="card" hidden>
+        <h2>Стенд измерений</h2>
+        <p>Разберите показания приборов или загрузите сохранённый журнал. Стартовые числа вымышлены. Этот расчёт не управляет оборудованием и не подтверждает безопасность схемы.</p>
+        <div class="layout">
+          <div class="controls">
+            <label>Методика<select id="method"></select></label>
+            <small id="procedure"></small>
+            <label>Журнал · поля через пробел<textarea id="readings" rows="9" maxlength="50000" spellcheck="false"></textarea></label>
+            <div class="head"><button id="sample">Вернуть пример</button><button id="reportSave">Сохранить JSON</button></div>
+            <label>Открыть JSON вместо текущих данных<input id="reportOpen" type="file" accept=".json,application/json"></label>
+            <small>Правки хранятся в этой вкладке до перезагрузки. Сохраняйте каждый журнал отдельно. Идентификаторы вводите без пробелов.</small>
+            <p id="loadError" role="alert"></p>
+          </div>
+          <div>
+            <h2 id="resultTitle">Результаты</h2>
+            <p id="fault" role="alert"></p>
+            <canvas hidden id="trace" aria-label="График измерений по времени"></canvas>
+            <ol id="results" role="status"></ol>
+            <button id="openMap" hidden>Заменить карту в мастерской</button>
+          </div>
+        </div>
       </section>
       <footer>
         Расчёт не включает контроллер и запас блока питания. Подключайте ленту к отдельной линии 5 В с
         защитой, объедините GND с ESP32. Для длинной ленты предусмотрите несколько точек питания. Начните с
         низкой яркости.
-        <a href="https://github.com/andrk774/FireLamp_JeeUI_S3/blob/main/doc/BALCONY.md"
+        <a href="FireLamp-Studio.html">Студия макетов</a> · <a href="https://github.com/andrk774/FireLamp_JeeUI_S3/blob/main/doc/BALCONY.md"
           >Подробная инструкция</a
         >
       </footer>
@@ -402,7 +637,7 @@
           yflip = $("corner").value[0] === "b";
         const tx = tiles(w),
           ty = tiles(h);
-        for (const b of document.querySelectorAll("button"))
+        for (const b of document.querySelectorAll("#presets button"))
           b.setAttribute("aria-pressed", String(b.dataset.size === w + "," + h));
         const msg = ["w", "h", "step", "ma"].some((k) => !$(k).value || !$(k).validity.valid)
           ? "Проверьте размеры, шаг и ток. Число столбцов и рядов должно быть целым от 1 до 480."
@@ -416,6 +651,7 @@
         for (const el of document.querySelectorAll("#pane > :not(.head,#alert),#config")) el.hidden = !!msg;
         put("count", msg ? "" : n + " LED");
         if (msg) return;
+        compareRoutes(w,h,pitch);
         const curr = (n * ma) / 1000;
         put(
           "size",
@@ -546,8 +782,948 @@
         $("corner").value = "tl";
         update();
       };
-      document.addEventListener("input", update);
-      window.addEventListener("resize", update);
+      $("matrix").addEventListener("input", update);
+      function energy(){
+        const ok=(...ids)=>ids.every(id=>$(id).validity.valid);
+        const a=$("boardmA").valueAsNumber,b=$("blackmA").valueAsNumber;
+        put("idle",!ok("boardmA","blackmA")?"Заполните оба замера.":a>b?"Перепроверьте условия измерений.":"Плата "+num(a)+" мА · пиксели в покое "+num(b-a)+" мА");
+        const duration=$("battery").valueAsNumber/(5*$("load").valueAsNumber);
+        put("batteryTime",ok("battery","load")?"Ожидаемое время работы "+num(duration)+" ч":"Укажите доступную энергию и рабочий ток.");
+        const runs=[],skipped=[];
+        $("runs").value.split(/\r?\n/).forEach((row,i)=>{
+          if(!row.trim())return;
+          const [name,...fields]=row.split("|").map(t=>t.trim());
+          const [seconds,start,end]=fields.map(v=>Number(v.replace(",",".")));
+          if(!ok("session")||!name||fields.length!==3||fields.some(t=>!/^\d+([.,]\d+)?$/.test(t))||
+              ![seconds,start,end].every(Number.isFinite)||seconds!==$("session").valueAsNumber||end<start)skipped.push(i+1);
+          else runs.push({name,watts:end-start});
+        });
+        $("ranking").replaceChildren();
+        for(const r of runs.sort((a,b)=>a.watts-b.watts)){
+          const line=document.createElement("li");
+          line.textContent=r.name+" · "+r.watts.toLocaleString("ru-RU",{maximumFractionDigits:6})+" Вт·ч";
+          $("ranking").append(line);
+        }
+        put("skipped",skipped.length?"Пропущены строки "+skipped.join(", "):"");
+      }
+      $("energy").oninput=energy;energy();
+
+      function compareRoutes(w,h,pitch){
+        const routes=[];
+        for(const [lanes,span,dir] of [[w,h,"Столбцы"],[h,w,"Ряды"]]){
+          for(const snake of [true,false]){
+            const bridges=lanes-1;
+            const gap=snake?1:Math.hypot(1,span-1);
+            routes.push({name:dir+(snake?" змейкой":" прямо"),bridges,
+              length:bridges*gap*pitch,total:(bridges*gap+lanes*(span-1))*pitch});
+          }
+        }
+        const list=$("routes");list.replaceChildren();
+        const min=Math.min(...routes.map(r=>r.length));
+        for(const r of routes.sort((a,b)=>a.length-b.length)){
+          const item=document.createElement("li");
+          item.textContent=r.name+" · "+r.bridges+" шт. · перемычки "+num(r.length)+" см · весь путь "+num(r.total)+" см";
+          if(r.length===min)item.style.color="var(--accent)";
+          list.append(item);
+        }
+      }
+
+      function cone(){
+        if(![...$("cone").querySelectorAll("input")].every(el=>el.validity.valid)){
+          put("winding","Заполните размеры.");return;
+        }
+        const [base,tip,height,turns]=["base","tip","height","turns"].map(id=>$(id).valueAsNumber);
+        if(base<tip){put("winding","Нижний диаметр должен быть не меньше верхнего.");return}
+        const rows=[];
+        // Composite midpoint integration of a circular helix with linearly varying radius.
+        const dr=(tip-base)/2/turns,dz=height/turns,steps=500;
+        for(let i=0;i<turns;i++){
+          let length=0;
+          for(let k=0;k<steps;k++){
+            const r=base/2+dr*(i+(k+.5)/steps);
+            length+=Math.hypot(2*Math.PI*r,dr,dz)/steps;
+          }
+          rows.push(length);
+        }
+        put("winding","Всего "+num(rows.reduce((a,b)=>a+b)/100)+" м. Витки снизу вверх, см — "+rows.map(num).join(" / "));
+      }
+      $("cone").oninput=cone;cone();
+      const sideNames = ["Верх →", "Правая ↓", "Низ ←", "Левая ↑"];
+      const measure = ["topmm", "rightmm", "bottommm", "leftmm"];
+      let framePlan = null;
+      const changes=new Map();
+      function buildPlan(){
+        const read = id => {
+          if (!$(id).validity.valid) throw Error("Проверьте границы всех размеров и шага.");
+          return $(id).valueAsNumber;
+        };
+        const density=read("density"), cut=read("cut"), roll=read("roll"), ma=read("pixelmA");
+        const leds = mm => cut*Math.floor(mm*density/(1000*cut));
+        const max=leds(roll), lengths=measure.map(read), sides=lengths.map(leds);
+        if (!max || sides.includes(0)) throw Error("Один шаг резки не помещается в сторону или катушку.");
+        let total=sides.reduce((a,b)=>a+b);
+        if(total>4096 || sides.reduce((n,v)=>n+Math.ceil(v/max),0)>128)
+          throw Error("Предел чертежа — 4096 точек и 128 отрезков. Разбейте проект.");
+        const pieces=[], reels=[];
+        let pos=0;
+        const anchors=sides.slice();
+        anchors.forEach((length,side)=>{
+          sides[side]=0;
+          for(let rest=length;rest>0;rest-=max){
+            const capacity=Math.min(rest,max), section=pieces.length+1;
+            const {count=capacity,folded=false}=changes.get(section)||{};
+            pieces.push({section,side,count,first:pos,last:pos+count-1,
+                         start:length-rest,capacity,folded});
+            pos+=count;
+            sides[side]+=count;
+          }
+        });
+        total=pos;
+        for (const p of [...pieces].sort((a,b)=>b.count-a.count)) {
+          let j=reels.findIndex(left=>left>=p.count);
+          if(j<0) j=reels.push(max)-1;
+          reels[j]-=p.count;
+          p.roll=j+1;
+        }
+        return {version:1,total,lengths,sides,density,cut,roll,ma,pieces,reels,anchors};
+      }
+      function selectPiece(){
+        const p=framePlan.pieces[$("segment").selectedIndex];
+        $("replacement").value=p.count;
+        $("replacement").max=p.capacity;
+        $("replacement").min=$("replacement").step=framePlan.cut;
+        $("fold").checked=p.folded;
+        put("repairStatus","С"+p.section+" · до "+p.capacity+" LED · шаг "+framePlan.cut);
+      }
+      $("segment").onchange=selectPiece;
+      $("replace").onclick=()=>{
+        const p=framePlan.pieces[$("segment").selectedIndex];
+        if(!$("replacement").validity.valid)return put("repairStatus","Проверьте шаг и длину от "+framePlan.cut+" до "+p.capacity+" LED.");
+        const count=$("replacement").valueAsNumber,folded=$("fold").checked;
+        changes.set(p.section,{count,folded});
+        refreshPlan();
+        put("repairStatus","С"+p.section+" · "+p.count+" → "+count+" LED. Смещение следующих адресов на "+(count-p.count)+".");
+      };
+      $("revert").onclick=()=>{changes.clear();refreshPlan()};
+      function framePoints(plan){
+        const points=[];
+        for(const p of plan.pieces)for(let j=0;j<p.count;j++)
+          points.push([p.side,(p.start+j+.5)/plan.anchors[p.side],p.folded]);
+        return points;
+      }
+      function saveFile(name,text,type){
+        const link=document.createElement("a");
+        link.href=URL.createObjectURL(new Blob([text],{type}));
+        link.download=name;
+        link.click();
+        setTimeout(()=>URL.revokeObjectURL(link.href),5000);
+      }
+      function refreshPlan(){
+        try { framePlan=buildPlan(); put("issue",""); }
+        catch(e){ framePlan=null; put("issue",e.message); }
+        $("preview").hidden=$("bill").hidden=!framePlan;
+        if(!framePlan)return;
+        const {total,lengths,sides,density,roll,ma,pieces,reels}=framePlan;
+        const mm=n=>n*1000/density, amps=total*ma/1000;
+        const perRoll=Math.floor(roll*density/(1000*framePlan.cut))*framePlan.cut;
+        put("sectionTotal",total+" LED · "+reels.length+" кат.");
+        put("sum",num(mm(total)/1000)+" м ленты · "+num(amps)+" А · "+num(5*amps)+" Вт на полном белом без запаса и контроллера");
+        put("spare","Зазоры по сторонам, мм — "+lengths.map((v,i)=>num(Math.max(0,v-mm(sides[i])))).join(" / "));
+        put("reels","Остатки, мм — "+reels.map((n,i)=>"К"+(i+1)+" · "+num(roll-mm(perRoll-n))).join(" / "));
+        put("capacity",total<60?"Для часов нужны минимум 60 адресов.":total>480?"Только чертёж. Для отправки DDP сократите до 480 LED.":!tiles(total)?"Для режима одной строки выберите длину, делимую на равные плитки до 256 LED.":"На лампе задайте одну строку, "+tiles(total)+" плиток по "+total/tiles(total)+" LED без отражений.");
+        const selected=$("segment").value;
+        $("segment").replaceChildren(...pieces.map(p=>new Option("С"+p.section+" · "+sideNames[p.side],p.section)));
+        if(selected&&+selected<=pieces.length)$("segment").value=selected;
+        selectPiece();
+        const records=pieces.map(p=>["С"+p.section+" · "+sideNames[p.side],p.count,num(mm(p.count)),p.first+"–"+p.last,"К"+p.roll,num(mm(p.start)),p.folded?"закрыта":"открыта"]);
+        $("rows").replaceChildren();
+        $("stickers").replaceChildren();
+        for(const [i,p] of pieces.entries()){
+          const row=$("rows").insertRow();
+          for(const cell of records[i])row.insertCell().textContent=cell;
+          const link=j=>j===0?"ESP32":j===pieces.length?"Конец":"Кабель "+j;
+          for(const out of [false,true]){
+            const sticker=document.createElement("div");
+            const code=document.createElement("b");
+            code.textContent=link(i+Number(out))+" · "+(out?"OUT":"IN");
+            sticker.append(code,"С"+p.section+" · "+p.first+"–"+p.last+" · "+sideNames[p.side]);
+            $("stickers").append(sticker);
+          }
+        }
+        $("csv").onclick=()=>saveFile("firelamp-cut.csv","\ufeff"+[["Секция","LED","мм","Адреса","Катушка","Начало от угла, мм","Петля"], ...records].map(r=>r.join(";")).join("\r\n"),"text/csv");
+        $("manifest").onclick=()=>saveFile("firelamp-window.json",JSON.stringify(framePlan,null,2),"application/json");
+        drawFrame();
+      }
+      let opened=null;
+      function drawFrame(){
+        if(!framePlan||$("frame").hidden)return;
+        const {sides,total}=framePlan,cv=$("perimeter");
+        const minute=$("minute").valueAsNumber, age=opened===null?0:Math.floor((performance.now()-opened)/1000);
+        const x=cv.clientWidth,y=cv.clientHeight,scale=Math.min(devicePixelRatio||1,3);
+        cv.width=x*scale; cv.height=y*scale;
+        const ctx=cv.getContext("2d"); ctx.scale(scale,scale);
+        const m=29, corners=[[m,m],[x-m,m],[x-m,y-m],[m,y-m]];
+        const address=t=>(Math.floor(sides[0]/2)+Math.floor(t*total/60))%total;
+        const points=framePoints(framePlan);
+        function point(n){
+          const [i,q]=points[n];
+          return corners[i].map((v,k)=>v+(corners[(i+1)%4][k]-v)*q);
+        }
+        function spot(n,r,color){
+          if(points[n][2]){
+            if(r>1.5)return;
+            color="#313644";
+          }
+          ctx.fillStyle=color;ctx.beginPath();ctx.arc(...point(n),r,0,Math.PI*2);ctx.fill();
+        }
+        for(let i=0;i<total;i++)spot(i,1.5,"#396578");
+        if(total>=60)for(let j=0;j<60;j++)spot(address(j),j%5?2.5:4,"#9fbad0");
+        if(opened!==null){
+          const head=Math.floor((performance.now()-opened)/100)%total;
+          for(let i=0;i<Math.min(total,7);i++)spot((total+head-i)%total,6-i*.6,"#67ecd0");
+        }
+        if(total>=60)spot(address(minute),6,"#ffb973");
+        ctx.textAlign="center";ctx.fillStyle="#ffb973";ctx.font="bold 32px system-ui";
+        ctx.fillText(total>=60?String(minute).padStart(2,"0"):"—",x/2,y/2);
+        ctx.fillStyle="#bacee2";ctx.font="14px system-ui";ctx.fillText("DIN · 0 →",61,17);
+        ctx.fillText(opened===null?"Закрыто":"Открыто",x/2,y/2+27);
+        put("timeLabel",total>=60?"Минута "+minute+" · LED "+address(minute)+(points[address(minute)][2]?" · погашено":""):"Недостаточно LED");
+        put("vent",opened===null?"Отсчёт сброшен":"Проветривание · "+Math.floor(age/60)+" мин "+age%60+" с");
+      }
+      $("advance").onclick=()=>{$("minute").value=($("minute").valueAsNumber+1)%60;drawFrame()};
+      $("reed").onclick=()=>{
+        opened=opened===null?performance.now():null;
+        $("reed").setAttribute("aria-pressed",String(opened!==null));
+        put("reed",opened===null?"Открыть створку":"Закрыть створку");
+        drawFrame();
+      };
+      $("minute").oninput=drawFrame;
+      setInterval(()=>{if(opened!==null)drawFrame()},100);
+      $("frame").querySelector(".controls").oninput=e=>{
+        if(e.target.id!=="pixelmA")changes.clear();
+        refreshPlan();
+      };
+      $("labels").onclick=()=>window.print();
+      function branch(example){
+        const box=document.createElement("fieldset");
+        box.className="pair";
+        const fields=[
+          ["id","Участок","Верх"],["checked","Проверка","Стендовый пример"],
+          ["length_m","Кабель, м",1.5],["area_mm2","Жила, мм²",0.75],
+          ["fuse_A","Предохранитель, А",3],["current_A","Замер тока, А",2],
+          ["r_ohm","Петля, Ом",0.07],["vin_V","Вход, В",5],
+          ["vend_V","Конец, В",4.7],["meter_V","Разность по мультиметру, В",0.31]
+        ];
+        const output=document.createElement("p");
+        const remove=document.createElement("button");
+        const inputs={};
+        for(const [id,title,value] of fields){
+          const label=document.createElement("label"),input=document.createElement("input");
+          label.textContent=title;
+          input.required=id!=="meter_V";
+          if(typeof value==="number"){
+            input.type="number";input.step="any";
+            input.min=id==="meter_V"?-6:["current_A","r_ohm","vin_V","vend_V"].includes(id)?0:0.001;
+            input.max=id.endsWith("_V")?6:1000;
+          }else input.maxLength=90;
+          if(example)input.value=value;
+          label.append(input);box.append(label);inputs[id]=input;
+        }
+        output.style.gridColumn="1 / -1";
+        remove.textContent="Убрать ветвь";
+        remove.onclick=()=>box.remove();
+        box.append(output,remove);
+        $("branches").append(box);
+        box.report=()=>{
+          const record={};
+          output.textContent="Введите параметры ветви и результат проверки.";
+          for(const [id,el] of Object.entries(inputs)){
+            if(!el.validity.valid || (el.required&&!el.value.trim()))return null;
+            if(el.value)record[id]=el.type==="number"?el.valueAsNumber:el.value.trim();
+          }
+          record.drop_V=Number((record.vin_V-record.vend_V).toFixed(4));
+          record.loss_W=Number((record.current_A**2*record.r_ohm).toFixed(4));
+          output.textContent="Разность "+num(record.drop_V)+" В · потери "+num(record.loss_W)+" Вт";
+          if(record.meter_V!==undefined)output.textContent+=" · расхождение с мультиметром "+num(Math.abs(record.drop_V-record.meter_V))+" В";
+          if(record.drop_V<0)output.textContent+=" · проверьте полярность и дополнительные вводы";
+          if(record.current_A>=record.fuse_A)output.textContent+=" · ток достиг номинала защиты";
+          return record;
+        };
+        box.oninput=()=>{put("branchError","");box.report()};
+        box.report();
+      }
+      $("branch").onclick=()=>branch(false);
+      $("example").onclick=()=>{
+        const empty=$("branches").lastElementChild;
+        if(empty&&Array.from(empty.querySelectorAll("input")).every(el=>!el.value))empty.remove();
+        branch(true);
+      };
+      $("powerSave").onclick=()=>{
+        const rows=Array.from($("branches").children,b=>b.report());
+        if(!rows.length||rows.includes(null))return put("branchError","Заполните все ветви, кроме необязательной сверки мультиметром.");
+        put("branchError","");
+        saveFile("firelamp-lines.json",JSON.stringify(rows,null,2),"application/json");
+      };
+      function numberList(id,min=1,optional=false){
+        const str=$(id).value.trim();
+        if(!str&&optional)return [];
+        const list=str.split(/\s+/);
+        if(!list.every(s=>/^\d{1,5}$/.test(s)&&+s>=min)||list.length>480)
+          throw Error("Ожидаются целые числа от "+min+" через пробел, максимум 480 значений.");
+        return list.map(Number);
+      }
+      function generatedMap(){
+        const [w,h,x,y,sw,sh]=["signW","signH","cutX","cutY","cutW","cutH"].map(id=>{
+          if(!$(id).validity.valid)throw Error("Проверьте размеры и координаты.");
+          return $(id).valueAsNumber;
+        });
+        if(sw&&sh&&(x+sw>w||y+sh>h))throw Error("Вырез выходит за край панели.");
+        const map=Array(w*h).fill(-1);
+        let led=0;
+        for(let u=0;u<w;u++)for(let i=0;i<h;i++){
+          const v=u%2?h-1-i:i;
+          if(u>=x&&u<x+sw&&v>=y&&v<y+sh)continue;
+          map[v*w+u]=led++;
+        }
+        return {w,h,map};
+      }
+      function scraps(count){
+        if(!count)return put("scrapResult","Нужна корректная карта.");
+        try{
+          const step=$("scrapStep").valueAsNumber;
+          const stock=numberList("remnants").map((n,i)=>({n,index:i+1})).sort((a,b)=>b.n-a.n);
+          if(!$("scrapStep").validity.valid||count%step||stock.some(s=>s.n%step))
+            throw Error("Длины остатков и всей цепи должны делиться на шаг резки.");
+          const used=[];
+          let remaining=count;
+          for(const s of stock){
+            const take=Math.min(s.n,remaining);
+            used.push("№"+s.index+" · "+take+" из "+s.n);
+            if(!(remaining-=take))break;
+          }
+          put("scrapResult",remaining?"Не хватает "+remaining+" LED.":used.join(" / ")+". Стыков — "+(used.length-1)+".");
+        }catch(e){put("scrapResult",e.message)}
+      }
+      function inspectSign(fresh){
+        $("saveMap").disabled=true;
+        const cv=$("signPreview"),ctx=cv.getContext("2d");
+        cv.width=1024;cv.height=640;
+        const warn=text=>{put("checkResult",text);scraps(0)};
+        try{
+          if(fresh){
+            $("signJSON").value="";
+            $("mirrors").value="";
+            $("signJSON").value=JSON.stringify(generatedMap());
+          }
+          const {w,h,map}=JSON.parse($("signJSON").value);
+          if(![w,h].every(n=>Number.isInteger(n)&&n>0&&n<=64)||!Array.isArray(map)||map.length!==w*h||
+            !map.every(n=>Number.isInteger(n)&&n>=-1&&n<w*h)||map.every(n=>n===-1))
+            throw Error("Нужна сетка 1–64 на 1–64, хотя бы одна точка и допустимые адреса.");
+          $("horizon").max=h-1;
+          const selected=$("horizon").valueAsNumber,approved=new Set(numberList("mirrors",0,true));
+          const seen=new Set(),duplicates=new Set();
+          for(const n of map)if(n>=0){
+            if(seen.has(n))duplicates.add(n);
+            seen.add(n);
+          }
+          const dx=cv.width/w,dy=cv.height/h,r=Math.min(dx,dy);
+          ctx.textAlign="center";ctx.textBaseline="middle";ctx.font=Math.min(26,r*.32)+"px system-ui";
+          map.forEach((n,i)=>{
+            if(n<0)return;
+            const x=(i%w+.5)*dx,y=(Math.floor(i/w)+.5)*dy;
+            ctx.fillStyle=duplicates.has(n)?(approved.has(n)?"#cd97fd":"#ff6699"):Math.floor(i/w)===selected?"#ffb973":"#67ecd0";
+            ctx.beginPath();ctx.arc(x,y,r*.42,0,2*Math.PI);ctx.fill();
+            if(r>=40&&n<1000){ctx.fillStyle="#0a1d29";ctx.fillText(n,x,y)}
+          });
+          if(duplicates.size){
+            const wrong=[...duplicates].filter(n=>!approved.has(n));
+            return warn("Повторов по адресу — "+duplicates.size+" · зеркал — "+(duplicates.size-wrong.length)+
+              (wrong.length?" · исправьте "+wrong.slice(0,10).join(", "):" · для экспорта нужны уникальные адреса"));
+          }
+          const count=Math.max(...seen)+1;
+          put("checkResult",w+" × "+h+" · ряд "+selected+" · цепь "+count+" LED · без адреса "+map.filter(n=>n===-1).length);
+          scraps(count);
+          $("saveMap").disabled=false;
+          const encoded=map.map(n=>(n===-1?65535:n).toString(16).padStart(4,"0")).join("");
+          $("saveMap").onclick=()=>saveFile("firelamp-sign.json",JSON.stringify({w,h,map:encoded}),"application/json");
+        }catch(e){warn(e instanceof SyntaxError?"Проверьте JSON карты":e.message)}
+      }
+      $("makeMap").onclick=()=>inspectSign(true);
+      $("lab").querySelector(".controls").oninput=()=>inspectSign(true);
+      for(const name of ["mirrors","signJSON","remnants","scrapStep","horizon"])$(name).oninput=()=>inspectSign(false);
+      let motionTimer=null;
+      function stopMotion(){
+        clearInterval(motionTimer);motionTimer=null;
+        put("motion","Пуск");$("motion").setAttribute("aria-pressed","false");
+      }
+      function makePath(){
+        stopMotion();
+        const cv=$("pathView"),ctx=cv.getContext("2d");
+        cv.width=1080;cv.height=184;
+        $("pathSave").disabled=$("motion").disabled=true;
+        try{
+          const intervals=numberList("gaps"),extra=numberList("tail",1,true);
+          if(!$("pace").validity.valid)throw Error("Скорость от 1 до 1000 мм/с.");
+          const speed=$("pace").valueAsNumber,real=intervals.length+1;
+          const coords=[0];
+          for(const d of [...intervals,...extra])coords.push(coords[coords.length-1]+d);
+          const end=coords[coords.length-1],toX=mm=>30+1020*mm/end;
+          function plot(ms){
+            const v=ms*speed/1000%end;
+            const nearest=coords.reduce((best,d,i)=>Math.abs(d-v)<Math.abs(coords[best]-v)?i:best,0);
+            ctx.clearRect(0,0,cv.width,cv.height);
+            for(const [i,d] of coords.entries()){
+              ctx.fillStyle=i===nearest?"#ffb973":i<real?"#67ecd0":"#617287";
+              ctx.beginPath();ctx.arc(toX(d),100,i===nearest?20:13,0,2*Math.PI);ctx.fill();
+            }
+            ctx.fillStyle="#ffb973";ctx.fillRect(toX(v)-3,24,6,43);
+            put("position",num(v)+" мм · ближайший "+(nearest<real?"LED "+nearest:"виртуальный "+(nearest-real+1))+
+              " · реальных "+real+" · виртуальных "+extra.length);
+          }
+          plot(0);
+          $("pathSave").disabled=$("motion").disabled=false;
+          $("pathSave").onclick=()=>saveFile("firelamp-path.json",JSON.stringify({mm:coords.slice(0,real)}),"application/json");
+          $("motion").onclick=()=>{
+            if(motionTimer!==null){stopMotion();return}
+            put("motion","Стоп");$("motion").setAttribute("aria-pressed","true");
+            const stamp=performance.now();
+            motionTimer=setInterval(()=>plot(performance.now()-stamp),50);
+          };
+        }catch(e){put("position",e.message)}
+      }
+      for(const name of ["pace","gaps","tail"])$(name).oninput=makePath;
+      inspectSign(true);makePath();
+      // Each worksheet is pure. UI state contains only the editable source rows.
+      const worksheets=new Map();
+      function method(id,name,instructions,sample,solve){
+        worksheets.set(id,{id,name,instructions,sample,solve});
+        $("method").append(new Option(name,id));
+      }
+      function requireValue(ok,message="Проверьте диапазоны и число полей."){
+        if(!ok)throw Error(message);
+      }
+      function value(token,lo=0,hi=1e7,whole=false){
+        const s=String(token).replace(",",".");
+        const n=Number(s);
+        requireValue(/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(s)&&n>=lo&&n<=hi&&(!whole||Number.isInteger(n)),
+          "Значение «"+String(token??"").slice(0,27)+"» вне диапазона "+lo+"…"+hi+(whole?" или не целое.":"."));
+        return n;
+      }
+      function fields(row,n){
+        requireValue(row?.length===n,"Ожидается полей в строке — "+n+".");
+        return row;
+      }
+      function series(rows,count=1){
+        requireValue(rows.length>=count,"Нужно строк не меньше "+count+".");
+        return rows;
+      }
+      function ordered(rows){
+        const times=rows.map(row=>value(row[0]));
+        requireValue(times.every((t,i)=>!i||t>times[i-1]),"Время в первом столбце должно возрастать.");
+        return times;
+      }
+      const decimal=n=>n.toLocaleString("ru-RU",{maximumFractionDigits:5});
+      method("budget","Сцены и тарифы",
+        "Первая строка — бюджет на сутки в Вт·ч. Затем зоны тарифа с 00:00 по возрастанию. Каждая зона начинается с Т, далее часы, минуты и ₽/кВт·ч. Сцены — А (авто) или Р (ручная), имя, часы, минуты, длительность в минутах, мощность в ваттах. Время местное. Вручную включённые сцены получают энергию в первую очередь. Оставшееся делится пропорционально запросам авто. Расчёт одного дня с повторяющимися тарифами, без перевода часов. Перекрытия не допускаются.",
+        "8\nТ 0 0 3\nТ 7 0 7\nТ 23 0 3\nА Закат 20 0 60 6\nР Чтение 22 30 60 4",
+        rows=>{
+          const budget=value(fields(rows[0],1)[0]);
+          const zones=[],scenes=[],occupied=new Set();
+          let manual=0,auto=0;
+          for(const row of rows.slice(1)){
+            const isTariff=row[0]==="Т";
+            fields(row,isTariff?4:6);
+            const [h,m]=row.slice(isTariff?1:2);
+            const start=value(h,0,23,true)*60+value(m,0,59,true);
+            if(isTariff){
+              requireValue(!zones.length?start===0:start>zones.at(-1).start,"Начните с полуночи и расположите тарифы по времени.");
+              zones.push({start,rate:value(row[3])});
+            }else{
+              requireValue(["А","Р"].includes(row[0]),"Допустимы только Т, А и Р кириллицей.");
+              const hand=row[0]==="Р", minutes=value(row[4],1,1440,true),wh=minutes*value(row[5])/60;
+              for(let j=0;j<minutes;j++){
+                const pos=(start+j)%1440;
+                requireValue(!occupied.has(pos),"Сцены перекрываются.");
+                occupied.add(pos);
+              }
+              if(hand)manual+=wh;else auto+=wh;
+              scenes.push({name:row[1],hand,start,minutes,wh});
+            }
+          }
+          requireValue(zones.length&&scenes.length,"Нужны тарифы и сцены.");
+          const ratio=auto?Math.min(1,Math.max(0,budget-manual)/auto):1;
+          const output=scenes.map(({name,hand,start,minutes,wh})=>{
+            const allowed=wh*(hand?1:ratio);
+            let z=0;
+            for(let i=start;i<start+minutes;i++){
+              const t=i%1440;
+              if(!t)z=0;
+              while(z+1<zones.length&&zones[z+1].start<=t)z++;
+              zones[z].wh=(zones[z].wh||0)+allowed/minutes;
+            }
+            return name+" · "+decimal(allowed)+" из "+decimal(wh)+" Вт·ч";
+          });
+          let total=0;
+          for(const {rate,wh=0,start} of zones){
+            total+=rate*wh/1000;
+            output.push(Math.floor(start/60)+":"+String(start%60).padStart(2,"0")+" · "+rate+" ₽/кВт·ч · "+decimal(wh)+" Вт·ч");
+          }
+          return [...output,"За сутки "+decimal(manual+auto*ratio)+" Вт·ч · "+decimal(total)+" ₽"+
+            (manual>budget?" · ручные сцены превысили бюджет на "+decimal(manual-budget)+" Вт·ч":"")];
+        });
+      method("shunt","INA226 и пиковая нагрузка",
+        "Первая строка — идентификатор измерительной платы и сопротивление шунта в мОм. Для поправки добавьте НОЛЬ, ID и напряжение шунта в мкВ только при подтверждённом отключении нагрузки. Пробы — ID, среднее напряжение шунта в мкВ, абсолютный пик осциллографа в А за тот же интервал. Для насыщения учитываются оба крайних кода АЦП. Идентификатор должен меняться вместе с платой или шунтом.",
+        "A 10\nНОЛЬ A 5\nA 10005 2.1\nA 81917.5 9\nB 10005 1.2",
+        rows=>{
+          const [board,r]=fields(rows[0],2),resistance=value(r,.001,10000);
+          const result=[],offsets=new Map();
+          for(const row of series(rows.slice(1))){
+            const [id,v,peak]=fields(row,3);
+            if(id==="НОЛЬ"){
+              const offset=value(peak,-81917.5,81915);
+              offsets.set(v,offset);
+              result.push(v+" · ноль "+offset+" мкВ");
+              continue;
+            }
+            if(id!==board){result.push(id+" · другая плата, задайте её шунт. Замер пропущен.");continue}
+            const raw=value(v,-1e6,1e6), max=value(peak);
+            if(raw<=-81920||raw>=81917.5){result.push(id+" · недостоверно, насыщение или выход из диапазона");continue}
+            const current=(raw-(offsets.get(id)??0))/(resistance*1000);
+            result.push(id+" · "+decimal(current)+" А"+(offsets.has(id)?"":" · без поправки")+
+              " · пик "+decimal(max)+" А · превышение пика над модулем среднего "+decimal(Math.max(0,max-Math.abs(current)))+" А");
+          }
+          return result;
+        });
+      method("heat","Прогрев во времени",
+        "Секунды с начала опыта и температура внутри лампы в °C. Запишите минимум два измерения. Наклон вычисляется между соседними пробами.",
+        "0 21\n30 25\n60 27\n120 28",
+        (rows,chart)=>{
+          const times=ordered(series(rows,2));
+          const temps=rows.map(row=>value(fields(row,2)[1],-100,200));
+          chart(times,temps);
+          return temps.slice(1).map((t,i)=>times[i]+"–"+times[i+1]+" с · "+decimal((t-temps[i])*60/(times[i+1]-times[i]))+" °C/мин");
+        });
+      method("bank","Удержание повербанка",
+        "Первая строка — длительность проверки в секундах. Далее ток нагрузки в мА, секунда события и ИТОГ или СБОЙ. Короткие наблюдения не подтверждают устойчивость.",
+        "120\n12 47 СБОЙ\n35 120 ИТОГ\n24 120 ИТОГ",
+        rows=>{
+          const test=value(fields(rows[0],1)[0],1),passed=[];
+          const result=series(rows.slice(1)).map(row=>{
+            const [a,t,event]=fields(row,3);
+            requireValue(["ИТОГ","СБОЙ"].includes(event),"Укажите ИТОГ или СБОЙ.");
+            const current=value(a),duration=value(t);
+            if(event==="ИТОГ"&&duration>=test)passed.push(current);
+            return current+" мА · "+duration+" с · "+(event==="СБОЙ"?"отключение":duration<test?"неполный опыт":"прошёл");
+          });
+          return [...result,passed.length?"Минимальный проверенный режим "+Math.min(...passed)+" мА":"Устойчивый режим не найден"];
+        });
+      method("return","Остаточное напряжение",
+        "Журнал готовых стендовых замеров. Состояние DIN, время после отключения ленты в секундах, напряжение на её питании в вольтах. Сравнивайте одинаковое время. Не подавайте сигнал на обесточенную ленту. Для имитации сигнала используйте записи из документации, без подключения.",
+        "Буфер_отключён 3 0.03\nПодтяжка_к_GND 3 0.01",
+        rows=>series(rows,2).map(row=>{
+          const [label,t,v]=fields(row,3);
+          return label+" · "+value(t)+" с · "+value(v,0,6)+" В";
+        }));
+      method("wall","Сравнение без бликов",
+        "Первое поле — имя неизменной геометрии, далее расстояние до стены в мм, угол датчика в градусах, фоновый и итоговый замеры в люксах. Измените имя при смене стены или крепления. Усреднение только в одинаковой геометрии.",
+        "Зал 500 30 12 110\nЗал 500 30 15 111\nСтол 350 20 14 172",
+        rows=>{
+          const groups=new Map();
+          for(const row of rows){
+            const [label,d,a,dark,lit]=fields(row,5);
+            const name=label+" · "+value(d,1)+" мм · "+value(a,-180,180)+"°";
+            if(!groups.has(name))groups.set(name,[]);
+            groups.get(name).push(value(lit)-value(dark));
+          }
+          return [...groups].map(([key,v])=>key+" · "+v.length+" зам. · средняя прибавка "+decimal(v.reduce((a,b)=>a+b)/v.length)+" лк");
+        });
+      method("bus","Шины I²C и подтяжки",
+        "Каждая строка — шина, модуль, предельная частота в кГц, подтяжки SDA и SCL в кОм. 0 означает отсутствие резистора на модуле. Учитывайте плату контроллера. Для устройств одного напряжения, без оценки ёмкости и тока низкого уровня.",
+        "A RTC 400 4.7 4.7\nA Экран 100 4.7 4.7\nB Датчик 400 10 10",
+        rows=>{
+          const buses=new Map();
+          for(const row of rows){
+            const [key,name,max,sda,scl]=fields(row,5);
+            if(!buses.has(key))buses.set(key,{speed:Infinity,a:0,c:0,names:[]});
+            const b=buses.get(key);
+            b.names.push(name);
+            b.speed=Math.min(b.speed,value(max,1,5000));
+            const conductance=r=>value(r,0,10000)?1/value(r,.001,10000):0;
+            b.a+=conductance(sda);b.c+=conductance(scl);
+          }
+          const resistance=g=>g?decimal(1/g)+" кОм":"нет подтяжки";
+          return [...buses].map(([k,b])=>k+" · "+b.names.join(", ")+" · до "+b.speed+" кГц · SDA "+resistance(b.a)+" · SCL "+resistance(b.c));
+        });
+      method("missing","Контакт I²C",
+        "Каждая строка — время опроса в мс и ответившие семибитные адреса без 0x в шестнадцатеричной записи. Первый опрос задаёт ожидаемый состав. Для пустой шины оставьте только время.",
+        "0 68 40\n50 40\n100 40\n150 68 40\n200 68",
+        rows=>{
+          const times=ordered(series(rows,2));
+          const expected=new Map(),result=[];
+          for(const [i,row] of rows.entries()){
+            const seen=new Set(row.slice(1).map(s=>{
+              requireValue(/^[0-7]?[a-f0-9]$/i.test(s),"Адрес должен лежать в 00–7F.");
+              return parseInt(s,16);
+            }));
+            if(!i){
+              requireValue(seen.size,"Задайте хотя бы один адрес.");
+              for(const addr of seen)expected.set(addr,null);
+            }
+            for(const [addr,since] of expected){
+              if(since===null&&!seen.has(addr))expected.set(addr,times[i]);
+              if(since!==null&&seen.has(addr)){
+                result.push("0x"+addr.toString(16)+" · с "+since+" мс · пропуск "+(times[i]-since)+" мс");
+                expected.set(addr,null);
+              }
+            }
+          }
+          for(const [addr,since] of expected)if(since!==null)
+            result.push("0x"+addr.toString(16)+" · с "+since+" мс · не вернулся, не менее "+(times.at(-1)-since)+" мс");
+          return result.length?result:["Пропусков не было"];
+        });
+      method("ambient","Два датчика освещения",
+        "Первый столбец — обращённый в комнату датчик в люксах. Второй видит саму лампу под экраном, без внешней засветки. Первые две строки измерьте при неизменном фоне сначала с тёмной лампой, затем со светлой. Модель линейная, для нового спектра проверьте калибровку.",
+        "30 5\n50 105\n40 55\n55 105",
+        rows=>{
+          const samples=series(rows,3).map(row=>fields(row,2).map(s=>value(s)));
+          const [[a,b],[c,d]]=samples;
+          requireValue(d>b&&c>=a,"Нужны две разные точки калибровки с ростом сигнала.");
+          const factor=(c-a)/(d-b);
+          return samples.slice(2).map(([room,light])=>{
+            const lux=room-(light-b)*factor;
+            return decimal(lux)+" лк · вычтено "+decimal(room-lux)+" лк"+(lux<0||light<b||light>d?" · вне калибровки":"");
+          });
+        });
+      method("neutral","Нейтральная карточка RGB",
+        "Первая строка — R G B нейтрального эталона в линейных отсчётах, снятого без пересвета и после вычитания тёмного сигнала. Затем образцы в тех же условиях. Усиления приводят каналы эталона к среднему.",
+        "80 100 120\n80 100 120\n12 88 95",
+        rows=>{
+          const raw=series(rows,2).map(row=>fields(row,3).map(n=>value(n,0,65535)));
+          requireValue(Math.min(...raw[0])>0,"Каналы эталона должны быть положительными.");
+          const gain=raw[0].map(v=>raw[0].reduce((a,b)=>a+b)/(3*v));
+          return ["Множители "+gain.map(decimal).join(" / "),...raw.slice(1).map(pixel=>"RGB "+pixel.map((n,i)=>decimal(n*gain[i])).join(" / "))];
+        });
+      method("glass","Стекло и сменные датчики",
+        "Калибровка — К, ID датчика, имя корпуса, показание под стеклом и эталон в люксах. Проба — П, ID, корпус и показание. Используйте аппаратные ID. При замене датчика сделайте новую калибровку. Записи предыдущих датчиков остаются в журнале.",
+        "К 34 матовый 50 100\nК 34 прозрачный 90 100\nП 34 матовый 36\nП 34 прозрачный 36\nП 39 матовый 36",
+        rows=>{
+          const profiles=new Map();
+          return rows.map(row=>{
+            const [op,id,cover,reading,reference]=fields(row,row[0]==="К"?5:4);
+            const key=id+" "+cover;
+            if(op==="К"){
+              const factor=value(reference,.001)/value(reading,.001);
+              profiles.set(key,factor);
+              return key+" · коэффициент "+decimal(factor);
+            }
+            requireValue(op==="П","Используйте К или П.");
+            const lux=value(reading);
+            return key+" · "+(profiles.has(key)?decimal(lux*profiles.get(key))+" лк":"другой ID или корпус, нет поправки");
+          });
+        });
+      method("motion","Двойной жест VL53L1X",
+        "Строка — время в мс и дальность в мм. Жест состоит из двух приближений до 150 мм в пределах 1200 мс. Между ними отведите руку за 250 мм. Первое дальнее показание взводит датчик. Ошибочные замеры дальномера не вводите.",
+        "0 500\n100 120\n200 120\n350 300\n510 120\n610 100",
+        rows=>{
+          const times=ordered(rows);
+          let ready=false,previous=null;
+          const result=[];
+          rows.forEach((row,i)=>{
+            const d=value(fields(row,2)[1],1,4000);
+            if(d>=250)ready=true;
+            if(d>150||!ready)return;
+            ready=false;
+            if(previous!==null&&times[i]-previous<=1200){
+              result.push(times[i]+" мс · команда смены сцены");previous=null;
+            }else previous=times[i];
+          });
+          return result.length?result:["Двойного жеста нет"];
+        });
+      method("traffic","Направление проходов",
+        "Время в мс и два расстояния в мм до посетителя. Датчик занят до 500 мм. Оба должны освободиться после прохода. Один занятый датчик не считается проходом. Два первых срабатывания в одном отсчёте неоднозначны.",
+        "0 900 900\n100 200 900\n200 200 200\n450 900 900\n650 200 200\n810 900 900",
+        rows=>{
+          const times=ordered(rows),result=[];
+          let start=null,first=0,seen=0,total=0;
+          for(const [i,row] of rows.entries()){
+            fields(row,3);
+            const group=(value(row[1],1)<=500?1:0)|(value(row[2],1)<=500?2:0);
+            if(!group){
+              if(seen===3){
+                total+=first===3?0:first===1?1:-1;
+                result.push(start+" мс · "+(first===3?"неоднозначно":first===1?"вход":"выход"));
+              }
+              first=seen=0;
+            }else{
+              if(!first){first=group;start=times[i]}
+              seen|=group;
+            }
+          }
+          return [...result,"Изменение числа людей "+total+(seen?" · проход не завершён":"")];
+        });
+      method("soil","Относительная влажность грунта",
+        "Первая строка — показания в сухом и увлажнённом образцах одного грунта. Далее один отсчёт на строку. Это относительная шкала, не содержание воды в процентах.",
+        "3000 1000\n3100\n2000\n1000",
+        rows=>{
+          const [dry,wet]=fields(rows[0],2).map(n=>value(n));
+          requireValue(dry!==wet,"Контрольные точки совпадают.");
+          return series(rows.slice(1)).map(row=>{
+            const v=value(fields(row,1)[0]);
+            const ratio=(v-dry)/(wet-dry);
+            return v+" · "+decimal(100*ratio)+" %"+(ratio<0||ratio>1?" · вне шкалы":"");
+          });
+        });
+      method("angle","Поворот AS5600",
+        "Первая строка — число пикселей кольца. Далее по одному отсчёту 0–4095, шаг между соседними замерами меньше половины оборота. Угол разворачивается через ноль в обе стороны.",
+        "24\n4050\n4095\n0\n45\n0\n4080",
+        rows=>{
+          const count=value(fields(rows[0],1)[0],1,4096,true);
+          let prev=null,angle=0;
+          return series(rows.slice(1)).map(row=>{
+            const current=value(fields(row,1)[0],0,4095,true);
+            const step=prev===null?current:(current-prev+6144)%4096-2048;
+            requireValue(prev===null||step!==-2048,"Направление на пол-оборота неизвестно.");
+            angle+=step;prev=current;
+            return decimal(angle*360/4096)+"° · LED "+Math.round(current*count/4096)%count;
+          });
+        });
+      method("scale","Подставка HX711",
+        "Первая строка — порог увеличения массы в граммах. Далее время в мс и масса в граммах. Первую пробу снимите без предмета. Отмечаются скачки относительно предыдущего замера с удержанием не меньше 300 мс. Снимите предмет до повторной установки.",
+        "30\n0 0\n100 1\n220 2\n340 50\n680 51\n800 1",
+        rows=>{
+          const threshold=value(fields(rows[0],1)[0],.001);
+          const probes=series(rows.slice(1),2),times=ordered(probes);
+          let empty,started=null,loaded=false;
+          const result=[];
+          for(const [i,row] of probes.entries()){
+            const mass=value(fields(row,2)[1],-1e7);
+            if(!i)empty=mass;
+            if(mass-empty<threshold*(started===null?1:.65)){
+              if(loaded)result.push(times[i]+" мс · снято");
+              loaded=false;started=null;empty=mass;
+            }else if(started===null)started=times[i];
+            else if(!loaded&&times[i]-started>=300){
+              loaded=true;result.push(times[i]+" мс · установлено");
+            }
+          }
+          return result.length?result:["Установки нет"];
+        });
+      method("ds","Термометры DS18B20",
+        "Шина Linux w1. Сначала строки ИМЯ, серийный номер вида 28-xxxxxxxxxxxx, имя. Затем порт, тот же серийный номер и измерение в °C с проверенной CRC. Имя привязывается к датчику, не к порту.",
+        "ИМЯ 28-0123456789ab Окно\nИМЯ 28-a123456789ab Полка\nA 28-0123456789ab 18.3\nB 28-0123456789ab 18.4",
+        rows=>{
+          const names=new Map(),result=[];
+          for(const row of rows){
+            const [port,raw,v]=fields(row,3),key=raw.toLowerCase();
+            requireValue(/^28-[0-9a-f]{12}$/.test(key),"Неверный идентификатор термометра.");
+            if(port==="ИМЯ")names.set(key,v);
+            else result.push(port+" · "+(names.get(key)||key)+" · "+decimal(value(v,-55,125))+" °C");
+          }
+          return result.length?result:["Добавьте пробы."];
+        });
+      method("co2","Проветривание и CO₂",
+        "Секунды, состояние контакта (1 открыто, 0 закрыто), CO₂ в ppm. Первую пробу снимите в момент открытия. График показывает все замеры. Скорость вычисляется для каждого отдельного интервала до закрытия или последней пробы.",
+        "0 0 1180\n60 1 1200\n120 1 980\n240 0 840\n300 0 850",
+        (rows,chart)=>{
+          const times=ordered(series(rows,2)),levels=[],result=[];
+          let first=null;
+          for(const [i,row] of rows.entries()){
+            const opened=value(fields(row,3)[1],0,1,true);
+            levels.push(value(row[2],1));
+            if(opened&&first===null)first=i;
+            if(first!==null&&(!opened||i===rows.length-1)){
+              const delta=levels[first]-levels[i],duration=times[i]-times[first];
+              if(duration)result.push(times[first]+"–"+times[i]+" с · снижение "+decimal(delta)+" ppm · "+decimal(delta*60/duration)+" ppm/мин");
+              first=null;
+            }
+          }
+          chart(times,levels);
+          return result.length?result:["Нет интервала с двумя замерами."];
+        });
+      method("sound","Относительный уровень звука",
+        "Первая строка — среднеквадратичная амплитуда фона и разговора при фиксированном усилении. Далее по одной амплитуде на строку. Это линейная оценка без записи звука, в условных единицах.",
+        "12 70\n10\n41\n75",
+        rows=>{
+          const [base,speech]=fields(rows[0],2).map(t=>value(t));
+          requireValue(speech>base,"Амплитуда разговора должна быть выше фона.");
+          return series(rows.slice(1)).map(row=>{
+            const v=value(fields(row,1)[0]);
+            const scale=Math.max(0,Math.min(1,(v-base)/(speech-base)));
+            return v+" · "+Math.round(scale*100)+" из 100 · яркость "+Math.round(scale*255)+" из 255";
+          });
+        });
+      method("up","Ориентация панели MPU6050",
+        "Минимум пять отсчётов ускорения X Y Z в g с неподвижного модуля. X направлен вправо, Y к верху панели, Z к зрителю. В покое положительная ось, направленная вверх, даёт +1 g. При наклоне в 45° выберите верх вручную.",
+        "0 1 0\n0.01 1 0\n0 0.99 0\n0 1 0\n0 1 0",
+        rows=>{
+          const data=series(rows,5).map(r=>fields(r,3).map(n=>value(n,-16,16)));
+          const [x,y,z]=[0,1,2].map(i=>data.reduce((s,v)=>s+v[i],0)/rows.length);
+          const stable=data.every(([a,b,c])=>Math.hypot(a-x,b-y,c-z)<.08);
+          if(!stable||Math.abs(Math.hypot(x,y,z)-1)>.12)return ["Дождитесь стабилизации датчика."];
+          if(Math.hypot(x,y)<.3||Math.abs(Math.abs(x)-Math.abs(y))<.12)return ["Выберите верх вручную."];
+          return ["Верх панели · "+(Math.abs(x)>Math.abs(y)?x>0?"справа":"слева":y>0?"сверху":"снизу")];
+        });
+      method("shake","Вибрация при работе динамика",
+        "Первая строка — порог среднеквадратичной вибрации в mg без постоянной составляющей g. Далее положение регулятора громкости в процентах и измерение на корпусе в mg. Используйте одинаковый сигнал и крепление.",
+        "35\n0 2\n25 10\n50 54\n55 41\n70 30",
+        rows=>{
+          const limit=value(fields(rows[0],1)[0],.001),values=series(rows.slice(1),2);
+          const output=[];
+          let start=null,end;
+          ordered(values);
+          for(const row of values){
+            const volume=value(fields(row,2)[0],0,100),rms=value(row[1]);
+            if(rms>=limit){
+              if(start===null)start=volume;
+              end=volume;
+            }else if(start!==null){output.push(start+"–"+end+" %");start=null}
+          }
+          if(start!==null)output.push(start+"–"+end+" %");
+          return output.length?output.map(t=>"Превышение на замерах "+t):["Порог не достигнут."];
+        });
+      method("rgbw","Разделение каналов SK6812",
+        "Введите по одному линейному цвету R G B на строку, значения от 0 до 255. Модель равного вклада белого канала. В отчёте — RGBW и байты GRBW для отдельного драйвера. В штатный DDP RGB эти данные не отправляются.",
+        "48 48 48\n0 128 96\n200 150 90",
+        rows=>rows.map(row=>{
+          const [r,g,b]=fields(row,3).map(n=>value(n,0,255,true)),w=Math.min(r,g,b);
+          const rgbw=[r-w,g-w,b-w,w];
+          const grbw=[rgbw[1],rgbw[0],rgbw[2],w].map(n=>n.toString(16).toUpperCase().padStart(2,"0"));
+          return "RGBW "+rgbw.join(" / ")+" · GRBW "+grbw.join("");
+        }));
+      method("reset","Пауза сброса WS2812B",
+        "Первая строка — ревизия светодиода, граница из её документации в мкс и знак > или >=. Далее один замер низкого уровня между кадрами в мкс на строку. Учитывайте погрешность прибора отдельно.",
+        "Образец 280 >\n75\n280\n324",
+        rows=>{
+          const [revision,t,op]=fields(rows[0],3),limit=value(t,.001);
+          requireValue([">",">="].includes(op),"Порог должен иметь вид > или >=.");
+          return series(rows.slice(1)).map(row=>{
+            const pulse=value(fields(row,1)[0]);
+            return revision+" · "+decimal(pulse)+" мкс · "+(pulse>limit||pulse===limit&&op===">="?"достаточно":"короткая пауза");
+          });
+        });
+      method("shift","Сдвиг строк HUB75",
+        "Одна строка — ширина, высота, наблюдаемый сдвиг вправо на чётных и нечётных строках. Ряды считаются с нуля. Компенсация циклическая. Проверьте карту в «Мастерской» на прямоугольной панели с логическим порядком по строкам.",
+        "16 8 0 2",
+        (rows,chart,metadata)=>{
+          requireValue(rows.length===1);
+          const [width,height,a,b]=fields(rows[0],4);
+          const w=value(width,1,64,true),h=value(height,1,64,true);
+          const offsets=[a,b].map(v=>value(v,1-w,w-1,true));
+          const map=Array.from({length:w*h},(_,i)=>{
+            const y=Math.floor(i/w);
+            return y*w+(i%w+w-offsets[y%2])%w;
+          });
+          metadata.panel={w,h,map};
+          return ["Вертикаль X = 0 · входные столбцы по строкам",Array.from({length:h},(_,y)=>map[y*w]%w).join(" ")];
+        });
+      method("lines","Проверка шести линий HUB75",
+        "Сначала проверьте белый фон и обе половины панели. Затем отдельно зажгите красный, зелёный, синий в верхней и нижней половинах. Две строки по три признака, 1 виден, 0 отсутствует. Гипотеза для панели с обычной парой полурядов, не для чересстрочного сканирования.",
+        "1 1 1\n1 0 1",
+        rows=>{
+          requireValue(rows.length===2,"Нужно две строки.");
+          const missing=[];
+          rows.forEach((row,y)=>fields(row,3).forEach((v,x)=>{
+            if(!value(v,0,1,true))missing.push("RGB"[x]+(y+1));
+          }));
+          if(missing.length===6)return ["Нет тестового изображения. Проверьте общие сигналы и питание."];
+          return missing.length?["Проверьте линии "+missing.join(", ")]:["Все цвета видны."];
+        });
+
+      function worksheet(id,raw){
+        requireValue(typeof raw==="string"&&raw.length<=50000&&worksheets.has(id),"Неизвестная методика или слишком большой журнал.");
+        const rows=raw.trim().split(/\r?\n/).filter(s=>s.trim()).map(s=>s.trim().split(/\s+/));
+        requireValue(rows.length>0&&rows.length<=1024,"Вставьте от 1 до 1024 строк.");
+        const meta={};
+        const results=worksheets.get(id).solve(rows,(x,y)=>{meta.trace={x,y}},meta);
+        return {format:"firelamp-bench-1",id,raw,results,...meta};
+      }
+      function drawTrace({x,y}){
+        const cv=$("trace"),ctx=cv.getContext("2d");
+        cv.hidden=false;cv.width=880;cv.height=500;
+        const w=cv.width,h=cv.height;
+        const min=Math.min(...y),max=Math.max(...y);
+        const px=i=>44+(w-88)*(x[i]-x[0])/(x.at(-1)-x[0]);
+        const py=i=>max===min?h/2:h-86-(h-172)*(y[i]-min)/(max-min);
+        ctx.strokeStyle="#355269";ctx.lineWidth=2;
+        for(let k=0;k<=4;k++){
+          const v=86+(h-172)*k/4;
+          ctx.beginPath();ctx.moveTo(44,v);ctx.lineTo(w-44,v);ctx.stroke();
+        }
+        ctx.strokeStyle="#67ecd0";ctx.lineWidth=5;ctx.beginPath();
+        for(let i=0;i<x.length;i++)ctx.lineTo(px(i),py(i));
+        ctx.stroke();ctx.fillStyle="#ffb973";
+        for(let i=0;i<x.length;i++){
+          ctx.beginPath();ctx.arc(px(i),py(i),7,0,2*Math.PI);ctx.fill();
+        }
+        ctx.fillStyle="#bacee2";ctx.font="32px system-ui";
+        ctx.fillText(decimal(min)+"…"+decimal(max)+($("method").value==="heat"?" °C":" ppm"),44,52);
+        ctx.fillText(decimal(x[0])+" с",44,h-25);ctx.textAlign="right";ctx.fillText(decimal(x.at(-1))+" с",w-44,h-25);
+      }
+      const notebooks=new Map();
+      function analyse(){
+        $("trace").hidden=$("openMap").hidden=true;
+        $("reportSave").disabled=true;
+        $("results").replaceChildren();
+        const id=$("method").value,raw=$("readings").value;
+        notebooks.set(id,raw);
+        try{
+          const report=worksheet(id,raw);
+          put("fault","");
+          for(const text of report.results){
+            const li=document.createElement("li");
+            li.textContent=text;$("results").append(li);
+          }
+          if(report.trace)drawTrace(report.trace);
+          if(report.panel){
+            $("openMap").hidden=false;
+            $("openMap").onclick=()=>{
+              $("signJSON").value=JSON.stringify(report.panel);
+              $("mirrors").value="";
+              inspectSign(false);
+              document.querySelector('[data-mode="lab"]').click();
+              $("signPreview").scrollIntoView({block:"center"});
+            };
+          }
+          $("reportSave").disabled=false;
+          $("reportSave").onclick=()=>saveFile("firelamp-"+id+".json",JSON.stringify(report,null,2),"application/json");
+        }catch(error){put("fault",error.message)}
+      }
+      function loadSheet(reset){
+        const entry=worksheets.get($("method").value);
+        put("procedure",entry.instructions);
+        $("readings").value=reset?entry.sample:(notebooks.get(entry.id)??entry.sample);
+        put("loadError","");
+        analyse();
+      }
+      $("method").onchange=()=>loadSheet(false);
+      $("sample").onclick=()=>loadSheet(true);
+      $("readings").oninput=analyse;
+      $("reportOpen").onchange=async e=>{
+        const file=e.target.files[0];
+        if(!file)return;
+        e.target.value="";
+        try{
+          requireValue(file.size<=2000000);
+          const {id,raw,format}=JSON.parse(await file.text());
+          requireValue(format==="firelamp-bench-1");
+          worksheet(id,raw);
+          $("method").value=id;notebooks.set(id,raw);loadSheet(false);
+        }catch(error){put("loadError","Не удалось открыть журнал FireLamp. Данные оставлены без изменений.")}
+      };
+      loadSheet(true);
+      $("modes").onclick=e=>{
+        if(!e.target.dataset.mode)return;
+        for(const b of $("modes").children){
+          $(b.dataset.mode).hidden=e.target!==b;
+          b.setAttribute("aria-pressed",String(e.target===b));
+        }
+        if($("lab").hidden)stopMotion();
+        if(!$("matrix").hidden)update();
+        if(!$("frame").hidden)refreshPlan();
+        if(!$("power").hidden&&!$("branches").children.length)branch(false);
+      };
+      window.addEventListener("resize",drawFrame);
+      window.addEventListener("resize", ()=>{if(!$("matrix").hidden)update()});
       update();
     </script>
   </body>

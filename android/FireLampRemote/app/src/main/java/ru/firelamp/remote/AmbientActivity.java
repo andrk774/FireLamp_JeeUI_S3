@@ -49,6 +49,10 @@ public final class AmbientActivity extends Activity implements TextureView.Surfa
     private TextureView surface;
     private TvFrameView frame;
     private TextView hint, notice, heading;
+    private boolean interrupted;
+    private TvOptics optics;
+    private boolean lockCamera;
+    private long thermalCheck;
     private Button toggle, reset, retry;
     private DisplayManager displays;
 
@@ -72,15 +76,21 @@ public final class AmbientActivity extends Activity implements TextureView.Surfa
             level = config.optInt("level", level);
             smooth = config.optInt("smooth", smooth);
             fps = config.optInt("fps", fps);
-            if (h < 1 || v < 1 || h > 239 || v > 239 || h + v > 240)
-                throw new IllegalArgumentException();
+            int[] corners=new int[8],depth=new int[4],gain=new int[3];
+            for(int i=0;i<8;i++)corners[i]=config.optInt("corner"+i,0);
+            for(int i=0;i<4;i++)depth[i]=config.optInt("depth"+i,8);
+            for(int i=0;i<3;i++)gain[i]=config.optInt("gain"+i,100);
+            lockCamera=config.optBoolean("lockCamera",false);
+            optics=new TvOptics(new int[]{h,v,config.optInt("bottom",h),config.optInt("leftSide",v)},
+                    depth,corners,gain,config.optInt("gap",0),config.optInt("sampling",0),
+                    config.optInt("floor",0),config.optInt("logo",0),config.optInt("filters",0));
             String host = demo ? "" : LocalHttp.base(base).getHost();
             stream = new TvStream(host, demo, this, (ip, socket) -> LocalNetwork.bind(this, ip, socket));
-            stream.configure(h, v, corner, reverse, level, smooth, fps);
+            stream.configure(new TvStream.Config(optics,corner,reverse,level,smooth,fps));
         } catch (IOException | JSONException | IllegalArgumentException invalid) {
             if (stream != null) stream.close();
             stream = null;
-            h = 30; v = 18; corner = 0; reverse = false;
+            h = 30; v = 18; corner = 0; reverse = false; optics=new TvOptics(h,v);
             level = 25; fps = 12;
         }
         buildLayout(h, v, corner, reverse, level, fps, state == null ? null : state.getFloatArray("crop"));
@@ -146,7 +156,7 @@ public final class AmbientActivity extends Activity implements TextureView.Surfa
         surface.setAlpha(0f);
         surface.setSurfaceTextureListener(this);
         picture.addView(surface);
-        frame = new TvFrameView(this, h, v, corner, reverse, saved);
+        frame = new TvFrameView(this, optics, corner, reverse, saved);
         frame.setVisibility(View.GONE);
         picture.addView(frame);
         LinearLayout center = new LinearLayout(this);
@@ -171,7 +181,7 @@ public final class AmbientActivity extends Activity implements TextureView.Surfa
         LinearLayout info = new LinearLayout(this);
         info.setOrientation(LinearLayout.VERTICAL);
         info.setPadding(dp(12), 0, dp(8), 0);
-        heading = label((demo ? "Демо" : "ТВ") + "  ·  " + (2 * (h + v)) + " LED  ·  "
+        heading = label((demo ? "Демо" : "ТВ") + "  ·  " + optics.size + " LED  ·  "
                 + level + "%  ·  " + fps + " кадр/с", 14, MINT, true);
         heading.setMaxLines(1);
         heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -275,9 +285,14 @@ public final class AmbientActivity extends Activity implements TextureView.Surfa
         degrees = rotation();
         problem("Запуск камеры…", null, null);
         int token = ++session;
-        camera.open(output, degrees, new TvCamera.Listener() {
+        camera.open(output, degrees, lockCamera, new TvCamera.Listener() {
             @Override public void frame(byte[] nv21, int width, int height, int angle) {
                 RectF rect = frame.bounds();
+                if(android.os.Build.VERSION.SDK_INT>=29 && android.os.SystemClock.elapsedRealtime()>thermalCheck){
+                    thermalCheck=android.os.SystemClock.elapsedRealtime()+5000;
+                    android.os.PowerManager power=getSystemService(android.os.PowerManager.class);
+                    if(power!=null)stream.thermal=power.getCurrentThermalStatus();
+                }
                 stream.preview(nv21, width, height, angle, rect.left, rect.top, rect.right, rect.bottom);
             }
             @Override public void firstFrame(int width, int height) {
@@ -292,7 +307,9 @@ public final class AmbientActivity extends Activity implements TextureView.Surfa
                     notice.setVisibility(View.GONE);
                     frame.setVisibility(View.VISIBLE);
                     hint.setText(demo ? "Без отправки. Совместите рамку с краями ТВ." :
+                            interrupted ? "В фоне передача прервана. Нажмите «Старт»." :
                             "Потяните за углы рамки. Точка показывает начало ленты.");
+                    interrupted=false;
                     controls();
                 });
             }
@@ -366,6 +383,7 @@ public final class AmbientActivity extends Activity implements TextureView.Surfa
     }
 
     @Override protected void onPause() {
+        interrupted=stream!=null && stream.isRunning();
         foreground = false;
         displays.unregisterDisplayListener(this);
         stopPreview();

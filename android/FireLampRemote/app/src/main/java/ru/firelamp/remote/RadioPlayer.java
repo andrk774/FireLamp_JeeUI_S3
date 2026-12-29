@@ -14,6 +14,8 @@ import java.util.concurrent.Executor;
 /** One player per station. Creation, effects and teardown run on the service's media looper. */
 final class RadioPlayer {
     interface Events {
+        void connected(RadioFeed stream);
+        void buffering(boolean waiting);
         void ready();
         void playing(boolean eq);
         void title(String text);
@@ -64,9 +66,16 @@ final class RadioPlayer {
             try {
                 feed = connection.open(url, this::updateTitle, catalog);
                 if (cancelled) return;
+                send(() -> events.connected(feed));
                 player = new MediaPlayer();
                 player.setAudioAttributes(ATTRIBUTES);
                 player.setWakeMode(context, PowerManager.PARTIAL_WAKE_LOCK);
+                player.setOnInfoListener((mp, what, extra) -> {
+                    if (playing && (what == MediaPlayer.MEDIA_INFO_BUFFERING_START ||
+                            what == MediaPlayer.MEDIA_INFO_BUFFERING_END))
+                        send(() -> events.buffering(what == MediaPlayer.MEDIA_INFO_BUFFERING_START));
+                    return false;
+                });
                 player.setOnErrorListener((mp, what, extra) -> { fail(); return true; });
                 player.setOnCompletionListener(mp -> send(() -> events.failure("Станция прервала эфир")));
                 player.setOnPreparedListener(mp -> {
@@ -100,7 +109,7 @@ final class RadioPlayer {
                     playing = false;
                     return;
                 }
-                float volume = levels.volume / 100f;
+                float volume = RadioFeed.gain(levels.volume, levels.trim);
                 player.setVolume(volume, volume);
                 applyEffect(levels);
                 if (!playing) player.start();

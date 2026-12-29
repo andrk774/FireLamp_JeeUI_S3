@@ -30,6 +30,24 @@ int main(){
   assert(measureJson(d)<8100);
   assert(parse(d.as<JsonVariantConst>(),profiles));
   assert(profiles.keys[131].number()==0xff0012000083ULL);
+  StoredIR wire;
+  profiles.enabled=128;profiles.knownOnly=true;
+  wire.encode(profiles);
+  Profiles current;
+  assert(wire.decode(StoredIR::length,current,43));
+  assert(current.keys[131].number()==profiles.keys[131].number()&&current.enabled==128&&current.knownOnly);
+  assert(!permitted(current,{NEC,0xba45ff00}));
+  assert(permitted(current,{Panasonic,0xff0012000083ULL}));
+  assert(!permitted(current,{Panasonic,0xff0012010083ULL}));
+  auto old=wire;
+  memmove(old.data,wire.data+6,StoredIR::legacy);
+  assert(old.decode(StoredIR::legacy,current,43)&&current.enabled==511&&!current.knownOnly);
+  assert(current.keys[131].gesture[2].step[2]==42);
+  old.data[0]=255;assert(!old.decode(StoredIR::legacy,current,43));
+  wire.data[2]=3;assert(!wire.decode(StoredIR::length,current,43));
+  wire.data[2]=2;wire.data[StoredIR::length-1]=44;
+  assert(!wire.decode(StoredIR::length,current,43));
+  profiles.enabled=511;profiles.knownOnly=false;
   Profiles bad;
   keys[0][2]="FF0012000001";assert(!parse(d.as<JsonVariantConst>(),bad));
   bad={};keys[0][2]="FF0012000000";keys[0][3]=43;assert(!parse(d.as<JsonVariantConst>(),bad));
@@ -42,6 +60,23 @@ int main(){
   assert(learnedSeq==1);
   armed=true;armedAt=1;
   assert(!capture(f,15001,found));
+  assert(!startLearning(999));
+  online=true;
+  assert(startLearning(0xfffffff0u)); auto owner=session;
+  assert(!startLearning(1)&&!cancelLearning(owner+1)&&armed);
+  assert(capture(f,100,found,true)&&armed);
+  Pulses sample;sample.add(2400);
+  assert(capture(f,200,found,false,&sample)&&!armed&&learnedSession==owner);
+  assert(trace.n==1&&trace.t[0]==2400);
+  assert(startLearning(201)&&!cancelLearning(owner)&&armed);
+  assert(cancelLearning(session)&&!armed);
+  assert(!capture(f,255,found,true)&&heldMs==55);
+  for(int i=0;i<12;++i)capture(f,500+i*300,found);
+  assert(intervalMs==300&&recent[(presses-8)%8].at==1700);
+  assert(samePress({Repeat},{NEC},175)&&!samePress({Repeat},{NEC},176));
+  assert(!samePress({Repeat},{Sony12},45));
+  assert(samePress({Sony20,9},{Sony20,9},45)&&!samePress({Sony20,9},{Sony20,9},110));
+  assert(!samePress({RC5,7,false},{RC5,7,true},30));
 }
 '''
 deps=next(p for p in (root/'.pio/libdeps').glob('*/ArduinoJson/src') if p.is_dir())
@@ -49,3 +84,22 @@ with tempfile.TemporaryDirectory() as td:
     exe=Path(td)/'profiles'
     subprocess.run(['g++','-std=c++17','-I'+str(root/'src'),'-I'+str(deps),'-x','c++','-','-o',exe],input=source,text=True,check=True)
     subprocess.run([exe],check=True)
+
+    replay=Path(td)/'replay'
+    subprocess.run(['g++','-std=c++17','-I'+str(deps),root/'extra/ir_replay.cpp','-o',replay],check=True)
+    import json
+    us=[9000,4500]
+    for i in range(32):
+        us.extend((560,1680 if 0xBA45FF00 & (1<<i) else 560))
+    us.append(560)
+    def run(payload,ok):
+        result=subprocess.run([replay],input=payload,capture_output=True,text=True)
+        if ok:
+            assert result.returncode==0 and result.stdout=='NEC BA45FF00\n',result
+        else:
+            assert result.returncode!=0,result
+    run(json.dumps(dict(protocol='NEC',hex='BA45FF00',us=us)),True)
+    run('us\r\n'+'\r\n'.join(map(str,us)),True)
+    run('us\n-45',False)
+    run(json.dumps(dict(protocol='LG',us=us)),False)
+    run(json.dumps(dict(us=us[:-1])),False)

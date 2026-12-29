@@ -11,7 +11,7 @@
 #include "frame_stats.hpp"
 
 namespace health {
-inline constexpr unsigned uiVersion=9;
+inline constexpr unsigned uiVersion=11;
 inline std::atomic<unsigned> installedUi{0},timeSource{0},timeAt{0};
 inline void checkUi(){
     auto f=LittleFS.open("/ui-version.txt","r");

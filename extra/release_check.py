@@ -99,12 +99,30 @@ def filesystem(path):
     fs.context.buffer[:]=data
     fs.mount()
     try:
+        import gzip
+        files=set(fs.listdir("/"))
         ui_revision()
         for name in [p.name for p in (ROOT/'data').iterdir() if p.suffix in ('.js','.html','.css','.webp','.jpg','.txt','.svg','.webmanifest')]:
-            with fs.open('/'+name,'rb') as f:
-                if f.read()!=(ROOT/'data'/name).read_bytes():
+            compressed=name+'.gz' in files
+            if compressed and name in files:
+                raise ValueError('Ambiguous UI file '+name)
+            with fs.open('/'+name+('.gz' if compressed else ''),'rb') as f:
+                content=gzip.decompress(f.read()) if compressed else f.read()
+                if content!=(ROOT/'data'/name).read_bytes():
                     raise ValueError('Stale UI file '+name)
-        return (fs.fs_stat().block_count-fs.used_block_count)*4096
+        free=(fs.fs_stat().block_count-fs.used_block_count)*4096
+        if free < 49152:
+            raise ValueError('LittleFS needs 48 KiB for a 32 KiB restore and metadata')
+        # Only touch this in-memory copy. Exercise the same block allocator
+        # as a .json.stage write and keep the release image byte-for-byte intact.
+        payload=b'"'+b'x'*32766+b'"'
+        with fs.open('/release-probe.json.stage','wb') as f:
+            if f.write(payload)!=len(payload):
+                raise ValueError('Incomplete LittleFS staging write')
+        with fs.open('/release-probe.json.stage','rb') as f:
+            if f.read()!=payload:
+                raise ValueError('Corrupt LittleFS staging readback')
+        return free
     finally:
         fs.unmount()
 
@@ -157,6 +175,24 @@ def inspect(env,build,fs_path,factory=None,baseline=None):
     report=dict(env=env,flash=capacity,application=len(app),ota_free=margin,fs_free=filesystem(fs_path),
                 app_sha256=hashlib.sha256(app).hexdigest(),layout_sha256=hashlib.sha256(binary).hexdigest(),
                 modules=sorted(set(re.findall(r'-D((?:LAMP_FEATURE_|FIRELAMP_)\w+)',flags))),linked=sizes)
+    # A base commit alone cannot identify a build from a local workspace.
+    # Bind each image to its exact digest, profile and a portable source fingerprint.
+    paths=[p for folder in ('src','data','include','lib') for p in (ROOT/folder).rglob('*')
+           if p.is_file() and not p.is_symlink() and '.git' not in p.parts and '__pycache__' not in p.parts]
+    paths.extend([ROOT/'platformio.ini',*sorted((ROOT/'extra').glob('*.csv'))])
+    source=hashlib.sha256()
+    for path in sorted(set(paths)):
+        source.update(path.relative_to(ROOT).as_posix().encode()+b'\0'+hashlib.sha256(path.read_bytes()).digest())
+    git=lambda *a:subprocess.check_output(['git',*a],cwd=ROOT,stderr=subprocess.DEVNULL,text=True).strip()
+    try:
+        commit=git('rev-parse','HEAD')
+        dirty=bool(git('status','--porcelain','--untracked-files=normal'))
+    except (FileNotFoundError,subprocess.CalledProcessError):
+        commit=dirty=None
+    images={'firmware.bin':report['app_sha256'],'littlefs.bin':hashlib.sha256(fs_path.read_bytes()).hexdigest()}
+    if factory:
+        images['factory.bin']=hashlib.sha256(raw).hexdigest()
+    report['source']={'base_revision':commit,'changed':dirty,'firmware_tree_sha256':source.hexdigest(),'images':images}
     if baseline:
         old=json.loads(baseline.read_text())
         if old['env']!=env:

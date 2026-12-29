@@ -64,6 +64,7 @@ void led_fb_setup();
 #include "gear_api.hpp"
 #include "ir_api.hpp"
 #include "pro_access.hpp"
+#include "pro_panel.hpp"
 #if ARDUINO_USB_CDC_ON_BOOT
 #include "pro_usb.hpp"
 #endif
@@ -109,6 +110,14 @@ void setup() {
 
 #ifdef FIRELAMP_PRO
     owner::begin();
+    panel::routes();
+    // EmbUI.begin installs the prefix matcher /api. Bind the specific routes
+    // first, after the owner guard and only during a normal boot.
+    if(!plus50::recovering){
+      gear::restore();
+      gear::registerApi();
+      handset::setupApi();
+    }
 #endif
     set_static_http_handlers();
     //  *** EmbUI ***
@@ -119,16 +128,12 @@ void setup() {
     embui.begin();
 #ifdef FIRELAMP_PRO
     health::checkUi();
+    if(!plus50::recovering)panel::load();
     embui.server.on("/recovery",HTTP_GET,[](AsyncWebServerRequest* r){
       if(health::recovery)plus50::recoveryReport(r);
       else r->send(200,"text/plain","OK");
     });
     if(plus50::recovering)return;
-#endif
-#ifdef FIRELAMP_PRO
-    gear::restore();
-    gear::registerApi();
-    handset::setupApi();
 #endif
     // change periodic WebUI publish interval
     embui.setPubInterval(30);
@@ -205,6 +210,7 @@ void loop() {
     health::poll();
     owner::poll();
 #if ARDUINO_USB_CDC_ON_BOOT
+    panel::tick();
     if(!plus50::recovering)local_usb::poll();
 #endif
     if(!plus50::recovering){plus50::confirm();labPoll();}

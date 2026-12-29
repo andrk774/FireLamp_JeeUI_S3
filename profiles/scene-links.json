@@ -1,0 +1,7 @@
+{
+  "scenes": {
+    "night": {"preset":["fireveil",0],"next":"rest"},
+    "rest": {"clip":"test.565","colors":["#072a3d","#26b4ad"]}
+  },
+  "buttons":{"bedtime":"night"}
+}

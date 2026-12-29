@@ -5,6 +5,7 @@ import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.nio.ByteBuffer;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -27,6 +28,7 @@ final class TvStream implements AutoCloseable {
     private DatagramSocket socket;
     private long generation;
     private long lastFrame;
+    volatile int thermal;
     private boolean busy, running, closed;
     private int sequence;
     // Only the worker touches these. Keep fractional values for slow fades.
@@ -36,14 +38,20 @@ final class TvStream implements AutoCloseable {
     static final class Config {
         final int h, v, corner, level, smooth, fps;
         final boolean reverse;
+        final TvOptics optics;
 
         Config(int h, int v, int start, boolean reverse, int level, int smooth, int fps) {
-            if (h < 1 || v < 1 || (long) h + v > 240 || start < 0 || start > 3 ||
+            this(new TvOptics(h,v),start,reverse,level,smooth,fps);
+        }
+        Config(TvOptics optics,int start,boolean reverse,int level,int smooth,int fps) {
+            if (start < 0 || start > 3 ||
                     level < 1 || level > 100 || smooth < 0 || smooth > 90 || fps < 5 || fps > 20)
                 throw new IllegalArgumentException("Проверьте параметры подсветки");
+            this.optics=optics;
+            int h=optics.count[0],v=optics.count[1];
             this.h = h;
             this.v = v;
-            this.corner = start == 0 ? 0 : start == 1 ? h : start == 2 ? h + v : 2*h + v;
+            this.corner = start == 0 ? 0 : start == 1 ? h : start == 2 ? h + v : h+v+optics.count[2];
             this.reverse = reverse;
             this.level = level;
             this.smooth = smooth;
@@ -75,7 +83,10 @@ final class TvStream implements AutoCloseable {
     }
 
     synchronized void configure(int h, int v, int start, boolean reverse, int level, int smooth, int fps) {
-        config = new Config(h, v, start, reverse, level, smooth, fps);
+        configure(new Config(h,v,start,reverse,level,smooth,fps));
+    }
+    synchronized void configure(Config settings) {
+        config=settings;
         generation++;
         lastFrame = 0;
     }
@@ -120,7 +131,7 @@ final class TvStream implements AutoCloseable {
         final long epoch;
         synchronized (this) {
             long now = System.nanoTime();
-            if (closed || busy || (lastFrame != 0 && now - lastFrame < 1_000_000_000L / config.fps)) return;
+            if (closed || busy || (lastFrame != 0 && now - lastFrame < 1_000_000_000L / config.optics.rate(config.fps,thermal,now/1000000))) return;
             busy = true;
             lastFrame = now;
             epoch = generation;
@@ -135,13 +146,87 @@ final class TvStream implements AutoCloseable {
         }
     }
 
+    /** The borrowed RGBA buffer remains inside this callback. Only LED samples survive. */
+    void screen(ByteBuffer pixels,int width,int height,int rowStride,int pixelStride){
+        final Config c;
+        final long epoch;
+        synchronized(this){
+            long now=System.nanoTime();
+            if(closed||!running||busy||(lastFrame!=0 &&
+                    now-lastFrame<1_000_000_000L/config.optics.rate(config.fps,thermal,now/1000000)))return;
+            busy=true;
+            lastFrame=now;
+            epoch=generation;
+            c=config;
+        }
+        int[] ring;
+        try{
+            ring=screenSample(pixels,width,height,rowStride,pixelStride,c);
+        }catch(RuntimeException error){
+            synchronized(this){busy=false;}
+            throw error;
+        }
+        synchronized(this){
+            if(closed||generation!=epoch){busy=false;return;}
+            worker.execute(()->process(epoch,c,ring));
+        }
+    }
+
+    static int[] screenSample(ByteBuffer data,int width,int height,int rowStride,int stride,Config c){
+        if(data==null||width<1||height<1||stride<4||(long)width*stride>rowStride||
+                (long)(height-1)*rowStride+(long)(width-1)*stride+4>data.remaining())
+            throw new IllegalArgumentException("Invalid RGBA plane");
+        final int start=data.position();
+        TvOptics o=c.optics;
+        int[] ring=new int[o.size],pixels=new int[16];
+        int index=0;
+        float margin=0;
+        if(o.enabled(TvOptics.BARS)){
+            int rows=0;
+            for(int k=0;k<22;k++){
+                int dark=0;
+                for(int x=0;x<12;x++)for(int edge=0;edge<2;edge++){
+                    int col=Math.min(width-1,(int)((x+.5f)*width/12));
+                    int row=(int)((k+.5f)*height/100);
+                    if(edge==1)row=height-1-row;
+                    int pos=start+row*rowStride+col*stride;
+                    if((data.get(pos)&255)+(data.get(pos+1)&255)+(data.get(pos+2)&255)<48)dark++;
+                }
+                if(dark<22)break;
+                rows++;
+            }
+            margin=o.bars(rows==22?0:rows)/100f;
+        }
+        for(int side=0;side<4;side++)for(int led=0;led<o.count[side];led++){
+            int count=0;
+            for(int a=0;a<4;a++){
+                float t=o.edge(side,(led+(a+.5f)*.25f)/o.count[side]);
+                for(int b=0;b<4;b++){
+                    float d=(b+.5f)*o.depth[side]/400;
+                    float u=side==0?t:side==1?1-d:side==2?1-t:d;
+                    float v=side==0?d:side==1?t:side==2?1-d:1-t;
+                    int col=Math.min(width-1,(int)(width*o.mapped(u,v,0)));
+                    int row=Math.min(height-1,(int)(height*(margin+(1-2*margin)*o.mapped(u,v,1))));
+                    int pos=start+row*rowStride+col*stride;
+                    int r=data.get(pos)&255,g=data.get(pos+1)&255,blue=data.get(pos+2)&255;
+                    if(o.enabled(TvOptics.SPORT)&&a>0&&g>r+25&&g>blue+25)continue;
+                    pixels[count++]=0xff000000|(r<<16)|(g<<8)|blue;
+                }
+            }
+            ring[index++]=o.color(pixels,count,side);
+        }
+        return ring;
+    }
+
     private void process(long epoch, Config c, int[] ring) {
         try {
             if (smoothedGeneration != epoch) {
                 smoothedGeneration = epoch;
                 history = null;
+                c.optics.reset();
             }
-            if (c.smooth > 0) {
+            int smoothing=c.optics.correct(ring,c.smooth,System.nanoTime()/1000000);
+            if (smoothing > 0) {
                 boolean first = history == null;
                 if (first) history = new int[3 * ring.length];
                 for (int i = 0; i < ring.length; ++i) {
@@ -150,7 +235,7 @@ final class TvStream implements AutoCloseable {
                         int index = 3 * i + j;
                         int current = ((ring[i] >>> (8*j)) & 255) << 8;
                         history[index] = first ? current :
-                            (history[index] * c.smooth + current * (100 - c.smooth) + 50) / 100;
+                            (history[index] * smoothing + current * (100 - smoothing) + 50) / 100;
                         value |= ((history[index] + 128) >> 8) << (8*j);
                     }
                     ring[i] = value;
@@ -208,7 +293,7 @@ final class TvStream implements AutoCloseable {
     // DDP v1 PUSH, RGB8, display 1, zero byte offset. A complete frame fits
     // a single IPv4 datagram below the usual Ethernet MTU (1450 bytes + headers).
     static byte[] packet(Config c, int[] ring, int sequence) {
-        int n = 2 * (c.h + c.v);
+        int n = c.optics.size;
         if (ring.length != n || sequence < 1 || sequence > 15) throw new IllegalArgumentException();
         byte[] data = new byte[10 + 3*n];
         data[0] = 0x41;
@@ -234,20 +319,39 @@ final class TvStream implements AutoCloseable {
                         float left, float top, float right, float bottom, Config c) {
         int dw = rotation % 180 == 0 ? w : h;
         int dh = rotation % 180 == 0 ? h : w;
-        int[] ring = new int[2 * (c.h + c.v)];
+        TvOptics o=c.optics;
+        if(o.enabled(TvOptics.BARS)){
+            int rows=0;
+            for(int k=0;k<22;k++){
+                int dark=0;
+                for(int a=0;a<12;a++)for(int edge=0;edge<2;edge++){
+                    int dx=(int)((left+(right-left)*(a+.5f)/12)*dw);
+                    int dy=(int)((top+(bottom-top)*(edge==0?(k+.5f)/100:1-(k+.5f)/100))*dh);
+                    int x=rotation==0?dx:rotation==90?dy:rotation==180?w-1-dx:w-1-dy;
+                    int y=rotation==0?dy:rotation==90?h-1-dx:rotation==180?h-1-dy:dx;
+                    if((data[y*w+x]&255)<30)dark++;
+                }
+                if(dark<22)break;
+                rows++;
+            }
+            float margin=o.bars(rows==22?0:rows)*(bottom-top)/100;
+            top+=margin;bottom-=margin;
+        }
+        int[] pixels=new int[16];
+        int[] ring = new int[c.optics.size];
         int index = 0;
         for (int side = 0; side < 4; side++) {
-            int count = side % 2 == 0 ? c.h : c.v;
+            int count = c.optics.count[side];
             for (int i = 0; i < count; i++) {
-                int ySum = 0, uSum = 0, vSum = 0;
+                int samples=0, fallback=0xff000000;
                 for (int a = 0; a < 4; a++) {
-                    float t = (i + (a + .5f) * .25f) / count;
+                    float t = o.edge(side,(i + (a + .5f) * .25f) / count);
                     for (int b = 0; b < 4; b++) {
-                        float depth = .01f + b * .02f;
+                        float depth = (b+.5f)*o.depth[side]/400;
                         float u = side == 0 ? t : side == 1 ? 1-depth : side == 2 ? 1-t : depth;
                         float v = side == 0 ? depth : side == 1 ? t : side == 2 ? 1-depth : 1-t;
-                        int dx = Math.min(dw-1, (int) ((left + u * (right-left)) * dw));
-                        int dy = Math.min(dh-1, (int) ((top + v * (bottom-top)) * dh));
+                        int dx = Math.min(dw-1, (int) ((left + o.mapped(u,v,0) * (right-left)) * dw));
+                        int dy = Math.min(dh-1, (int) ((top + o.mapped(u,v,1) * (bottom-top)) * dh));
                         // Invert the clockwise display rotation into sensor coordinates.
                         int x, y;
                         switch (rotation) {
@@ -257,22 +361,21 @@ final class TvStream implements AutoCloseable {
                             default: x = dx; y = dy;
                         }
                         int uv = w*h + (y >> 1) * w + (x & ~1);
-                        ySum += data[y*w + x] & 255;
-                        vSum += data[uv] & 255;
-                        uSum += data[uv+1] & 255;
+                        int lum = 298*Math.max(0,(data[y*w+x]&255)-16);
+                        int cr=(data[uv]&255)-128,cb=(data[uv+1]&255)-128;
+                        int r=channel(lum+409*cr),g=channel(lum-100*cb-208*cr),blue=channel(lum+516*cb);
+                        fallback=0xff000000|(r<<16)|(g<<8)|blue;
+                        if(o.enabled(TvOptics.SPORT) && g>r+25 && g>blue+25 && a!=0)continue;
+                        pixels[samples++]=fallback;
                     }
                 }
-                // BT.601 limited range. Convert the sums once per LED.
-                int y = 298 * Math.max(0, ySum - 16*16);
-                int u = uSum - 128*16, v = vSum - 128*16;
-                ring[index++] = 0xff000000 | (channel(y + 409*v) << 16) |
-                        (channel(y - 100*u - 208*v) << 8) | channel(y + 516*u);
+                ring[index++]=samples>0?o.color(pixels,samples,side):fallback;
             }
         }
         return ring;
     }
 
     private static int channel(int sum) {
-        return Math.max(0, Math.min(255, (sum + 2048) >> 12));
+        return Math.max(0, Math.min(255, (sum + 128) >> 8));
     }
 }

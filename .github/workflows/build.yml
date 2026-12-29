@@ -7,12 +7,19 @@ name: Build firmware
 
 on:
   workflow_dispatch:
+    inputs:
+      remote_upgrade:
+        description: 'Check Remote 1.3 to 1.4 on a new emulator'
+        type: boolean
+        default: false
   push:
     branches: [ main ]
     tags: [ 'v*' ]
-    paths-ignore:
-      - '**.md'
-      - 'doc/**'
+    paths:
+      - '**'
+      - '!**.md'
+      - '!doc/**'
+      - 'doc/verified-kits.csv'
   pull_request:
     branches: [ main ]
 
@@ -34,7 +41,14 @@ jobs:
       - name: Resolve PlatformIO profiles
         id: profiles
         run: python -B extra/ci_matrix.py --github-output >> "$GITHUB_OUTPUT"
-      - run: pip install platformio Pillow cryptography jsonschema paho-mqtt PyYAML numpy
+      - run: bash extra/tests/fresh_install.sh
+      - run: python -m pip install -r extra/requirements-host.txt
+      - run: python -B extra/tests/verify_tools.py
+      - run: python -B extra/tests/verification_test.py
+      - run: python -B extra/tests/offline_kit_test.py
+      - run: python -B extra/tests/pixel_relay_test.py
+      - run: python -B extra/tests/lamp_gateway_test.py
+      - run: python -B extra/tests/family_test.py
       - run: python -B extra/tests/ci_matrix_test.py
       - run: python -B extra/tests/ui_revision_test.py
       - run: python -B extra/tests/pixel_test.py
@@ -43,17 +57,34 @@ jobs:
       - run: python extra/tests/run_host_tests.py
       - run: python extra/tests/ir_test.py
       - run: python extra/tests/ir_profiles_test.py
+      - run: python extra/tests/ir_contract.py
+      - run: python extra/tests/ir_queue.py
+      - run: python extra/tests/ir_api_test.py
+      - run: python extra/tests/ir_capacity_test.py
+      - run: python extra/tests/evening_test.py
+      - run: python extra/tests/wiring_test.py
+      - run: python extra/tests/balcony_test.py
+      - run: python extra/tests/fs_assets_test.py
       - name: Check radio with offline stream fixtures
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
           bash tests/test_radio.sh
           bash tests/test_radio_player.sh
+          python -B extra/tests/radio_reuse.py
+          python -B extra/tests/tv_bench_test.py
+          python -B extra/tests/performance_test.py
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic extra/FieldDeck/simulate.cpp -o /tmp/firelamp-field-test
+          /tmp/firelamp-field-test
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined extra/PixelDeck/simulate.cpp -o /tmp/firelamp-pixels
+          /tmp/firelamp-pixels
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined extra/tests/panel_transfer.cpp -o /tmp/firelamp-transfer
+          /tmp/firelamp-transfer
       - run: |
-          for name in bench_test bench_mqtt bench_boot bridge_test portable_test timeplan_test \
+          for name in bench_test bench_mqtt bench_boot bridge_test portable_test timeplan_test time_trace_test \
                       update_test stage_test panels_test build_profile_test integration_test \
                       automation_test gear_api isolate_test gate_test usb_test companion_test \
-                      compare_builds_test fleet_test; do
+                      compare_builds_test fleet_test pilot_test schedule_pair_test migrate_check_test zone_alarm_test clip_budget_test label_budget_test frame_lab_test pixel_probe_test ir_bench_test duet_test radio_remote_test; do
             python -B extra/tests/$name.py
           done
 
@@ -71,6 +102,10 @@ jobs:
           distribution: temurin
           java-version: '17'
       - run: node --test tests/command-confirmation.test.cjs
+      - run: node extra/gateway/node-red-test.cjs
+      - run: node extra/tests/family.cjs
+      - run: node extra/tests/repair.cjs
+      - run: node extra/tests/ui_modules.cjs
       - run: node tests/radio_cities.cjs
       - run: node tests/radio_directory.cjs
       - run: bash android/FireLampRemote/tools/test.sh
@@ -79,6 +114,12 @@ jobs:
       - run: node extra/tests/studio.cjs
       - run: node extra/tests/pocket.cjs
       - run: node extra/tests/handsets.cjs
+      - run: node extra/tests/ir_learning.cjs
+      - run: node extra/tests/ir_transfer.cjs
+      - run: node extra/tests/workshop.cjs
+      - run: node extra/tests/pixel-games.cjs
+      - run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      - run: node extra/tests/window.cjs
       - run: node extra/tests/lab.cjs
       - run: |
           for name in center gear-layout gear bridge stage; do
@@ -102,8 +143,20 @@ jobs:
         run: |
           pio run -e ${{ matrix.env }} -t compiledb
           python extra/tests/check_ledfb_std.py
-      - if: matrix.env == 'esp32_lite'
+      - id: lite_timer
+        if: matrix.env == 'esp32_lite'
         run: python -B extra/tests/cron_test.py
+      - if: always()
+        env:
+          CHECK: ${{ steps.lite_timer.outcome }}
+          PROFILE: ${{ matrix.env }}
+        run: |
+          reason=""
+          if [[ "$CHECK" == skipped ]]; then
+            reason="Нужен профиль esp32_lite"
+            if [[ "$PROFILE" == esp32_lite ]]; then reason="Остановка или сбой до запуска проверки"; fi
+          fi
+          echo "cron · $PROFILE · $CHECK $reason" >> "$GITHUB_STEP_SUMMARY"
 
   build:
     needs: [host, browser]
@@ -169,9 +222,21 @@ jobs:
           ls -l out
 
       - name: Compare PR with the reference build
+        id: compare_pr
         if: github.event_name == 'pull_request'
         run: python extra/compare_builds.py profiles/baseline/${{ matrix.env }}.json out/report-${{ matrix.chip }}.json >> "$GITHUB_STEP_SUMMARY"
 
+      - if: always()
+        env:
+          CHECK: ${{ steps.compare_pr.outcome }}
+          PROFILE: ${{ matrix.env }}
+        run: |
+          reason=""
+          if [[ "$CHECK" == skipped ]]; then
+            reason="Сравнение только в pull request"
+            if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then reason="Остановка или сбой до запуска проверки"; fi
+          fi
+          echo "compare · $PROFILE · $CHECK $reason" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -209,3 +274,46 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "${GITHUB_REF_NAME}" out/*.bin --title "${GITHUB_REF_NAME}" --generate-notes
+
+  remote_upgrade:
+    if: github.event_name == 'workflow_dispatch' && inputs.remote_upgrade
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Allow emulator access to KVM
+        run: sudo setfacl -m u:"$(id -un)":rw /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: python3 -B extra/tests/remote_upgrade.py
+
+  summary:
+    if: always()
+    needs: [host, browser, compatibility, build, release, remote_upgrade]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Summarize optional checks and physical kits
+        env:
+          JOB_RESULTS: ${{ toJSON(needs) }}
+          UPGRADE_REQUESTED: ${{ github.event_name == 'workflow_dispatch' && inputs.remote_upgrade }}
+        run: |
+          python3 -B extra/tests/optional_report.py >> "$GITHUB_STEP_SUMMARY"
+          python3 -B extra/tests/verified_kits.py >> "$GITHUB_STEP_SUMMARY"

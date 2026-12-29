@@ -8,7 +8,7 @@ const empty=()=>({stations:[],state:'stopped',index:-1,volume:25,eq:true,bass:0,
 async function check(browser,android){
  const s=empty(),errors=[],external=[];
  const page=await browser.newPage({viewport:{width:android?390:1152,height:840}});
- page.setDefaultTimeout(2500);
+ page.setDefaultTimeout(7000);
  page.on('pageerror',err=>errors.push(err.message));
  await page.route('**/*',async route=>{
   const req=route.request(),url=new URL(req.url()),key=url.pathname.substring(1);
@@ -22,7 +22,7 @@ async function check(browser,android){
    else if(c.op==='settings')Object.assign(s,c);
    return route.fulfill({json:{ok:true}});
   }
-  if(!['index.html','style.css','device.js','pocket.js','ir.js','app.js','visuals.js','radio-cities.js','radio-directory.js','radio.js','radio.css','radio.html'].includes(key))return route.abort();
+  if(!['index.html','style.css','device.js','pocket.js','ir.js','wiring.js','radio-spectrum.js','assistance.js','groups.js','routines.js','radio-phone.js','motion.js','chroma.js','framebook.js','signage.js','pixel-games.js','workshop.js','app.js','visuals.js','radio-cities.js','radio-directory.js','radio.js','radio.css','radio.html'].includes(key))return route.abort();
   return route.fulfill({path:path.join(android?assets:web,key),headers:{'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src "+(android?"'none'":"'self'")}});
  });
  if(android)await page.addInitScript(f=>{
@@ -31,21 +31,37 @@ async function check(browser,android){
   const lamp={stations:[{name:'Окно',url:'https://lamp.invalid/audio',favorite:false}],index:0,
    volume:26,light:false,alarm:false,bass:0,mid:0,treble:0,time:'07:00',alarmIndex:0,bclk:4,lrck:5,dout:6,
    state:'stopped',clockReady:true,eq:true};
+  window.testLamp=lamp;window.testPlayer=m;
+  window.studioOps=[];window.micOps=[];
   window.Native={hasSecret(){return false},request(id,method,url,raw,key){
    const path=new URL(url).pathname;
    let data=path==='/radio/status'?lamp:f.fire[path],status=200;
+   if(path==='/studio'){window.studioOps.push(JSON.parse(raw));data={ok:true}}
    if(path==='/radio'){
     const c=JSON.parse(raw);
     if(!key||!url.startsWith('http://192.168.1.7/'))throw Error('Wrong lamp request');
     data={ok:true};
-    if(c.op==='play')lamp.state='playing';
+    if(c.op==='play'){
+     lamp.index=c.index;
+     lamp.state=window.lampOffline?'error':'playing';
+     lamp.error=window.lampOffline?'Нет сигнала на лампе':'';
+    }
+    if(c.op==='save')lamp.stations=c.stations;
     if(c.op==='settings'){status=409;data={error:'Тестовая ошибка настройки GPIO'}}
    }
    setTimeout(()=>window.nativeResult(id,status,JSON.stringify(data)),4);
+  },radioDocument(save,text){
+   if(save){window.savedFile=text;window.radioFileResult('saved','')}
+   else window.radioFileResult('read','#EXTM3U\n#EXTINF:-1,Тест\nhttps://import.invalid/live');
+  },radioSound(cmd){
+   micOps.push(cmd);
+   return cmd==='read'?'1:'+micOps.length+':'+btoa('\0'.repeat(2048)):'wait';
   },radio(raw){
    const c=JSON.parse(raw);commands.push(c);
    if(c.op==='play'&&window.denyNext){window.denyNext=false;return JSON.stringify({ok:false,error:'Отказ запуска станции'})}
    if(c.op==='play')Object.assign(m,c,{state:'playing',title:'<b>Эфир</b>'});
+   if(c.op==='diagnostics')Object.assign(m,{qualityOn:c.enabled,quality:{}});
+   if(c.op==='finishSong')m.stopAfterTitle=true;
    if(c.op==='stop')m.state='stopped';
    if(c.op==='settings')Object.assign(m,c);
    return JSON.stringify(m);
@@ -118,6 +134,73 @@ async function check(browser,android){
   assert.equal(await page.locator('[data-knob=volume]').inputValue(),'26');
   assert.doesNotMatch(await page.evaluate(()=>JSON.stringify(localStorage)),/lamp.invalid/);
   await tap('phone');await page.waitForSelector('.rd-tune b:text("Северный ветер")');
+  await tap('edit:0');
+  await page.fill('[name=folder]','День');await page.selectOption('[name=trim]','-6');
+  await page.fill('[name=backup]','https://second.invalid/stream.aac');await submit();
+  await page.waitForSelector('[data-issue]:has-text("совпадает")');
+  await page.selectOption('[name=retry]','2');await page.selectOption('[name=interval]','30');
+  await page.fill('[name=backup]','https://standby.invalid/live');await submit();
+  await tap('add');await page.fill('[name=station]','Утро');await page.fill('[name=address]','https://day.invalid/morning');
+  await page.fill('[name=folder]','Утро');await submit();
+  await page.selectOption('[data-folder]','День');
+  assert.equal(await page.locator('.rd-item').count(),1);
+  await tap('copyFolder');await page.waitForSelector('[data-plan]:has-text("Северный ветер")');
+  assert.equal(await page.evaluate(()=>testLamp.stations.length),1);
+  await tap('commitTransfer');
+  await page.waitForSelector('[data-status]:has-text("Станции добавлены")');
+  assert.deepEqual(await page.evaluate(()=>testLamp.stations[1]),{name:'Северный ветер',url:'https://second.invalid/stream.aac',favorite:false});
+  await tap('tune:0');await page.waitForSelector('.rd-live[data-state=playing]');
+  const play=await page.evaluate(()=>commands.filter(c=>c.op==='play').at(-1));
+  assert.equal(play.retry,2);assert.equal(play.interval,30);assert.equal(play.trim,-6);assert.equal(play.backup,'https://standby.invalid/live');
+  await page.locator('summary:text("Поток и история")').click();
+  await page.check('[data-diagnostics]');await page.waitForFunction(()=>testPlayer.qualityOn);
+  await page.selectOption('[data-history]','7');await page.waitForSelector('[data-recent]:has-text("Северный ветер")');
+  await tap('finishSong');await page.waitForSelector('[data-rd=finishSong]:has-text("Отменить")');
+  await page.waitForSelector('[data-titles]:has-text("Эфир × 1")');
+  await page.selectOption('[data-history]','0');
+  assert.equal(await page.evaluate(()=>localStorage.getItem('firelamp.radio.listens.v1')),null);
+  await page.locator('summary:text("Перенос станций")').click();
+  const prefix='Ночной эфир 🎧 · ';
+  const playlist=[prefix+'01',prefix+'02',prefix.repeat(5)].map((s,i)=>'#EXTINF:-1,'+s+'\nhttps://station'+i+'.invalid/fm').join('\n');
+  await page.fill('[data-m3u]','#EXTM3U\n'+playlist);
+  await tap('readList');await page.waitForSelector('[data-report]:has-text("Строка 7")');
+  const report=await page.locator('[data-report]').innerText();
+  assert.ok(report.includes(prefix+'01')&&report.includes(prefix+'02')&&report.includes('48'));
+  assert.match(await page.locator('[data-rd=commitList]').innerText(),/2/);
+  await page.fill('[data-m3u]','#EXTM3U\n#EXTINF:-1,Ночь\nhttps://night.invalid/live\nfile:///bad\nhttps://day.invalid/morning');
+  await tap('readList');await page.waitForSelector('[data-report]:has-text("Строка 4")');
+  await tap('commitList');await page.waitForSelector('.rd-item:has-text("Ночь")');
+  await tap('writeList');assert.equal(await page.inputValue('[data-m3u]'),'#EXTM3U\n#EXTINF:-1,Ночь\nhttps://night.invalid/live');
+  await tap('saveFile');await page.waitForSelector('[data-report]:has-text("сохранён")');
+  assert.equal(await page.evaluate(()=>savedFile),await page.inputValue('[data-m3u]'));
+  await tap('openFile');assert((await page.inputValue('[data-m3u]')).includes('import.invalid'));
+  assert.equal(await page.locator('.rd-item').count(),3,'opening a file must not add stations without confirmation');
+  await page.locator('summary:text("Названия на лампе")').click();await tap('ticker');
+  await page.waitForFunction(()=>studioOps.at(-1)?.op==='ticker');
+  assert.equal(await page.evaluate(()=>JSON.stringify(studioOps).includes('Эфир')),false);
+  await tap('ticker');await page.waitForFunction(()=>studioOps.at(-1)?.op==='endLoop');
+  await page.locator('summary:text("Свет и звук")').click();
+  assert.deepEqual(await page.evaluate(()=>micOps),[]);
+  await tap('synthetic');await page.waitForSelector('[data-sound=readout]:has-text("Демо")');
+  await page.evaluate(()=>{
+   const q=RadioSpectrum,g=document.querySelector('[data-sound=canvas]').getContext('2d'),
+    one=Float32Array.from({length:1024},(_,i)=>Math.sin(i*.25)),m=q.meter();
+   m(one,null,0);
+   const frame=m(one,null,100);
+   for(let i=0;i<q.modes.length;i++)q.draw(g,i,frame,440,['red','green','blue'],[-40,-35,-10]);
+  });
+  await page.check('[data-sound=stream]');await page.waitForFunction(()=>studioOps.some(x=>x.op==='live'&&x.personal&&x.rgb.length===1536));
+  await tap('silence');await page.waitForFunction(()=>studioOps.at(-1)?.op==='release');
+  assert.deepEqual(await page.evaluate(()=>micOps),[]);
+  await tap('mic');await page.waitForFunction(()=>micOps.includes('read'));
+  await page.locator('summary:text("Свет и звук")').click();await page.waitForFunction(()=>micOps.at(-1)==='stop');
+  await page.evaluate(()=>window.lampOffline=true);
+  await tap('handoff');await tap('commitTransfer');await page.waitForSelector('[data-status]:has-text("Нет сигнала")');
+  assert.equal(await page.evaluate(()=>testPlayer.state),'playing');
+  await page.evaluate(()=>window.lampOffline=false);
+  await tap('handoff');await tap('commitTransfer');await page.waitForSelector('[data-rd=lamp][aria-pressed=true]');
+  assert.equal(await page.evaluate(()=>testPlayer.state),'stopped');
+  assert.equal(await page.evaluate(()=>testLamp.index),1);
  }
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
  await page.close();

@@ -10,7 +10,7 @@ const source=path.resolve(__dirname,'../app/src/main/assets');
   const errors=[];p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(3400);
   await p.route('**/*',r=>{
    const key=path.basename(r.request().url());
-   if(!['index.html','style.css','device.js','pocket.js','ir.js','app.js','visuals.js','radio-cities.js','radio-directory.js','radio.js','radio.css'].includes(key))return r.abort();
+   if(!['index.html','style.css','device.js','pocket.js','ir.js','wiring.js','groups.js','assistance.js','routines.js','radio-spectrum.js','radio-phone.js','motion.js','chroma.js','framebook.js','signage.js','pixel-games.js','workshop.js','app.js','visuals.js','radio-cities.js','radio-directory.js','radio.js','radio.css'].includes(key))return r.abort();
    r.fulfill({path:path.join(source,key),headers:{'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; worker-src 'none'"}})
   });
   await p.addInitScript(f=>{
@@ -50,6 +50,10 @@ const source=path.resolve(__dirname,'../app/src/main/assets');
   await p.reload();assert.equal(await p.locator('.meter').count(),1);
   await tap('nav:tv');await shot('tv');await tap('camera');
   assert.equal((await p.evaluate(()=>window.lastIntent)).base,'');
+  await p.locator('.tvForm details summary').first().click();
+  await p.selectOption('#separate','1');await p.fill('#bottom','0');await p.fill('#leftSide','15');
+  assert.equal(await p.locator('#count').textContent(),'63 LED');
+  await p.selectOption('#separate','0');assert.equal(await p.locator('#count').textContent(),'96 LED');
   await tap('mode:garland');await p.fill('#gt','-5');await p.evaluate(()=>scrollTo(0,0));await shot('garland');await tap('garland');assert.equal((await p.evaluate(()=>window.lastIntent)).temp,'-5');
   // Balcony strips and vertical curtains. Firmware handles the actual wiring.
   await p.setViewportSize({width:390,height:1280});
@@ -73,6 +77,11 @@ const source=path.resolve(__dirname,'../app/src/main/assets');
   assert.equal(await p.locator('#ip').count(),1);
   await p.fill('#ip','192.168.1.7');await p.fill('#name','<b>лампа</b>');await p.fill('#secret','local-example-secret');await tap('saveProject');
   await p.waitForSelector('.online');assert.equal(await p.locator('h1').innerText(),'<b>лампа</b>');
+  await tap('ir');
+  await p.getByText(/нет API обучения/).waitFor();
+  await p.waitForTimeout(5250);
+  assert.equal(await p.evaluate(()=>requests.filter(r=>r.pathname.startsWith('/api/ir')).length),1);
+  await p.locator('#back').click();
   await tap('toggle:0');await p.waitForFunction(()=>document.querySelector('.power strong').innerText==='Выключено');
   await tap('nav:tv');await tap('mode:tv');await p.fill('#h','31');await tap('camera');await p.waitForFunction(()=>document.querySelector('#notice').textContent.includes('96'));
   await p.fill('#h','30');await tap('camera');await p.waitForFunction(()=>window.lastIntent.base==='http://192.168.1.7');

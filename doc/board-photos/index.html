@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Как отличить ESP32-S3 от ESP32 · FireLamp</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --page:#0b131b; --panel:#14232f; --border:#2c414f;
+      --ink:#f4f8fb; --soft:#b8cbda; --accent:#69e4c4; --blue:#a7cbff;
+      font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;
+      background:var(--page); color:var(--ink);
+    }
+    * {box-sizing:border-box}
+    body, h1, h2, h3, p, figure {margin:0}
+    body {background:radial-gradient(ellipse at 10% 0,#153335 0,transparent 47rem);min-height:100vh}
+    main {width:min(100% - 40px,1080px);margin:auto;padding:24px 0 40px}
+    a {color:var(--accent);text-underline-offset:.25em}
+    a:hover {color:white}
+    button, select {color:inherit;font:inherit}
+    button, .zoom, select {cursor:pointer}
+    button {display:inline-flex;gap:8px;align-items:center;justify-content:center;
+      border:1px solid var(--border);border-radius:11px;background:var(--panel);
+      font-weight:620;min-height:44px;padding:8px 16px}
+    button:hover:not(:disabled) {border-color:var(--accent)}
+    button:disabled {cursor:default;opacity:.45}
+    :focus-visible {outline:3px solid #ffce70;outline-offset:4px}
+    svg {width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;
+      stroke-linecap:round;stroke-linejoin:round}
+    .bar,.brand,.toolbox,.head,.dialogTitle,.zoomTools,.dialogFoot {display:flex;align-items:center;gap:12px}
+    .bar,.head,.toolbox,.dialogTitle,.dialogFoot {justify-content:space-between}
+    .brand {font-weight:740;letter-spacing:.02em;font-size:18px;gap:8px}
+    .brand svg {width:28px;height:30px;color:var(--accent)}
+    .bar a {font-size:.92rem;font-weight:580}
+    .bar a svg,.dialogFoot a svg {width:16px;height:16px;vertical-align:middle}
+    .intro {margin-top:36px;max-width:820px}
+    h1 {font-size:clamp(1.9rem,4.4vw,3.25rem);line-height:1.08;letter-spacing:-.04em}
+    .intro p {margin-top:14px;color:var(--soft);font-size:1.08rem}
+    .toolbox {margin:26px 0 16px;flex-wrap:wrap}
+    .tools {display:inline-flex;flex-wrap:wrap;padding:4px;gap:4px;border:1px solid var(--border);
+      background:#0b151e;border-radius:15px}
+    .tools button {background:transparent;border-color:transparent;color:var(--soft);font-size:.93rem}
+    .tools button[aria-pressed="true"] {background:var(--accent);color:#0b2925}
+    .tools button:hover:not([aria-pressed="true"]) {color:white}
+    .helper {color:var(--soft);font-size:.9rem}
+    .gallery {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+    .card {--tone:var(--accent);overflow:hidden;border:1px solid var(--border);
+      background:var(--panel);border-radius:19px;display:flex;flex-direction:column}
+    .classic {--tone:var(--blue)}
+    .head {padding:17px 20px;flex-wrap:wrap}
+    .card h2 {font-size:1.45rem;letter-spacing:-.02em;line-height:1.15}
+    .sub {color:var(--soft);font-size:.9rem;margin-top:4px}
+    .pill {font-size:.82rem;padding:6px 10px;color:var(--tone);background:#0b1821;border-radius:9px;font-weight:680}
+    .zoom {display:block;position:relative;text-decoration:none;outline-offset:-4px}
+    .stage,.pane {background:#fff}
+    .stage {height:clamp(235px,25vw,300px);display:grid;place-items:center;position:relative;padding:12px}
+    .crop {overflow:hidden;position:relative;max-width:100%;max-height:100%}
+    .crop img {display:block;width:100%;height:auto}
+    .crop:not(.active) img {max-height:245px;object-fit:contain}
+    .active img {position:absolute;max-width:none;max-height:none;pointer-events:none}
+    .expand {position:absolute;bottom:12px;right:12px;color:#fff;background:#0d1c2b;
+      border-radius:50%;display:grid;place-items:center;width:40px;height:40px;box-shadow:0 2px 8px #18364c2e}
+    .zoom:hover .expand {box-shadow:0 0 0 3px var(--tone)}
+    .zoom:focus-visible {outline-offset:-4px}
+    .description {padding:18px 20px 21px;flex:1}
+    .description h3 {font-size:1rem;color:var(--tone);margin-bottom:5px}
+    .description p {font-size:.96rem;color:#d8e5ed}
+    .check {border:1px solid var(--border);border-radius:19px;background:#101d28;margin:22px 0;padding:22px}
+    .check h2 {font-size:1.25rem;line-height:1.2;letter-spacing:-.02em}
+    .check>p {color:var(--soft);margin:8px 0 0}
+    .choices {display:grid;gap:16px;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:18px}
+    label {color:var(--soft);font-size:.93rem;display:grid;gap:7px;min-width:0}
+    select {width:100%;min-width:0;min-height:48px;padding:7px 12px;border:1px solid #496371;
+      border-radius:11px;background:var(--panel);font-size:16px;color:white}
+    output {display:block;color:var(--ink);background:#1a3139;padding:14px 16px;margin-top:16px;
+      border-left:3px solid var(--accent);border-radius:0 9px 9px 0;overflow-wrap:anywhere}
+    .note {font-size:.94rem;color:var(--soft);line-height:1.6}
+    .note strong {color:var(--ink)}
+    footer {color:var(--soft);font-size:.87rem;border-top:1px solid var(--border);margin-top:24px;padding-top:18px}
+    footer p+p {margin-top:7px}
+    footer a {display:inline-block}
+    [hidden] {display:none!important}
+    dialog {width:min(96vw,1020px);max-width:none;height:min(94dvh,820px);max-height:94vh;
+      border:1px solid var(--border);border-radius:19px;background:var(--panel);padding:0;color:var(--ink)}
+    dialog[open] {display:flex;flex-direction:column}
+    dialog::backdrop {background:#03090fc9}
+    .dialogTitle,.dialogFoot {padding:12px 18px}
+    .dialogTitle h2 {font-size:1.12rem;overflow-wrap:anywhere}
+    .dialogTitle button {padding:7px 11px;background:transparent}
+    .dialogFoot {flex-wrap:wrap;gap:10px}
+    .zoomTools {gap:8px;flex-wrap:wrap}
+    #scale {min-width:55px;text-align:center;font-variant-numeric:tabular-nums}
+    .pane {display:flex;flex:1;overflow:auto;overscroll-behavior:contain;min-height:110px}
+    .pane:focus-visible {outline-offset:-4px}
+    .pane .crop {flex:none;margin:auto;max-width:none;max-height:none}
+    .pane img {user-select:none;-webkit-user-drag:none}
+    .hint {padding:10px 18px 0;font-size:.88rem;color:var(--soft)}
+    .embedded .bar,.embedded .intro,.embedded .check,.embedded .note {display:none}
+    .embedded main {padding:10px 0;width:min(100% - 20px,1080px)}
+    .embedded .toolbox {margin-top:0}
+    @media(max-width:850px) {
+      .helper {display:none}
+      .head {flex-direction:column;align-items:flex-start;gap:7px}
+      .stage {height:235px}
+      .description {padding:15px}
+    }
+    @media(max-width:620px) {
+      main {width:calc(100% - 24px);padding:14px 0 22px}
+      .intro {margin-top:24px}
+      .intro p {font-size:1rem}
+      .bar a {font-size:.85rem}
+      .toolbox {margin:18px 0 12px}
+      .tools {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+      .tools button {padding:7px;gap:5px}
+      .gallery {gap:9px}
+      .card {border-radius:14px}
+      .head {padding:12px}
+      .card h2 {font-size:1.05rem}
+      .sub {font-size:.76rem}
+      .pill {font-size:.78rem;padding:4px 7px}
+      .description {padding:11px}
+      .description h3,.description p {font-size:.89rem;overflow-wrap:anywhere}
+      .stage {padding:6px;height:clamp(160px,49vw,240px)}
+      .expand {width:28px;height:28px;bottom:5px;right:5px}
+      .expand svg {width:15px;height:15px}
+      .check {padding:16px}
+      .choices {grid-template-columns:minmax(0,1fr)}
+      .dialogTitle,.dialogFoot {padding:9px 12px}
+      .dialogTitle h2 {font-size:.98rem}
+      .dialogTitle button,.zoomTools button {padding:7px 12px}
+      .dialogFoot a,.hint {font-size:.83rem}
+      .hint {padding:8px 12px 0}
+    }
+    @media(max-width:365px) {
+      .head,.description {padding:9px}
+      .tools button {font-size:.85rem}
+      .dialogFoot .zoomTools {gap:4px}
+      .zoomTools button {padding:7px 10px}
+    }
+    @media(max-height:440px) {
+      .hint {display:none}
+      .dialogTitle,.dialogFoot {padding:5px 8px}
+      .dialogTitle h2,.dialogFoot a {font-size:.9rem}
+      .dialogTitle button,.zoomTools button {padding:5px 8px;min-height:36px}
+    }
+    @media print {
+      :root,body,.card {background:white;color:black}
+      .tools,.toolbox,.bar,.check,.expand,dialog[open] {display:none}
+      .intro {margin-top:0}
+      .card p,.card h3,.note,footer,.intro p,a,.note strong {color:black}
+      .gallery {display:block}
+      .card {break-inside:avoid;margin:10px 0}
+      .stage {height:auto}
+      .crop {width:100%!important;height:auto!important}
+      .stage img {position:static!important;width:100%!important;transform:none!important;max-height:240px;object-fit:contain}
+    }
+  </style>
+</head>
+<body>
+<main>
+  <div class="bar">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M19 2c0 7-8 7-8 14-2-1-3-3-3-6C0 22 11 30 16 30s12-3 12-12c0-7-5-12-9-16Z"/><path d="M16 30c-5-3-4-9 1-13 0 4 6 5 3 11"/></svg>
+      FireLamp
+    </div>
+    <a href="../wiring/atlas.html">Схемы подключения <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16 16 4M6 4h10v10"/></svg></a>
+  </div>
+  <header class="intro">
+    <h1>Какая у меня плата?</h1>
+    <p>Поверните отключённую плату портами USB вниз. Сравните разъёмы, затем прочитайте маркировку на металлической крышке модуля.</p>
+  </header>
+  <div class="toolbox" id="toolbox" hidden>
+    <div class="tools" role="group" aria-label="Какую часть платы сравнить">
+      <button type="button" data-part="ports" aria-pressed="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="5"/><path d="M8 12h8"/></svg>Разъёмы USB
+      </button>
+      <button type="button" data-part="module" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6v6H9zm0-7v3m6-3v3m-6 14v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></svg>Маркировка
+      </button>
+      <button type="button" data-part="board" aria-pressed="false">Вся плата</button>
+      <button type="button" data-part="source" aria-pressed="false">С подписями</button>
+    </div>
+    <span class="helper">Нажмите на фото, чтобы увеличить</span>
+  </div>
+  <div class="gallery" aria-label="Сравнение плат Espressif" role="group">
+    <section class="card" id="s3" aria-labelledby="s3Title">
+      <div class="head">
+        <div><h2 id="s3Title">ESP32-S3</h2><p class="sub">DevKitC-1 v1.1</p></div>
+        <span class="pill">2 × Micro-B</span>
+      </div>
+      <a class="zoom" href="esp32-s3-devkitc-1.png" aria-label="Увеличить фото ESP32-S3">
+        <div class="stage">
+          <div class="crop">
+            <img src="esp32-s3-devkitc-1.png" alt="ESP32-S3-DevKitC-1 с отдельными портами USB и UART">
+          </div>
+        </div>
+        <span class="expand"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6m-3-3v6"/></svg></span>
+      </a>
+      <div class="description">
+        <h3>Два порта</h3>
+        <p>На этой версии один порт подключён к мосту USB–UART, другой — к самому чипу ESP32-S3.</p>
+      </div>
+    </section>
+    <section class="card classic" id="classic" aria-labelledby="classicTitle">
+      <div class="head">
+        <div><h2 id="classicTitle">ESP32</h2><p class="sub">DevKitC V4</p></div>
+        <span class="pill">1 × Micro-B</span>
+      </div>
+      <a class="zoom" href="esp32-devkitc-v4.png" aria-label="Увеличить фото ESP32">
+        <div class="stage">
+          <div class="crop">
+            <img src="esp32-devkitc-v4.png" alt="ESP32-DevKitC V4 с портом Micro-USB и кнопками EN и BOOT">
+          </div>
+        </div>
+        <span class="expand"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6m-3-3v6"/></svg></span>
+      </a>
+      <div class="description">
+        <h3>Один порт</h3>
+        <p>У этой версии разъём Micro-USB подключён к мосту USB–UART. Рядом расположены кнопки EN и BOOT.</p>
+      </div>
+    </section>
+  </div>
+  <section class="check" id="check" hidden>
+    <h2>Выберите сборку FireLamp</h2>
+    <p>Проверьте артикул на этикетке или в спецификации модуля. На фото S3 видна маркировка E1N8. Вариант N16R8 внешне похож. У других плат вместо Micro-B встречается USB-C.</p>
+    <div class="choices">
+      <label>Надпись на модуле
+        <select id="model">
+          <option value="unknown">Пока не определил</option>
+          <option value="s3">ESP32-S3-WROOM-1 или 1U</option>
+          <option value="classic">ESP32-WROOM-32 или 32E</option>
+          <option value="other">Другая надпись</option>
+        </select>
+      </label>
+      <label>Комплектация
+        <select id="memory">
+          <option value="unknown">Пока не знаю</option>
+          <option value="n16r8">N16R8 · 16 МБ Flash, 8 МБ PSRAM</option>
+          <option value="4">4 МБ Flash</option>
+          <option value="other">Другая комплектация</option>
+        </select>
+      </label>
+    </div>
+    <output for="model memory" id="result" aria-live="polite"></output>
+  </section>
+  <p class="note"><strong>Перед подключением</strong> сверьте распиновку своей ревизии. Используйте USB-кабель с линиями данных. Для лампы с лентой нужен отдельный источник питания и общая земля. На GPIO допускается логика 3,3 В.</p>
+  <footer>
+    <p>Фотографии и заводские подписи © Espressif Systems (Shanghai) Co., Ltd.
+      <a href="https://github.com/espressif/esp-dev-kits/blob/aaa12ed05912ef3cda43debe8e4a45f06781da18/docs/_static/esp32-s3-devkitc-1/ESP32-S3-DevKitC-1_v2-annotated-photo.png" target="_blank" rel="noopener">Оригинал ESP32-S3</a>
+      · <a href="https://github.com/espressif/esp-dev-kits/blob/aaa12ed05912ef3cda43debe8e4a45f06781da18/docs/_static/esp32-devkitc/esp32-devkitc-v4-functional-overview.png" target="_blank" rel="noopener">Оригинал ESP32</a>.
+      Файлы сохранены без изменений. В режиме сравнения видимые фрагменты повёрнуты и увеличены.</p>
+    <p>Снимки и их повёрнутые фрагменты доступны по
+      <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>
+      · <a href="CC-BY-SA-4.0.txt">Текст лицензии</a>
+      · <a href="https://github.com/espressif/esp-dev-kits/blob/aaa12ed05912ef3cda43debe8e4a45f06781da18/README.md#open-source-licensing" target="_blank" rel="noopener">Условия Espressif</a>.</p>
+    <p>Руководства производителя
+      <a href="https://github.com/espressif/esp-dev-kits/blob/aaa12ed05912ef3cda43debe8e4a45f06781da18/docs/en/esp32-s3-devkitc-1/user_guide_v1.1.rst" target="_blank" rel="noopener">DevKitC-1 v1.1</a>
+      · <a href="https://github.com/espressif/esp-dev-kits/blob/aaa12ed05912ef3cda43debe8e4a45f06781da18/docs/en/esp32-devkitc/user_guide.rst" target="_blank" rel="noopener">DevKitC V4</a>
+      · <a href="https://github.com/espressif/esp-dev-kits/blob/aaa12ed05912ef3cda43debe8e4a45f06781da18/docs/en/esp32-s3-devkitc-1/ordering-info.inc" target="_blank" rel="noopener">Варианты памяти S3</a>.</p>
+  </footer>
+</main>
+<dialog id="viewer" aria-labelledby="detailTitle" aria-describedby="hint">
+  <div class="dialogTitle">
+    <h2 id="detailTitle"></h2>
+    <button type="button" id="close" aria-label="Закрыть фото" autofocus>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg>
+    </button>
+  </div>
+  <div class="pane" id="pan" tabindex="0" role="region" aria-label="Область увеличенного снимка">
+    <div class="crop"><img id="large" alt=""></div>
+  </div>
+  <p class="hint" id="hint">Увеличьте нужную часть кнопками + и −. Сдвигайте снимок прокруткой или стрелками.</p>
+  <div class="dialogFoot">
+    <div class="zoomTools">
+      <button type="button" id="minus" aria-label="Уменьшить">−</button>
+      <span id="scale" aria-live="polite"></span>
+      <button type="button" id="plus" aria-label="Увеличить">+</button>
+      <button type="button" id="fit">Вписать</button>
+    </div>
+    <a id="full" target="_blank" rel="noopener">Открыть оригинал <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16 16 4M6 4h10v10"/></svg></a>
+  </div>
+</dialog>
+<script>
+(() => {
+  'use strict';
+  const byId = id => document.getElementById(id);
+  if (new URLSearchParams(location.search).get('embed') === '1') {
+    document.body.classList.add('embedded');
+  }
+  // Boxes are in the upright view, with the antenna at the top.
+  // "source" shows the entire unrotated manufacturer photograph.
+  const boards = {
+    s3: {
+      width:829, height:463, turn:90,
+      ports:[[117,462,228,206], 'Слева UART, справа USB',
+        'Для первой прошивки выберите порт UART под кнопкой BOOT. Правый порт подключён напрямую к ESP32-S3.'],
+      module:[[138,87,182,190], 'Ищите буквы S3',
+        'На крышке видно ESP32-S3-WROOM-1. У версии 1U есть разъём внешней антенны. Подсоедините её до включения.'],
+      board:[[115,33,233,627], 'Два ряда по 22 контакта',
+        'На DevKitC-1 v1.1 кнопки BOOT и RESET находятся над портами. На этой ревизии встроенный RGB-светодиод подключён к GPIO38.'],
+      source:[[0,0,829,463], 'Исходное фото Espressif',
+        'Здесь плата лежит на боку. Сверху справа виден USB, под ним — порт USB–UART. В центре отмечен RGB-светодиод.']
+    },
+    classic: {
+      width:1738, height:751, turn:-90,
+      ports:[[182,1072,425,271], 'USB между EN и BOOT',
+        'Подключите кабель к порту Micro-USB. Встроенный мост USB–UART связывает ESP32 с компьютером.'],
+      module:[[249,595,294,312], 'Ищите WROOM-32',
+        'На крышке видно ESP32-WROOM-32E. Это классическая ESP32. Суффикс E относится к версии модуля.'],
+      board:[[182,506,425,838], 'Два ряда по 19 контактов',
+        'На DevKitC V4 слева от USB расположена кнопка EN для перезапуска, справа — BOOT для входа в загрузчик.'],
+      source:[[0,0,1738,751], 'Исходное фото Espressif',
+        'Здесь USB расположен слева и обозначен цифрой 6. Цифра 4 указывает на мост USB–UART, цифра 3 — на модуль.']
+    }
+  };
+
+  function paint(node, board, part, factor, padding) {
+    const area = node.parentElement;
+    const picture = node.querySelector('img');
+    const turn = part === 'source' ? 0 : board.turn;
+    const [x,y,w,h] = board[part][0];
+    const scale = Math.min((area.clientWidth - padding)/w, (area.clientHeight - padding)/h) * factor;
+    if (scale <= 0) return;
+    node.classList.add('active');
+    node.style.width = w*scale+'px';
+    node.style.height = h*scale+'px';
+    picture.style.width = board.width*scale+'px';
+    picture.style.left = ((turn ? board.height : board.width)/2-x)*scale+'px';
+    picture.style.top = ((turn ? board.width : board.height)/2-y)*scale+'px';
+    picture.style.transform = 'translate(-50%,-50%) rotate('+turn+'deg)';
+  }
+
+  let part = 'ports';
+  const controls = document.querySelectorAll('[data-part]');
+  function cards() {
+    for (const [id,board] of Object.entries(boards)) {
+      const card = byId(id);
+      paint(card.querySelector('.crop'),board,part,window.innerWidth <= 620 ? 1 : .98,12);
+      card.querySelector('h3').textContent = board[part][1];
+      card.querySelector('.description p').textContent = board[part][2];
+    }
+  }
+  for (const button of controls) {
+    button.addEventListener('click',() => {
+      part = button.dataset.part;
+      controls.forEach(item => item.setAttribute('aria-pressed',String(item === button)));
+      cards();
+    });
+  }
+  byId('toolbox').hidden = false;
+  cards();
+
+  const viewer = byId('viewer');
+  const pan = byId('pan');
+  const steps = [1,1.5,2,3,4];
+  let current = null;
+  let level = 0;
+  function enlarge(next, center=false) {
+    if (!viewer.open || !current) return;
+    const x = center ? .5 : (pan.scrollLeft + pan.clientWidth/2) / Math.max(pan.scrollWidth,1);
+    const y = center ? .5 : (pan.scrollTop + pan.clientHeight/2) / Math.max(pan.scrollHeight,1);
+    level = Math.min(steps.length-1, Math.max(0, next));
+    byId('scale').textContent = Math.round(100*steps[level])+'%';
+    byId('minus').disabled = level===0;
+    byId('plus').disabled = level===steps.length-1;
+    paint(pan.querySelector('.crop'),current,part,steps[level],12);
+    pan.scrollLeft = x*pan.scrollWidth-pan.clientWidth/2;
+    pan.scrollTop = y*pan.scrollHeight-pan.clientHeight/2;
+    pan.style.cursor = level ? 'grab' : 'default';
+  }
+  for (const [id,board] of Object.entries(boards)) {
+    const link = byId(id).querySelector('.zoom');
+    link.addEventListener('click',event => {
+      if (typeof viewer.showModal !== 'function' || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      event.preventDefault();
+      current = board;
+      const title = byId(id+'Title').textContent + ' · ' + board[part][1];
+      byId('detailTitle').textContent = title;
+      byId('large').alt = title;
+      byId('large').src = link.href;
+      byId('full').href = link.href;
+      viewer.showModal();
+      enlarge(0,true);
+    });
+  }
+  byId('minus').onclick = () => enlarge(level-1);
+  byId('plus').onclick = () => enlarge(level+1);
+  byId('fit').onclick = () => enlarge(0,true);
+  byId('close').onclick = () => viewer.close();
+  viewer.addEventListener('keydown',event => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key==='+' || event.key==='=') enlarge(level+1);
+    else if (event.key==='-') enlarge(level-1);
+    else if (event.key==='0') enlarge(0,true);
+  });
+  let drag;
+  pan.addEventListener('pointerdown',event => {
+    if (event.pointerType!=='mouse' || event.button || !level) return;
+    pan.setPointerCapture(event.pointerId);
+    drag = [event.clientX+pan.scrollLeft,event.clientY+pan.scrollTop];
+    pan.style.cursor='grabbing';
+  });
+  pan.addEventListener('pointermove',event => {
+    if (!drag || !pan.hasPointerCapture(event.pointerId)) return;
+    pan.scrollLeft = drag[0]-event.clientX;
+    pan.scrollTop = drag[1]-event.clientY;
+  });
+  pan.addEventListener('lostpointercapture',() => {
+    drag=null;
+    pan.style.cursor = level ? 'grab' : 'default';
+  });
+  const resize = () => {cards(); enlarge(level)};
+  window.addEventListener('resize',resize);
+  if ('ResizeObserver' in window) {
+    const watch = new ResizeObserver(resize);
+    document.querySelectorAll('.stage').forEach(node => watch.observe(node));
+  }
+
+  function recommend() {
+    const model = byId('model').value;
+    const memory = byId('memory').value;
+    let result = 'Выберите семейство и память. Проверка выполняется на этой странице без подключения к устройству.';
+    if (model==='other' || memory==='other') {
+      result = 'Сверьте обозначение с паспортом платы. Эти два фото не подтверждают совместимость других моделей и вариантов памяти.';
+    } else if (model==='s3' && memory==='n16r8') {
+      result = 'Подходит FireLamp Pro, сборка esp32S3_16MiB. Для версии N16R8 оставьте GPIO35–37 свободными, они заняты памятью.';
+    } else if (model==='classic' && memory==='4') {
+      result = 'Для классической ESP32 с 4 МБ выбирайте FireLamp Lite, сборка esp32_lite. Полная сборка esp32 оставляет меньше свободного места.';
+    } else if (model==='s3' && memory==='4') {
+      result = 'Профиль Pro на 16 МБ не подходит. Перед установкой проверьте поддержку своей ревизии в документации сборки esp32S3.';
+    } else if (model==='classic' && memory==='n16r8') {
+      result = 'Данные расходятся. Ещё раз прочитайте название модуля и артикул платы. Отложите установку до уточнения модели.';
+    }
+    byId('result').textContent = result;
+  }
+  byId('model').onchange = byId('memory').onchange = recommend;
+  recommend();
+  byId('check').hidden = false;
+})();
+</script>
+</body>
+</html>

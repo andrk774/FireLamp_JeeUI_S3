@@ -47,7 +47,7 @@ final class TvCamera {
         return best;
     }
 
-    void open(SurfaceTexture output, int displayDegrees, Listener listener) {
+    void open(SurfaceTexture output, int displayDegrees, boolean lock, Listener listener) {
         final int ticket = ++generation;
         worker.post(() -> {
             release();
@@ -104,7 +104,18 @@ final class TvCamera {
                     }
                 });
                 for (int i = 0; i < 3; i++) camera.addCallbackBuffer(new byte[width * height * 3 / 2]);
-                if (ticket == generation) camera.startPreview();
+                if (ticket == generation) {
+                    camera.startPreview();
+                    if(lock)worker.postDelayed(()->{
+                        if(ticket!=generation || current==null)return;
+                        try {
+                            Camera.Parameters frozen=current.getParameters();
+                            if(frozen.isAutoExposureLockSupported())frozen.setAutoExposureLock(true);
+                            if(frozen.isAutoWhiteBalanceLockSupported())frozen.setAutoWhiteBalanceLock(true);
+                            current.setParameters(frozen);
+                        } catch(RuntimeException unsupported) { /* Keep automatic exposure. */ }
+                    },2500);
+                }
                 else release();
             } catch (IOException | RuntimeException failure) {
                 release();

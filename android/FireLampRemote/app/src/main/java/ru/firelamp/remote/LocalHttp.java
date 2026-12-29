@@ -37,6 +37,20 @@ final class LocalHttp {
         Reply(int status, String text) { this.status = status; this.text = text; }
     }
 
+    // Share only a validated local origin with the form, never the clipboard text.
+    static String copiedAddress(CharSequence text) {
+        if (text==null || text.length()>4096) return "";
+        String raw=text.toString().trim();
+        Matcher origin=Pattern.compile("(?i)^((?:https?://)?[0-9.]+(?::[0-9]+)?)(?:[/?#]|$)").matcher(raw);
+        if (!origin.find()) return "";
+        String address=origin.group(1).toLowerCase(Locale.ROOT);
+        if (!address.contains("://")) address="http://"+address;
+        try {
+            base(address);
+            return address;
+        } catch (IOException invalid) { return ""; }
+    }
+
     static URL base(String raw) throws IOException {
         URL url = target(raw, null);
         if (!"/".equals(url.getFile())) throw new IOException();

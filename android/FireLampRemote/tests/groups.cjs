@@ -1,0 +1,216 @@
+'use strict';
+const assert=require('node:assert/strict'),path=require('node:path'),{chromium}=require('playwright');
+const {fixtures}=require('./device.cjs');
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,args:['--no-sandbox']});
+ try{
+  const p=await browser.newPage({viewport:{width:340,height:810},isMobile:true,hasTouch:true});
+  const errors=[];p.on('pageerror',e=>errors.push(e.message));
+  p.setDefaultTimeout(10000);
+  await p.route('**/*',r=>{
+   const url=new URL(r.request().url());
+   if(url.host!=='app.local')return r.abort();
+   return r.fulfill({path:path.join(__dirname,'../app/src/main/assets',path.basename(url.pathname))});
+  });
+  await p.addInitScript(f=>{
+   const id=n=>String(n).repeat(24);
+   if(!localStorage['firelamp.v1']){
+    const projects=Array.from({length:4},(_,i)=>({
+     id:id(i+1),kind:'fire',name:['Кухня','Окно','Балкон','Окно 2'][i],
+     floor:i>=2?'2':'1',tags:i?'окна'.split(','):['кухня'],
+     base:'http://192.168.4.'+[21,22,23,'22:80'][i],offset:i===0?5:0,
+     widgets:[{title:'Тепло',key:'bri',min:0,max:255,type:'slider'}]
+    }));
+    projects.push({id:'demo',kind:'demo',widgets:[],name:'Демо'});
+    localStorage['firelamp.v1']=JSON.stringify({active:id(1),projects,interval:0});
+   }
+   window.links=[{slot:8,project:id(1)},{slot:11,project:id(3)}];
+   window.writes=[];window.states={};window.requested=sessionStorage.booted?'':id(2);sessionStorage.booted='yes';
+   for(const i of [21,22,23]){
+    const data=JSON.parse(JSON.stringify(f.fire));
+    data['/json/state'].bri=i===21?200:100;data['/json/state'].on=i!==22;
+    if(i===22)data['/state'].profile='FireLamp Lite';
+    window.states[i]=data;
+   }
+   window.Native={
+    brightnessKeys:value=>window.hardware=value,lockEditor:value=>window.locked=value,pulse:i=>window.pulse=i,
+    roomWidgets:()=>JSON.stringify(links),linkWidget:(n,key)=>{links.find(w=>w.slot===n).project=key;return true},
+    pinRoom:(id,title)=>{window.pinned=[id,title];return true},takeRoom:()=>{const id=requested;window.requested='';return id},
+    forgetRoom:key=>window.forgotten=key,hasSecret:()=>false,webVersion:()=>'test-build',
+    printPanel:text=>window.paperText=text,
+    request(id,method,url,body){
+     const u=new URL(url),ip=+u.hostname.split('.').pop(),s=states[ip],state=s['/json/state'];
+     let status=ip===window.offline?0:200,out=s[u.pathname];
+     if(method==='POST'){
+      const values=JSON.parse(body);writes.push({ip,values});
+      if(ip===window.refuse)status=423;
+      if(status===200){
+       for(const key of ['on','bri','nl'])if(key in values)state[key]=values[key];
+       if(values.op==='show'){s['/state'].show12=7;s['/state'].showRGB=parseInt(values.color,16)}
+      }
+      out={success:true};
+     }
+     setTimeout(()=>window.nativeResult(id,status,JSON.stringify(out||{})),0);
+    }
+   };
+  },fixtures);
+  await p.goto('https://app.local/index.html');
+  const id=n=>String(n).repeat(24);
+  const wait=selector=>p.waitForSelector(selector,{state:'attached'});
+  const tap=async key=>{
+   const ok=await p.evaluate(key=>{
+    const root=document.querySelector('#overlay').hidden?'#app':'#overlay';
+    const el=document.querySelector(root+' [data-action="'+key+'"]');
+    if(!el||el.disabled)return false;
+    el.click();return true;
+   },key);
+   assert.ok(ok,'missing action '+key+' '+errors.join(' '));
+  };
+  const g=k=>tap('group:'+k);
+  const fill=(s,v)=>p.fill(s,String(v));
+  const choose=(s,v)=>p.selectOption(s,v);
+  const put=(s,checked=true)=>p.locator(s).evaluate((el,c)=>{if(el.checked!==c)el.click()},checked);
+  const send=async()=>{await g('review');await g('send');await wait('#groupPanel [data-action="group:back"]')};
+  const read=async()=>{await g('scan');await wait('#groupOp')};
+  const shot=async label=>{
+   if(!process.env.FIRELAMP_MOBILE_SHOTS)return;
+   await p.evaluate(()=>{document.getElementById('notice').hidden=true});
+   await p.screenshot({path:path.join(__dirname,'../images/v1.6/mobile-'+label+'.png')});
+  };
+  const on=()=>wait('.online:not([disabled])');
+  const names=()=>p.evaluate(()=>JSON.parse(localStorage['firelamp.v1']).projects.map(p=>p.name));
+  const recorded=()=>p.evaluate(()=>writes.slice().sort((a,b)=>a.ip-b.ip));
+  await on();assert.equal(await p.innerText('h1'),'Окно');
+  await tap('nav:settings');await tap('roomWidgets');await shot('widgets');await tap('assist:pin:'+id(3));
+  assert.deepEqual(await p.evaluate(()=>pinned),[id(3),'Балкон']);await tap('close');
+  await tap('support');await tap('assist:web');assert.match(await p.innerText('#assistPanel'),/test-build/);await tap('close');
+  await tap('support');await tap('assist:print');await tap('assist:sendPrint');
+  assert.doesNotMatch(await p.evaluate(()=>paperText),/192\.168|Окно|Тепло/);await tap('close');
+  await tap('support');await tap('assist:swap');await put('[data-module=hx1838]');await tap('assist:compare');
+  assert.match(await p.innerText('#assistPanel'),/GPIO 27/);await put('[data-verified=hx1838]');assert.match(await p.innerText('#leftCount'),/0/);await tap('close');
+  await tap('support');await tap('assist:cases');await tap('assist:case:ir');await put('[data-task="0"]');
+  await fill('#solution','Замена батарейки');await tap('close');
+  await tap('nav:home');await tap('edit');await tap('widget:0');await choose('#accent','2');await choose('#size','1');await tap('duplicateWidget');
+  await tap('saveWidget');assert.equal(await p.getAttribute('#newControl','aria-invalid'),'true');
+  await choose('#newControl','sx');await tap('saveWidget');
+  const cloned=await p.evaluate(()=>JSON.parse(localStorage['firelamp.v1']).projects[1].widgets);
+  assert.deepEqual(cloned.map(w=>w.key),['bri','sx']);assert.equal(cloned[1].accent,2);assert.equal(cloned[1].half,1);
+  await tap('edit');await on();
+  await tap('nav:projects');await tap('groups');await choose('#filterFloor','1');await g('include');
+  assert.equal(await p.locator('[data-room]:checked').count(),2);await shot('rooms');
+  await g('comfort:'+id(1));await fill('#resident','А');await g('addBand:'+id(1));
+  assert.match(await p.innerText('#groupPanel'),/Общий диапазон/);await g('back');
+  await read();assert.match(await p.innerText('#groupPanel'),/Включено · 1 из 2/);
+  await g('compare');await shot('compare');await put('#different');assert.equal(await p.locator('.same:visible').count(),0);await g('config');
+  await choose('#groupOp','relative');await send();
+  assert.deepEqual((await recorded()).map(r=>r.values.bri),[100,50]);
+  await g('undo');await wait('#groupOp');await send();
+  assert.deepEqual(await p.evaluate(()=>[states[21]['/json/state'].bri,states[22]['/json/state'].bri]),[200,100]);
+  await g('back');await read();await choose('#groupOp','pair');
+  await fill('#pair0',30);assert.equal(await p.inputValue('#pair1'),'70');
+  await choose('#groupOp','absolute');await fill('#ceiling',32);await fill('#amount',30);
+  await p.evaluate(()=>{window.refuse=22;writes=[]});await send();
+  assert.equal((await recorded())[0].values.bri,81);
+  assert.match(await p.innerText('#groupPanel'),/HTTP 423/);
+  await p.evaluate(()=>window.refuse=null);await put('[data-retry]');await g('retry');await g('send');await wait('[data-action="group:back"]');
+  assert.deepEqual((await recorded()).map(r=>r.ip),[21,22,22]);
+  await g('back');await g('clear');await choose('#filterFloor','');await g('include');
+  assert.match(await p.innerText('#selection'),/совпадений адреса 1/);
+  await p.evaluate(()=>{window.offline=23;writes=[]});await read();
+  assert.match(await p.innerText('#groupPanel'),/Повтор адреса/);assert.match(await p.innerText('#groupPanel'),/Нет ответа в срок/);
+  await choose('#groupOp','off');await fill('#minimum',3);await g('review');await g('send');
+  assert.equal((await recorded()).length,0);await put('#proceed');await g('send');await wait('[data-action="group:back"]');
+  assert.deepEqual((await recorded()).map(r=>r.ip),[21,22]);await p.evaluate(()=>{window.offline=null;states[21]['/json/state'].on=true;writes=[]});
+  await g('back');await g('skip:'+id(3));await read();await choose('#groupOp','color');await fill('#minimum',2);await send();
+  assert.deepEqual((await recorded()).map(r=>r.ip),[21]);
+  await g('back');await g('walk');await g('done:'+id(1));assert.match(await p.innerText('#groupPanel'),/Осталось · 3/);await g('back');
+  await g('rename');await fill('#prefix','Дом');assert.match(await p.innerText('#names'),/Дом 4/);await g('applyNames');
+  assert.equal((await names())[1],'Дом 2');
+  await g('plan');
+  const png=await p.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=160;canvas.height=96;return canvas.toDataURL().split(',')[1]});
+  await p.setInputFiles('#floorImage',{name:'plan.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});await wait('#floorMap');
+  await choose('#planMode','place');await p.locator('#floorMap').click({position:{x:25,y:25}});
+  const point=await p.evaluate(()=>db.points[0].x);await choose('#assignment',id(1));await p.locator('.marker').click();
+  assert.equal(await p.evaluate(()=>db.points[0].x),point);await choose('#scalePlan','150');
+  assert.equal(await p.evaluate(()=>db.points[0].id),id(1));
+  await choose('#planMode','box');
+  await p.evaluate(()=>{
+   const el=document.querySelector('#floorMap'),b=el.getBoundingClientRect();
+   const down=new PointerEvent('pointerdown',{isPrimary:true,pointerId:1,clientX:b.left,clientY:b.top});
+   const up=new PointerEvent('pointerup',{isPrimary:true,pointerId:1,clientX:b.left+b.width/2,clientY:b.top+b.height});
+   const old=el.setPointerCapture;el.setPointerCapture=()=>{};
+   el.onpointerdown(down);el.onpointerup(up);el.setPointerCapture=old;
+  });
+  await g('back');assert.equal(await p.locator('[data-room]:checked').count(),1);
+  await tap('close');
+  await tap('cfg:'+id(1));await tap('remove:'+id(1));assert.equal(await p.locator('[data-slot]').count(),1);
+  await choose('[data-slot="8"]',id(2));await tap('delete:'+id(1));await on();
+  assert.equal(await p.evaluate(()=>links[0].project),id(2));assert.equal(await p.evaluate(()=>links[1].project),id(3));
+  await tap('nav:projects');await tap('open:'+id(3));await on();
+  await p.evaluate(()=>{window.requested=links[0].project;window.openRequestedRoom()});await on();
+  assert.equal(await p.innerText('h1'),'Дом 2');
+  await p.reload();await on();await tap('nav:settings');await tap('support');await tap('assist:cases');await tap('assist:case:ir');
+  assert.equal(await p.inputValue('#solution'),'Замена батарейки');assert.ok(await p.isChecked('[data-task="0"]'));
+  // Simulated and actual execution both use the same branch interpreter.
+  await tap('close');await tap('nav:home');await on();
+  const r=k=>tap('routine:'+k);
+  const done=()=>wait('#trace + [data-action="routine:editor"]');
+  const title=()=>p.innerText('#trace');
+  await tap('routines');await r('template');
+  await fill('#templateLevel',40);await r('create');await r('conditions');
+  await choose('#powerCond','on');await fill('#threshold',25);await fill('#tempCond',22);
+  await r('apply');await r('add:no');await choose('#kind','power');await choose('#val','no');await r('commit');
+  await shot('routine');await r('trial');await fill('#tryTemp',30);await fill('#tryLevel',10);await r('simulate');await done();
+  assert.match(await title(),/Иначе/);assert.match(await title(),/Выключено/);
+  await r('editor');await r('conditions');await choose('#logic','any');await r('apply');await r('trial');
+  await fill('#tryTemp',30);await fill('#tryLevel',55);await r('simulate');await done();
+  await shot('trial');assert.match(await title(),/Тогда/);assert.match(await title(),/яркость 40%/);
+  assert.deepEqual(await recorded(),[]);
+  await r('editor');await r('add:yes');await choose('#kind','gate');await choose('#reaction','no');await fill('#comment','Проверка');await r('commit');
+  await r('up:yes2');await r('trial');await put('#tryAgree',false);await r('simulate');await done();
+  assert.match(await title(),/Отказ/);assert.match(await title(),/Выключено/);
+  await r('editor');await r('pause:yes1');await r('add:yes');await choose('#kind','wait');await fill('#val',90);await fill('#delay',2);await r('commit');
+  await r('trial');await fill('#tryFrom',3);await r('simulate');await done();assert.match(await title(),/Истекло время ожидания/);assert.doesNotMatch(await title(),/Общая яркость/);
+  await r('editor');await r('save');
+  const sourceId=await p.evaluate(()=>current.programs[0].id);
+  await r('new');await r('add:yes');await choose('#kind','call');await r('commit');await r('save');
+  await r('edit:'+sourceId);assert.match(await p.innerText('#routinePanel'),/Используется/);
+  await r('add:yes');await choose('#kind','call');await r('commit');assert.match(await p.innerText('.alert'),/Вечер → Вечер/);
+  await r('home');await r('edit:'+sourceId);await r('conditions');
+  await p.evaluate(()=>{window.clockText=Date.prototype.toTimeString;Date.prototype.toTimeString=()=>'19:35:00'});
+  await fill('#hour','19:35');await r('apply');await r('save');
+  await r('edit:'+sourceId);await r('schedule');await r('week');
+  assert.match(await p.innerText('#tick'),/Пробный запуск/);assert.deepEqual(await recorded(),[]);
+  await r('cancel');await p.evaluate(()=>{Date.prototype.toTimeString=window.clockText});await r('home');await r('record');await tap('level');await fill('#level',25);await tap('setLevel');await on();await tap('routine:finish');
+  assert.match(await p.innerText('#routinePanel'),/Яркость 25%/);
+  await r('real');await r('execute');await done();
+  assert.match(await title(),/Готово/);assert.deepEqual((await recorded()).map(c=>c.values.bri),[64,64]);
+  await r('editor');await r('home');await tap('close');
+  await tap('nav:projects');await tap('open:demo');await tap('edit');await tap('add');await tap('pin:slider');
+  await fill('#min',-15);await fill('#max',80);await choose('#accent','3');await tap('saveWidget');
+  await tap('widget:0');await tap('duplicateWidget');assert.equal(await p.inputValue('#channel'),'');
+  await fill('#channel',0);await tap('saveWidget');assert.equal(await p.getAttribute('#channel','aria-invalid'),'true');
+  await fill('#channel',25);await tap('saveWidget');
+  assert.deepEqual(await p.evaluate(()=>current.widgets.map(w=>[w.key,w.min,w.max,w.accent])),[['V0',-15,80,3],['V25',-15,80,3]]);
+  await tap('edit');await tap('nav:settings');await tap('comfort:settings');
+  for(const setting of ['large','contrast','steps','keys','lock','side','left','marks','vibrate','delay'])await put('#pref-'+setting);
+  await tap('comfort:save');await tap('nav:home');
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await tap('comfort:clean');assert.ok(await p.isHidden('nav'));await tap('comfort:clean');
+  await tap('edit');assert.ok(await p.evaluate(()=>window.locked));await tap('down:0');
+  await tap('comfort:compare');await tap('comfort:draft');
+  assert.deepEqual(await p.evaluate(()=>current.widgets.map(w=>w.key)),['V0','V25']);
+  await tap('comfort:resume');await tap('edit');assert.deepEqual(await p.evaluate(()=>current.widgets.map(w=>w.key)),['V25','V0']);
+  await tap('nav:projects');await tap('open:'+id(2));await on();
+  assert.ok(await p.evaluate(()=>window.hardware));const beforeKey=await p.evaluate(()=>data.bri);await p.evaluate(()=>window.lampKey(1));await on();
+  assert.equal(await p.evaluate(()=>writes.at(-1).values.bri),beforeKey+13);
+  await tap('nav:settings');assert.equal(await p.evaluate(()=>window.hardware),false);
+  await tap('nav:projects');await tap('new');await tap('wizard:start');await fill('#roomName','Кабинет');
+  await tap('wizard:next');await put('[data-option="studio"]');await tap('wizard:next');await p.reload();await wait('#wizard');
+  assert.match(await p.innerText('#wizard'),/Кабинет/);assert.match(await p.innerText('#wizard'),/Цвет/);
+  await tap('wizard:back');assert.ok(await p.isChecked('[data-option="studio"]'));await tap('wizard:discard');
+  assert.ok(await p.evaluate(()=>!db.setup));
+  assert.deepEqual(errors,[]);
+  console.log('Room controls OK. Native mocks, reassignment, copies, groups, deduplication, readback, consent, retry, restoration, plan and offline help.');
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

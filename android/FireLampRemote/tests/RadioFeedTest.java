@@ -32,6 +32,16 @@ public final class RadioFeedTest {
     private static void endpoints() throws Exception {
         URL secure = RadioFeed.endpoint("https://station.invalid:8443/live?channel=2");
         URL plain = RadioFeed.endpoint("http://station.invalid/path");
+        RadioFeed.Backup pair = new RadioFeed.Backup(plain, secure.toString(), false);
+        require(pair.select(plain) == plain);
+        require(pair.advance() && pair.used() && pair.select(plain).getHost().equals(secure.getHost()));
+        require(pair.select(plain).toString().equals(secure.toString()) && !pair.advance());
+        require(!new RadioFeed.Backup(plain, null, false).advance());
+        reject(() -> new RadioFeed.Backup(secure, plain.toString(), false));
+        reject(() -> new RadioFeed.Backup(secure, secure.toString(), false));
+        reject(() -> new RadioFeed.Backup(secure, "https://127.0.0.1:8000/a", true));
+        require(RadioFeed.gain(0, 6)==0 && RadioFeed.gain(100, 6)==1);
+        require(Math.abs(RadioFeed.gain(50, -6)-0.25)<0.002);
         require(RadioFeed.redirect(plain, secure.toString()).getProtocol().equals("https"));
         require(RadioFeed.redirect(secure, "/next").getPath().equals("/next"));
         require(RadioFeed.redirect(secure, "//other.invalid/audio").getHost().equals("other.invalid"));
@@ -99,6 +109,12 @@ public final class RadioFeedTest {
     }
 
     public static void main(String[] args) throws Exception {
+        RadioFeed.Retry disabled = new RadioFeed.Retry(0, 10);
+        require(disabled.nextDelay() == -1);
+        RadioFeed.Retry twice = new RadioFeed.Retry(2, 3);
+        require(twice.nextDelay() == 3000 && twice.nextDelay() == 3000 && twice.nextDelay() == -1);
+        try { new RadioFeed.Retry(5, 10); throw new AssertionError(); }
+        catch (IllegalArgumentException ok) { }
         endpoints();
         icy();
         cache();

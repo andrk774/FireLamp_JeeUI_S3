@@ -1,0 +1,9 @@
+<resources>
+    <style name="WristTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">#080F16</item>
+        <item name="android:statusBarColor">#080F16</item>
+        <item name="android:navigationBarColor">#080F16</item>
+        <item name="android:colorAccent">#69E4C4</item>
+    </style>
+</resources>

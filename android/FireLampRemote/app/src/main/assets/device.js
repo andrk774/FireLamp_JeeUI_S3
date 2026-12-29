@@ -2,6 +2,7 @@
   'use strict';
 
   const controls = new WeakMap();
+  const profiles = new WeakMap();
   function check(ok, message) {
     if (!ok) throw new Error(message || 'Неверный ответ устройства');
   }
@@ -67,6 +68,7 @@
         }
       }
     }
+    profiles.set(p, Object.fromEntries(['profile','fw','studio','clock_s','mic','width','height','bright','brtscale','engine_bri','current_limited'].map(k=>[k,native[k]])));
     controls.set(p, cache);
     return state;
   }
@@ -80,6 +82,7 @@
       case 'on':
         check(typeof value === 'boolean' || integer(value, 1), invalid);
         command.on = Boolean(value);
+        if(command.on && integer(p.firstLimit,100) && p.firstLimit>0)command.bri=Math.floor(p.firstLimit*255/100);
         break;
       case 'bri':
         check(integer(value, 255), invalid);
@@ -224,5 +227,5 @@
     }
     return {count:info.leds.count, realtime};
   }
-  root.Device = Object.freeze({read, effects, write, tvInfo});
+  root.Device = Object.freeze({read, effects, write, tvInfo, profile:p=>profiles.get(p)||{}});
 })(typeof window === 'undefined' ? globalThis : window);

@@ -1,8 +1,16 @@
 # FireLamp Pro · ESP32-S3 N16R8
 
+[Локальные проверки](doc/CHECKS-16.md) · [Что изменилось и как обновиться](doc/UPDATE-16.md) · [Проверка 1 000 предложений](doc/ROADMAP-1000.md)
+
+[Мастерская света](doc/WORKSHOP.md) · [254 макета](doc/balcony/STUDIO.md) · [Календарь и расписания](doc/CALENDAR.md) · [Проверка комплекта](doc/REPAIR.md)
+
+[Подсветка ТВ](doc/TV-BENCH.md) · [Диагностика](doc/PERFORMANCE.md) · [Семейная панель](extra/family/README.md) · [Стенд датчиков](doc/FIELDDECK.md) · [Локальный шлюз MQTT](extra/gateway/README.md) · [DDP, sACN и Art-Net](doc/PIXEL-RELAY.md) · [Проверка сборок](doc/VALIDATION.md)
+
+[Фотографии разъёмов](doc/board-photos/) · [Резервная панель Pro](doc/REPAIR.md) · [Стенд пикселей](doc/PIXELDECK.md) · [Рендер и датчики](extra/FrameLab/) · [Сравнение ИК](extra/IrBench/)
+
 [Цветные схемы подключения](doc/wiring/) · [ИК-пульты и обучение HX1838](doc/IR.md)
 
-[FireLamp Remote 1.4 для Android](android/FireLampRemote/) · [Пиксельный экран и игры](doc/POCKET.md) · [Галерея](android/FireLampRemote/images/) · [Лента на балконе и гирлянда на окне](doc/BALCONY.md)
+[FireLamp Remote 1.6 для Android](android/FireLampRemote/) · [Экспериментальная плитка Wear OS](android/FireLampWrist/) · [Пиксельный экран и игры](doc/POCKET.md) · [Галерея](android/FireLampRemote/images/) · [Лента на балконе и гирлянда на окне](doc/BALCONY.md)
 
 <p>
   <a href="android/FireLampRemote/"><img src="android/FireLampRemote/images/v1.2/home.png" alt="Пульт FireLamp Remote" width="168"></a>

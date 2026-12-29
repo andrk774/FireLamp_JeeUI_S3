@@ -1,0 +1,31 @@
+plugins {
+    id 'com.android.application' version '8.7.3' apply false
+}
+subprojects {
+    apply plugin: 'com.android.application'
+    android {
+        namespace 'ru.firelamp.wrist'
+        compileSdk 35
+        buildToolsVersion '35.0.0'
+        defaultConfig {
+            applicationId 'ru.firelamp.wrist'
+            minSdk 26
+            targetSdk 35
+            versionCode project.name == 'watch' ? 101 : 100
+            versionName '1.0'
+        }
+        sourceSets {
+            main.java.srcDir '../shared/src/main/java'
+            main.res.srcDir '../shared/src/main/res'
+            test.java.srcDir '../shared/src/test/java'
+        }
+        compileOptions {
+            sourceCompatibility JavaVersion.VERSION_17
+            targetCompatibility JavaVersion.VERSION_17
+        }
+    }
+    dependencies {
+        implementation 'com.google.android.gms:play-services-wearable:19.0.0'
+        testImplementation 'junit:junit:4.13.2'
+    }
+}

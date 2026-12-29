@@ -1,0 +1,89 @@
+# Package for Home Assistant. Replace example entity IDs before enabling.
+script:
+  flgw_emit:
+    mode: queued
+    max: 20
+    sequence:
+      - action: mqtt.publish
+        data:
+          topic: "flgw/desk/in/{{ adapter }}"
+          qos: 1
+          retain: false
+          payload: >-
+            {{ dict(client='ha', source='ha',
+                    id=((as_timestamp(now()) * 1000000) | int | string),
+                    ts=(as_timestamp(now()) | int), ttl=30, data=packet) | to_json }}
+
+automation:
+  - id: flgw_player
+    alias: FireLamp player
+    triggers:
+      - trigger: state
+        entity_id: media_player.living_room
+        to: ["playing", "paused", "idle"]
+    actions:
+      - action: script.flgw_emit
+        data:
+          adapter: media
+          packet: "{{ dict(state=trigger.to_state.state) }}"
+  - id: flgw_meter
+    alias: FireLamp meter
+    triggers:
+      - trigger: time_pattern
+        seconds: "/30"
+    actions:
+      - repeat:
+          for_each:
+            - { sensor: sensor.washer_watts, adapter: washer, key: watts }
+            - { sensor: sensor.inverter_grid_watts, adapter: grid, key: watts }
+            - { sensor: sensor.lamp_total_wh, adapter: energy, key: wh }
+            - { sensor: sensor.charging_waiting, adapter: queue, key: count }
+            - { sensor: sensor.open_tasks, adapter: tasks, key: count }
+          sequence:
+            - if:
+                - condition: template
+                  value_template: "{{ is_number(states(repeat.item.sensor)) }}"
+              then:
+                - action: script.flgw_emit
+                  data:
+                    adapter: "{{ repeat.item.adapter }}"
+                    packet: "{{ { repeat.item.key: states(repeat.item.sensor) | int } }}"
+  - id: flgw_button
+    alias: FireLamp Zigbee
+    triggers:
+      - trigger: mqtt
+        topic: zigbee2mqtt/wall/action
+    conditions:
+      - condition: template
+        value_template: "{{ trigger.payload in ['single', 'double', 'hold'] }}"
+    actions:
+      - action: script.flgw_emit
+        data:
+          adapter: zigbee
+          packet: "{{ dict(device='wall', action=trigger.payload) }}"
+
+# Optional virtual light for an external HA-to-Matter bridge. Uses optimistic state.
+template:
+  - light:
+      - name: FireLamp Desk
+        unique_id: flgw_desk_color_light
+        turn_on:
+          - action: script.flgw_emit
+            data:
+              adapter: matter
+              packet: { "on": true }
+        turn_off:
+          - action: script.flgw_emit
+            data:
+              adapter: matter
+              packet: { "on": false }
+        set_level:
+          - action: script.flgw_emit
+            data:
+              adapter: matter
+              packet: "{{ {'on': brightness > 0, 'level': (brightness * 254 / 255) | round | int} }}"
+        set_rgb:
+          - action: script.flgw_emit
+            data:
+              adapter: matter
+              packet: "{{ {'on': true, 'rgb': [r, g, b]} }}"

@@ -24,3 +24,60 @@ def run():
     else: raise AssertionError()
     print('Sunset, polar day, priority, vacation, DST, sleep stages and schema passed')
 if __name__=='__main__':run()
+
+def extended():
+    from care_calendar import reminders
+    D=dt.date.fromisoformat
+    cfg={'zone':'Europe/Berlin'}
+    def events(date='2026-06-22',days=1,**rule):
+        cfg['rules']=[{'at':'08:30','effect':2,'level':10,**rule}]
+        return list(clock.timeline(cfg,D(date),days).values())
+    assert events('2026-10-25',at='02:30',fold=1)[0]['time'].endswith('+01:00')
+    assert events('2026-10-25',at='02:30')[0]['time'].endswith('+02:00')
+    report=clock.audit(cfg,2026)
+    assert len(report['issues'])==2 and report['events']==364
+    assert [e['time'][5:10] for e in events('2027-02-27',6,shift=['2027-02-27',2,2])]==['02-27','02-28','03-03','03-04']
+    cfg['except']=['2026-06-30','2028-02-29']
+    assert events(days=9,lastWorking=True)[0]['time'].startswith('2026-06-29')
+    assert clock.audit(cfg,2028)['days']==366
+    assert [e['time'][8:10] for e in events('2026-06-24',6,weekly=2)]==['29']
+    cfg.update(latitude=87,longitude=10)
+    assert events(at='dusk',fallback='19:15')[0]['time'][11:16]=='19:15'
+    cfg.update(latitude=52.52,longitude=13.41)
+    assert '22:1' in events(at='dusk')[0]['time'] or '22:2' in events(at='dusk')[0]['time']
+    assert events(at='window',bearing=180,radius=10) and not events(at='window',bearing=0,radius=10)
+    cfg.update(anchors={'night':'00:15'},bellDays={'2026-06-22':'short'},bells={'short':['07:00','08:00'],'normal':['07:00','08:15']})
+    assert events(at='@night',offset=-30)[0]['time'][11:16]=='23:45'
+    assert [e['time'][11:16] for e in events(days=2,at='lesson',lesson=2)]==['08:00','08:15']
+    windows=[['Europe/Berlin','09:30','10:00'],['UTC','07:40','08:10']]
+    assert not events(allowed=windows,maxWait=69)
+    assert events(allowed=windows,maxWait=70)[0]['time'][11:16]=='09:40'
+    assert not events(allowed=windows+[['UTC','12:00','13:30']],maxWait=720)
+    sample=events(at='random',window=['08:15','08:50'])
+    assert sample==events(at='random',window=['08:15','08:50']) and '08:15'<=sample[0]['time'][11:16]<='08:50'
+    assert [e['cmd'] for e in events(days=3,replace={'from':'2026-06-23','through':'2026-06-23','rule':{'at':'12:00','off':True}})].count('off')==1
+    cfg['rules']=[dict(at='22:00',effect=2,level=10,fade=[[20,0]]),dict(at='22:15',effect=3,level=8)]
+    assert len(clock.timeline(cfg,D('2026-06-22')))==2
+    assert events(at='23:45',dates=['2026-06-20'],offset=30,fade=[[1440,0]])[0]['cmd']=='off'
+    ics='''BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:a
+DTSTART:20260101T091500
+SUMMARY:Полив
+RRULE:FREQ=WEEKLY;COUNT=6
+EXDATE:20260108T091500
+END:VEVENT
+BEGIN:VEVENT
+UID:a
+RECURRENCE-ID:20260122T091500
+STATUS:CANCELLED
+END:VEVENT
+END:VCALENDAR'''
+    assert [e['time'][8:10] for e in reminders(ics,'2026-01')]==['01','15','29']
+    for bad in ['WEEKLY;INTERVAL=0','MONTHLY','WEEKLY;BYDAY=WE']:
+        try: reminders(ics.replace('WEEKLY',bad),'2026-01')
+        except ValueError: pass
+        else: raise AssertionError(bad)
+    print('Calendar and solar rules, ICS, collision cancellation, annual and DST previews passed')
+
+if __name__=='__main__': extended()

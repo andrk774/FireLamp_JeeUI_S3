@@ -38,10 +38,11 @@ public final class RadioService extends Service {
     private static RadioService instance;
 
     static final class Levels {
-        final int volume, bass, mid, treble;
-        Levels() { volume = 25; bass = mid = treble = 0; }
+        final int volume, bass, mid, treble, trim;
+        Levels() { volume = 25; bass = mid = treble = trim = 0; }
         Levels(JSONObject input) throws JSONException {
             volume = number(input, "volume", 0, 100);
+            trim = input.has("trim") ? number(input, "trim", -12, 6) : 0;
             bass = number(input, "bass", -12, 12);
             mid = number(input, "mid", -12, 12);
             treble = number(input, "treble", -12, 12);
@@ -68,6 +69,14 @@ public final class RadioService extends Service {
         final int index;
         final String name, error;
         final URL url;
+        final RadioFeed.Backup backup;
+        volatile RadioFeed stream;
+        volatile long started, connected, playing;
+        volatile boolean stopAfterTitle, buffering, retrying;
+        String meter = "";
+        RadioFeed.Retry retries;
+        boolean lighter;
+        volatile int pauses;
         final boolean catalog;
         volatile String state, title = "";
         volatile boolean eq;
@@ -78,7 +87,7 @@ public final class RadioService extends Service {
             this.levels = levels;
             this.index = index;
             this.error = error;
-            url = null;
+            url = null; backup = null;
             catalog = false;
             name = "";
             state = error.isEmpty() ? "stopped" : "error";
@@ -92,6 +101,13 @@ public final class RadioService extends Service {
                 throw new JSONException("catalog");
             catalog = input.optBoolean("catalog", false);
             if (catalog) PublicHttp.host(url);
+            if (input.has("backup") && !(input.get("backup") instanceof String))
+                throw new JSONException("backup");
+            meter = input.optString("meter", "");
+            retries = new RadioFeed.Retry(input.has("retry") ? number(input, "retry", 0, 4) : 0,
+                    input.has("interval") ? number(input, "interval", 3, 60) : 10);
+            lighter = input.optBoolean("lighter", false) && input.has("backup");
+            backup = new RadioFeed.Backup(url, input.has("backup") ? input.getString("backup") : null, catalog);
             String label = RadioFeed.display(input.getString("name"));
             name = label.isEmpty() ? "Интернет-радио" : label;
             index = number(input, "index", 0, 100000);
@@ -107,10 +123,17 @@ public final class RadioService extends Service {
         // ok=false to keep its previous selection and stop control in this case.
         String json(String rejection) {
             Levels l = levels;
+            RadioFeed feed = stream;
+            long age = SystemClock.elapsedRealtime() - connected;
+            long bytes = feed == null ? 0 : feed.end;
             try {
-                return new JSONObject().put("ok", rejection == null).put("state", state).put("station", name)
+                return RadioMetrics.append(new JSONObject()).put("ok", rejection == null).put("state", state).put("station", name)
                         .put("title", title).put("error", rejection == null ? error : rejection).put("index", index)
-                        .put("volume", l.volume).put("bass", l.bass).put("mid", l.mid)
+                        .put("connectMs", connected > 0 ? connected - started : -1)
+                        .put("bufferMs", playing > 0 ? playing - connected : -1)
+                        .put("pauses", pauses).put("audioBytes", bytes).put("mbPerHour", age >= 15000 ? Math.round(bytes * 3.6 / age) : 0)
+                        .put("buffering", buffering).put("recovering", retrying).put("stopAfterTitle", stopAfterTitle)
+                        .put("usingBackup", backup != null && backup.used()).put("volume", l.volume).put("bass", l.bass).put("mid", l.mid)
                         .put("treble", l.treble).put("eq", eq)
                         .put("sleepLeftSec", Math.max(0, until - SystemClock.elapsedRealtime() + 999) / 1000)
                         .toString();
@@ -119,23 +142,43 @@ public final class RadioService extends Service {
     }
 
     static synchronized String command(Context context, String raw, boolean visible) {
+        RadioMetrics.init(context);
         Track previous = current;
         try {
             if (raw == null || raw.length() > 2048) throw new JSONException("size");
             JSONObject input = new JSONObject(raw);
             switch (input.getString("op")) {
                 case "status": return previous.json();
+                case "diagnostics":
+                    if (!visible || !(input.opt("enabled") instanceof Boolean))
+                        return previous.json("Откройте настройки радио");
+                    RadioMetrics.configure(input.getBoolean("enabled"));
+                    return previous.json();
                 case "stop":
                     current = new Track(previous.levels, previous.index, "");
                     MAIN.post(() -> {
                         if (instance != null && current.url == null) instance.finishPlayback();
                     });
                     break;
+                case "finishSong":
+                    if (previous.url == null || !"playing".equals(previous.state))
+                        return previous.json("Сначала запустите станцию");
+                    previous.stopAfterTitle = !previous.stopAfterTitle;
+                    if (previous.stopAfterTitle && previous.until == 0) {
+                        previous.until = SystemClock.elapsedRealtime() + 30 * 60000L;
+                        MAIN.post(() -> {
+                            if (instance != null && instance.owns(previous)) instance.setTimer();
+                        });
+                    }
+                    break;
                 case "settings":
                     Levels levels = new Levels(input);
                     long until = deadline(input, previous.until);
                     previous.levels = levels;
-                    if (previous.url != null) previous.until = until;
+                    if (previous.url != null) {
+                        previous.until = until;
+                        if (until == 0) previous.stopAfterTitle = false;
+                    }
                     MAIN.post(() -> {
                         if (instance != null && instance.owns(previous)) instance.applySettings();
                     });
@@ -170,7 +213,13 @@ public final class RadioService extends Service {
     private Track owned;
     private int lastStartId;
     private boolean audible;
-    private final Runnable timeout = () -> end("Истекло время подключения к станции");
+    private final Runnable timeout = () -> failStream(owned, "Истекло время подключения к станции");
+    private final Runnable reconnect = () -> {
+        if (owns(owned)) {
+            if (owned.until != 0 && owned.until <= SystemClock.elapsedRealtime()) end("");
+            else startStream(owned);
+        }
+    };
     private final Runnable focusTimeout = () -> end("");
     private final Runnable sleep = () -> end("");
     private final Runnable notifyChanges = () -> {
@@ -233,40 +282,97 @@ public final class RadioService extends Service {
             finishPlayback();
             return START_NOT_STICKY;
         }
+        startStream(track);
+        return START_NOT_STICKY;
+    }
+
+    // Do not fall back on a stop, lost focus or sleep. Keep the original deadline
+    // across all attempts and discard pending callbacks on the old player.
+    private void failStream(Track track, String message) {
+        if (!owns(track)) return;
+        if (focus != null && !audible) { end(message); return; }
+        RadioMetrics.event(track.meter, track.backup.used(), "failed", 0);
+        // An explicit backup is tried immediately. Extra attempts are optional and bounded.
+        int delay = track.backup.advance() ? 0 : track.retries.nextDelay();
+        if (delay < 0) { end(message); return; }
+        if (track.until != 0 && track.until <= SystemClock.elapsedRealtime()) {
+            end("");
+            return;
+        }
+        release();
+        track.connected = track.playing = 0;
+        track.stream = null;
+        track.pauses = 0;
+        track.title = "";
+        track.state = "connecting";
+        track.eq = false;
+        track.buffering = false;
+        track.retrying = true;
+        owned = track;
+        setTimer();
+        MAIN.postDelayed(reconnect, delay);
+        refreshNotification();
+    }
+
+    private void startStream(final Track track) {
         session.setActive(true);
+        track.started = SystemClock.elapsedRealtime();
         player = new RadioPlayer(media, MAIN, new RadioPlayer.Events() {
+            @Override public void connected(RadioFeed stream) {
+                if (!owns(track)) return;
+                track.connected = SystemClock.elapsedRealtime();
+                track.stream = stream;
+            }
+            @Override public void buffering(boolean waiting) {
+                if (!owns(track) || !audible || waiting == track.buffering) return;
+                track.buffering = waiting;
+                if (!waiting) return;
+                RadioMetrics.event(track.meter, track.backup.used(), "pauses", 0);
+                ++track.pauses;
+                if (track.lighter && !track.backup.used() && track.pauses >= 3)
+                    failStream(track, "Частые остановки потока");
+            }
             @Override public void ready() {
                 if (owns(track)) requestFocus(track);
             }
             @Override public void playing(boolean available) {
                 if (!owns(track) || !audible) return;
                 MAIN.removeCallbacks(timeout);
+                if (track.playing == 0) {
+                    track.playing = SystemClock.elapsedRealtime();
+                    RadioMetrics.event(track.meter, track.backup.used(), "starts", track.playing - track.started);
+                }
+                track.retrying = false;
                 track.eq = available;
                 track.state = "playing";
                 refreshNotification();
             }
             @Override public void title(String title) {
                 if (owns(track)) {
+                    if (track.stopAfterTitle && !track.title.isEmpty() && !title.equals(track.title) && !title.isEmpty()) {
+                        end("");
+                        return;
+                    }
                     track.title = title;
                     refreshNotification();
                 }
             }
             @Override public void failure(String message) {
-                if (owns(track)) end(message);
+                failStream(track, message);
             }
         });
         MAIN.postDelayed(timeout, 30000);
         setTimer();
-        player.prepare(getApplicationContext(), track.url, track.catalog);
-        return START_NOT_STICKY;
+        player.prepare(getApplicationContext(), track.backup.select(track.url), track.catalog);
     }
 
     private void requestFocus(Track track) {
+        final RadioPlayer source = player;
         focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
                 .setAudioAttributes(RadioPlayer.ATTRIBUTES)
                 .setWillPauseWhenDucked(true)
                 .setOnAudioFocusChangeListener(change -> {
-                    if (!owns(track)) return;
+                    if (!owns(track) || source != player) return;
                     switch (change) {
                         case AudioManager.AUDIOFOCUS_GAIN:
                             audible = true;
@@ -365,6 +471,7 @@ public final class RadioService extends Service {
     }
 
     private void release() {
+        MAIN.removeCallbacks(reconnect);
         MAIN.removeCallbacks(timeout);
         MAIN.removeCallbacks(focusTimeout);
         MAIN.removeCallbacks(sleep);

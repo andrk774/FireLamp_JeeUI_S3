@@ -1,0 +1,20 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-feature android:name="android.hardware.type.watch" android:required="false"/>
+    <application android:label="FireLamp Wrist" android:icon="@drawable/ic_wrist"
+        android:theme="@style/WristTheme" android:allowBackup="false"
+        android:usesCleartextTraffic="true">
+        <activity android:name=".PhoneActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <service android:name=".LampBridge" android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.REQUEST_RECEIVED"/>
+                <data android:scheme="wear" android:host="*" android:path="/firelamp/power/v1"/>
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

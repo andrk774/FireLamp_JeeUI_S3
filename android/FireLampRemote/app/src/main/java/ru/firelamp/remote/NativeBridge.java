@@ -39,6 +39,210 @@ public final class NativeBridge {
         deadlines.setRemoveOnCancelPolicy(true);
     }
 
+    // Only the public GeoNames table is readable. Asset paths never come from JS.
+    @JavascriptInterface public String cityRows(int offset, int size) {
+        if (closed || offset < 0 || size < 1 || size > 262144) return "";
+        try (android.content.res.AssetFileDescriptor fd = app.getAssets().openFd("cities.dat")) {
+            if (offset > fd.getLength() - size) return "";
+            try (java.io.InputStream input = fd.createInputStream()) {
+                for (long remaining = offset; remaining > 0;) {
+                    long skipped = input.skip(remaining);
+                    if (skipped <= 0) return "";
+                    remaining -= skipped;
+                }
+                byte[] block = new byte[size];
+                new java.io.DataInputStream(input).readFully(block);
+                return new String(block, java.nio.charset.StandardCharsets.UTF_8);
+            }
+        } catch (IOException error) { return ""; }
+    }
+
+    @JavascriptInterface public String pastedAddress() {
+        if (closed || !windowFocused) return "";
+        try {
+            android.content.ClipboardManager manager=app.getSystemService(android.content.ClipboardManager.class);
+            android.content.ClipData clip=manager==null ? null : manager.getPrimaryClip();
+            return clip==null || clip.getItemCount()==0 ? "" : LocalHttp.copiedAddress(clip.getItemAt(0).getText());
+        } catch (SecurityException denied) { return ""; }
+    }
+
+    @JavascriptInterface public int toastDuration() {
+        if (android.os.Build.VERSION.SDK_INT>=29) {
+            android.view.accessibility.AccessibilityManager manager=
+                    app.getSystemService(android.view.accessibility.AccessibilityManager.class);
+            if (manager!=null)
+                return manager.getRecommendedTimeoutMillis(3500,
+                        android.view.accessibility.AccessibilityManager.FLAG_CONTENT_TEXT);
+        }
+        return 3500;
+    }
+
+    volatile boolean lampKeys;
+    @JavascriptInterface public void brightnessKeys(boolean enabled){
+        lampKeys=enabled&&!closed;
+    }
+    @JavascriptInterface public void lockEditor(boolean lock){
+        view.post(()->{
+            if(closed||!(view.getContext() instanceof MainActivity))return;
+            MainActivity host=(MainActivity)view.getContext();
+            host.setRequestedOrientation(lock?android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LOCKED:
+                    android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+        });
+    }
+    @JavascriptInterface public void pulse(int tone){
+        view.post(()->{
+            if(closed||!view.hasWindowFocus())return;
+            int feedback=android.view.HapticFeedbackConstants.CLOCK_TICK;
+            if(tone==1)feedback=android.view.HapticFeedbackConstants.VIRTUAL_KEY;
+            if(tone==2)feedback=android.view.HapticFeedbackConstants.LONG_PRESS;
+            if(tone==3)feedback=android.os.Build.VERSION.SDK_INT>=30?
+                    android.view.HapticFeedbackConstants.REJECT:android.view.HapticFeedbackConstants.KEYBOARD_TAP;
+            view.performHapticFeedback(feedback);
+        });
+    }
+    private String requestedRoom="";
+
+    synchronized void openRoom(Intent intent){
+        try{requestedRoom=RoomWidget.target(app,intent);}
+        catch(RuntimeException malformed){requestedRoom="invalid";}
+    }
+    @JavascriptInterface public synchronized String takeRoom(){
+        String id=requestedRoom;
+        requestedRoom="";
+        return id;
+    }
+    @JavascriptInterface public String roomWidgets(){
+        return closed?"[]":RoomWidget.list(app);
+    }
+    @JavascriptInterface public boolean linkWidget(int slot,String id,String title){
+        return !closed && windowFocused && RoomWidget.bind(app,slot,id,title);
+    }
+    @JavascriptInterface public boolean pinRoom(String id,String title){
+        try{return !closed && windowFocused && RoomWidget.pin(app,id,title);}
+        catch(RuntimeException unavailable){return false;}
+    }
+    @JavascriptInterface public void forgetRoom(String id){
+        try{if(!closed&&windowFocused)RoomWidget.forget(app,id);}
+        catch(RuntimeException ignored){}
+    }
+    @JavascriptInterface public void reportRoom(String id,String name,boolean on,int bri){
+        if(!closed)RoomWidget.report(app,id,name,on,bri,0);
+    }
+    @JavascriptInterface public void widgetStatus(String id,String name,boolean on,int bri,int minutes){
+        try{if(!closed)RoomWidget.report(app,id,name,on,bri,minutes);}catch(RuntimeException ignored){}
+    }
+    @JavascriptInterface public void widgetOffline(String id){
+        try{if(!closed)RoomWidget.offline(app,id);}catch(RuntimeException ignored){}
+    }
+    @JavascriptInterface public boolean widgetOptions(String id,String name,String levels,String shade,boolean enabled,boolean dynamic){
+        try{return !closed&&windowFocused&&RoomWidget.configure(app,id,name,levels,shade,enabled,dynamic);}
+        catch(RuntimeException ex){return false;}
+    }
+    @JavascriptInterface public boolean controlShortcut(String id,String name,String op,boolean pinned){
+        try{
+            if(closed||!windowFocused)return false;
+            if("clear".equals(op)){RoomWidget.clear(app,id);return true;}
+            return RoomWidget.shortcut(app,id,name,op,pinned);
+        }catch(RuntimeException ex){return false;}
+    }
+    private final VoiceInput voice=new VoiceInput();
+    @JavascriptInterface public boolean hasLocalVoice(){return !closed&&VoiceInput.available(app);}
+    @JavascriptInterface public void voiceInput(String token){
+        if(closed||token==null||token.length()>24)return;
+        view.post(()->{
+            if(closed)return;
+            if(token.isEmpty()){voice.close();return;}
+            if(windowFocused)voice.begin((MainActivity)view.getContext(),view,token);
+        });
+    }
+    @JavascriptInterface public boolean screenInUse(){
+        return !closed&&ScreenLightService.inUse();
+    }
+    @JavascriptInterface public void screenLight(String base,String settings){
+        if(closed||!windowFocused||base==null||settings==null||settings.length()>16384)return;
+        view.post(()->{if(!closed)((MainActivity)view.getContext()).requestScreen(base,settings);});
+    }
+    @JavascriptInterface public void stopScreenLight(){
+        if(!closed)app.stopService(new Intent(app,ScreenLightService.class));
+    }
+    @JavascriptInterface public void writeSceneTag(String project,String routine){
+        if(closed||!windowFocused)return;
+        view.post(()->{
+            if(closed||!view.hasWindowFocus())return;
+            MainActivity activity=(MainActivity)view.getContext();
+            if(!activity.pickerBusy())activity.tagWriter.prepare(project,routine);
+        });
+    }
+    @JavascriptInterface public boolean canLockAlbum(){
+        try{
+            android.app.KeyguardManager keys=app.getSystemService(android.app.KeyguardManager.class);
+            return !closed&&keys!=null&&keys.isDeviceSecure();
+        }catch(RuntimeException ignored){return false;}
+    }
+    @JavascriptInterface public void checkAlbum(){
+        view.post(()->{
+            if(!closed&&view.getContext() instanceof MainActivity)
+                ((MainActivity)view.getContext()).unlockAlbum();
+        });
+    }
+    @JavascriptInterface public void albumScreen(boolean active){
+        view.post(()->{
+            if(!closed&&view.getContext() instanceof MainActivity)
+                ((MainActivity)view.getContext()).protectAlbum(active);
+        });
+    }
+    @JavascriptInterface public void scopeWidgets(String ids){
+        if(closed||!windowFocused||ids==null||ids.length()>32000)return;
+        try{RoomWidget.scope(app,new org.json.JSONArray(ids));}
+        catch(org.json.JSONException|RuntimeException ignored){}
+    }
+    // 1 = applied, 0 = failed, -1 = waiting for the system dialog and native result.
+    @JavascriptInterface public int sessionPanel(String id,int low,int high){
+        try{
+            if(closed||!windowFocused)return 0;
+            if(!id.isEmpty()&&android.os.Build.VERSION.SDK_INT>=33&&
+                    app.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+                return view.post(()->{if(!closed)((MainActivity)view.getContext()).askPanel(id,low,high);})?-1:0;
+            }
+            return RoomWidget.panel(app,id,low,high)?1:0;
+        }
+        catch(RuntimeException denied){return 0;}
+    }
+    private WebView printPage;
+    @JavascriptInterface public void printPanel(String text){
+        if(closed||!windowFocused||text==null||text.length()>32768)return;
+        view.post(()->{
+            if(closed||!view.hasWindowFocus())return;
+            android.print.PrintManager manager=view.getContext().getSystemService(android.print.PrintManager.class);
+            if(manager==null)return;
+            if(printPage!=null)printPage.destroy();
+            printPage=new WebView(view.getContext());
+            printPage.getSettings().setBlockNetworkLoads(true);
+            printPage.setWebViewClient(new android.webkit.WebViewClient(){
+                @Override public void onPageFinished(WebView page,String url){
+                    if(!closed && page==printPage && view.hasWindowFocus()){
+                        manager.print("FireLamp",page.createPrintDocumentAdapter("FireLamp"),
+                                new android.print.PrintAttributes.Builder().build());
+                    }
+                }
+            });
+            printPage.loadDataWithBaseURL(null,"<meta charset=utf-8><div style='font:16px/1.6 sans-serif;white-space:pre-wrap'>"
+                    +android.text.TextUtils.htmlEncode(text)+"</div>","text/html","UTF-8",null);
+        });
+    }
+    @JavascriptInterface public String webVersion(){
+        android.content.pm.PackageInfo info=WebView.getCurrentWebViewPackage();
+        return info==null?"":info.versionName;
+    }
+
+    @JavascriptInterface public String tileProject() {
+        return closed ? "" : LampTile.project(app);
+    }
+
+    @JavascriptInterface public boolean configureTile(String id,String base) {
+        return !closed && windowFocused && LampTile.configure(app,id,base);
+    }
+
     @JavascriptInterface public int phoneCharge() {
         android.os.BatteryManager bm=app.getSystemService(android.os.BatteryManager.class);
         int pct=bm==null?-1:bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
@@ -147,6 +351,44 @@ public final class NativeBridge {
         }
     }
 
+    private final RadioMicrophone sound = new RadioMicrophone();
+
+    void closeSound() { voice.close(); sound.close(); }
+
+    @JavascriptInterface public String radioSound(String command) {
+        if (closed || !windowFocused) { sound.close(); return "off"; }
+        return sound.command(view, command);
+    }
+
+    private boolean studioRequest(String name,String data,boolean share){
+        if(closed||!windowFocused)return false;
+        final StudioPayload file;
+        try{file=StudioDocument.validate(name,data,share);}
+        catch(Exception invalid){StudioDocument.reply(view,"error");return false;}
+        return view.post(()->{
+            if(!closed&&view.getContext() instanceof MainActivity){
+                MainActivity host=(MainActivity)view.getContext();
+                host.studio.start(host,view,file,share);
+            }
+        });
+    }
+    @JavascriptInterface public boolean studioFile(String name,String data){
+        return studioRequest(name,data,false);
+    }
+    @JavascriptInterface public boolean shareStudio(String name,String data){
+        return studioRequest(name,data,true);
+    }
+
+    @JavascriptInterface public void radioDocument(boolean save, String text) {
+        if (closed || !windowFocused || text == null || text.length() > 8192) return;
+        view.post(() -> {
+            if (!closed && view.getContext() instanceof MainActivity) {
+                MainActivity host = (MainActivity) view.getContext();
+                if(!host.pickerBusy())host.playlist.start(host, view, save, text);
+            }
+        });
+    }
+
     @JavascriptInterface public String radio(String command) {
         if (closed) return "{}";
         return RadioService.command(app, command, windowFocused);
@@ -180,7 +422,10 @@ public final class NativeBridge {
     }
 
     void close(){
+        RoomWidget.dismiss(app);
+        if(printPage!=null){printPage.destroy();printPage=null;}
         closed=true;
+        closeSound();
         directory.close();
         workers.shutdownNow();
         deadlines.shutdownNow();

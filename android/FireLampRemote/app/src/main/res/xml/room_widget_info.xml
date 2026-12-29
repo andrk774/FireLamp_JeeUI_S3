@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="150dp" android:minHeight="95dp"
+    android:initialLayout="@layout/room_widget" android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen" android:resizeMode="horizontal|vertical"/>

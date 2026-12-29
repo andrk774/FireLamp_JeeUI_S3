@@ -1,0 +1,4 @@
+[
+  {"topic":"flgw/desk/state","qos":1,"sample":{"id":"a1","data":{"on":true,"bri":153,"fx":2}}},
+  {"topic":"flgw/desk/errors","qos":1,"sample":{"id":"a2","result":"expired","age":600,"clock":"system"}}
+]

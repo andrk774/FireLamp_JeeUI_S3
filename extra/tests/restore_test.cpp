@@ -38,7 +38,9 @@ int main(){
     fs.files["/a.json"]="original";
     auto before=fs.files;
     std::vector<Entry> jobs;
+    assert(stagingBytes(jobs)==0);
     assert(parse(doc.as<JsonObjectConst>(),false,jobs));
+    assert(stagingBytes(jobs)==12288);
     if(n==0) fs.failWrite="/b.json.stage";
     if(n==1) fs.failRename="/b.json.stage";
     bool called=false;
@@ -47,6 +49,10 @@ int main(){
     if(n!=3) assert(result && fs.files==before);
     else assert(!result && fs.files.size()==2 && fs.files["/a.json"]=="{}");
   }
+  doc["/a.json"]=std::string(4095,' ')+"{}";
+  std::vector<Entry> large;
+  assert(parse(doc.as<JsonObjectConst>(),false,large));
+  assert(stagingBytes(large)==20480);
   doc["/a.json"]="not json";
   std::vector<Entry> invalid;
   assert(!parse(doc.as<JsonObjectConst>(),false,invalid));

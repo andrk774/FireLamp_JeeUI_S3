@@ -29,6 +29,16 @@ int main(){
   auto nec=distance(9000,4500,0xBA45FF00,32);
   assert(nec.decode().legacy()==0xBA45FF00);
   assert(!nec.decode(true).type);
+  for(unsigned i=0;i<nec.n;++i){
+    auto test=nec;
+    test.n=i;assert(!test.decode().type);
+    test=nec;
+    test.t[i]=1;assert(!test.decode().type);
+    test=nec;
+    for(unsigned j=0;j<test.n;++j)
+      test.t[j]=test.t[j]*(80+(i*19+j*7)%41)/100;
+    assert(test.decode().legacy()==0xba45ff00);
+  }
   assert(!distance(9000,4500,0xBA44FF00,32).decode().type);
   assert(distance(4500,4500,0xBA45E0E0,32).decode().type==Samsung);
   assert(distance(8500,4250,0x8801236,28).decode().type==LG);

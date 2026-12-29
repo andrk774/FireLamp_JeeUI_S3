@@ -161,7 +161,7 @@ void IRRemote::start(){
   }
   pinMode(_gpio, INPUT_PULLUP);
 #ifdef FIRELAMP_PRO
-  _change=0;
+  _change=0;handset::stuck=false;
   {std::lock_guard<std::mutex> lock(handset::guard);handset::online=true;}
   attachInterruptArg(_gpio, IRRemote::_isr, this, CHANGE);
 #else
@@ -204,7 +204,8 @@ void IRAM_ATTR IRRemote::_isr(void* arg){
   self->_change=now;
   uint32_t item=((elapsed>65535?65535:elapsed)<<1)|uint32_t(low);
   BaseType_t awaken=pdFALSE;
-  xQueueSendFromISR(self->_q,&item,&awaken);
+  if(xQueueSendFromISR(self->_q,&item,&awaken)!=pdTRUE)
+    handset::dropped.fetch_add(1,std::memory_order_relaxed);
   if(awaken)portYIELD_FROM_ISR();
   return;
 #endif
@@ -255,7 +256,9 @@ void IRRemote::_loop(){
   Pulses pulses;
   Gesture gesture;
   Frame last;
-  uint32_t seen=0,token=0;
+  uint32_t seen=0,token,loss=dropped.load(),lastHigh=millis();
+  bool wasOn=myLamp.getPwr();
+  {std::lock_guard<std::mutex> lock(guard);token=version;}
   bool collecting=false,muted=false;
   Sequence macro;
   unsigned cursor=3;
@@ -277,18 +280,21 @@ void IRRemote::_loop(){
   };
   auto finish=[&](){
     Frame f=pulses.decode(gear::cfg[gear::rc5Mode]);
-    pulses.n=0;
-    if(!f.type||gear::childLocked)return;
+    if(!f.type){
+      if(pulses.n){std::lock_guard<std::mutex> lock(guard);++rejected;}
+      return;
+    }
+    if(gear::childLocked)return;
     const uint32_t now=millis();
-    bool repeat=f.type==Repeat;
-    if(repeat){
-      if((last.type!=NEC&&last.type!=LG)||now-seen>175)return;
+    const bool repeat=samePress(f,last,now-seen);
+    if(f.type==Repeat){
+      if(!repeat)return;
       f=last;
-    }else repeat=f.type==last.type&&f.value==last.value&&f.toggle==last.toggle&&now-seen<=155;
+    }
     last=f;seen=now;
     if(!repeat)muted=false;
     Slot slot;
-    if(capture(f,now,slot)){muted=true;gesture={};return;}
+    if(capture(f,now,slot,repeat,&pulses)){muted=true;gesture={};cursor=3;return;}
     if(muted)return;
     if(!repeat)cursor=3;
     if(slot.type){
@@ -297,27 +303,46 @@ void IRRemote::_loop(){
   };
   while(_run){
     uint32_t edge;
-    if(xQueueReceive(_q,&edge,pdMS_TO_TICKS(12)+1)==pdTRUE){
-      if(!_run)break;
+    bool received=xQueueReceive(_q,&edge,pdMS_TO_TICKS(12)+1)==pdTRUE;
+    if(!_run)break;
+    // Check before finishing a frame or running a delayed step. Continuous
+    // edges may prevent a queue timeout for the whole lifetime of a macro.
+    const uint32_t now=millis();
+    if(!received||((edge&1)&&(edge>>1)>=6500)||(cursor<3&&int32_t(now-due)>=0)){
+      const bool on=myLamp.getPwr();
+      std::lock_guard<std::mutex> lock(guard);
+      if((wasOn&&!on)||gear::childLocked||learning(now)||token!=version){
+        muted=true;gesture={};cursor=3;
+      }
+      wasOn=on;token=version;
+    }
+    if(received){
+      const uint32_t lost=dropped.load();
+      if(loss!=lost){
+        loss=lost;
+        // A prefix of a long SIRC frame could be a valid short command.
+        // Drop the queued fragments and require a fresh leader.
+        xQueueReset(_q);pulses.n=0;collecting=false;last={};gesture={};cursor=3;
+        continue;
+      }
       unsigned dt=edge>>1;
+      if(!(edge&1)&&dt<150)++shortPulses;
+      lastHigh=millis();stuck=false;
       if(dt>=6500 && (edge&1)){
         if(collecting)finish();
-        collecting=true;
+        pulses.n=0;collecting=true;
       }else if(collecting){
         if((edge&1)!=(pulses.n&1)){collecting=false;pulses.n=0;}
         else pulses.add(dt);
       }
     }else{
+      if(digitalRead(_gpio)!=LOW){lastHigh=millis();stuck=false;}
+      else if(millis()-lastHigh>=250)stuck=true;
       if(collecting)finish();
-      collecting=false;
-      {
-        std::lock_guard<std::mutex> lock(guard);
-        if(gear::childLocked||learning(millis())||token!=version){gesture={};cursor=3;}
-        token=version;
-      }
-      gesture.tick(millis(),run);
-      advance(millis());
+      pulses.n=0;collecting=false;
     }
+    if(!collecting)gesture.tick(millis(),run);
+    advance(millis());
   }
 #else
   uint32_t code,last=0;

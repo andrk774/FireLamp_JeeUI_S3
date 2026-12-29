@@ -8,7 +8,6 @@
 #include <Preferences.h>
 
 namespace gear {
-static std::unique_ptr<AsyncCallbackJsonWebHandler> settingsHandler;
 struct SavedSettings {
   uint32_t version=1;
   int values[count]{};
@@ -221,10 +220,10 @@ static void status(AsyncWebServerRequest *r){
   serializeJson(d,*out);r->send(out);
 }
 static void registerApi(){
-  settingsHandler=std::make_unique<AsyncCallbackJsonWebHandler>("/api/gear",command);
+  auto settingsHandler=std::make_unique<AsyncCallbackJsonWebHandler>("/api/gear",command);
   settingsHandler->setMethod(HTTP_POST);
   settingsHandler->setMaxContentLength(mapLimit*4+128);
-  embui.server.addHandler(settingsHandler.get());
+  embui.server.addHandler(settingsHandler.release());
   embui.server.on("/api/gear",HTTP_GET,status);
 }
 }

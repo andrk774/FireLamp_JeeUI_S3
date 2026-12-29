@@ -25,7 +25,48 @@ final class RadioFeed implements Closeable {
     private final InputStream source;
     private final int interval;
     private final Charset charset;
-    private long end;
+    // Read by the player's status request. Never take the decoder lock to sample usage.
+    volatile long end;
+
+    static float gain(int volume, int trim) {
+        return Math.min(1f, volume / 100f * (float) Math.pow(10, trim / 20.0));
+    }
+
+    static final class Retry {
+        private int left;
+        private final int seconds;
+        Retry(int attempts, int seconds) {
+            if (attempts < 0 || attempts > 4 || seconds < 3 || seconds > 60)
+                throw new IllegalArgumentException();
+            this.left = attempts;
+            this.seconds = seconds;
+        }
+        int nextDelay() {
+            if (left == 0) return -1;
+            --left;
+            return seconds * 1000;
+        }
+    }
+
+    static final class Backup {
+        private final URL alternate;
+        private volatile boolean used;
+        Backup(URL primary, String other, boolean catalog) throws IOException {
+            alternate = other == null ? null : endpoint(other);
+            if (alternate == null) return;
+            if (catalog) PublicHttp.host(alternate);
+            if (alternate.toExternalForm().equals(primary.toExternalForm()) ||
+                    ("https".equalsIgnoreCase(primary.getProtocol()) &&
+                    !"https".equalsIgnoreCase(alternate.getProtocol()))) throw new IOException();
+        }
+        boolean used() { return used; }
+        boolean advance() {
+            if (used || alternate == null) return false;
+            used = true;
+            return true;
+        }
+        URL select(URL primary) { return used ? alternate : primary; }
+    }
     private int untilTag;
     private String last = "";
     private volatile boolean closed;

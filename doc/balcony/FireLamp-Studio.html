@@ -1,0 +1,2675 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>FireLamp · Студия макетов</title>
+<style>
+*{box-sizing:border-box}
+:root{--fg:#eff7f9;--sub:#aec0cd;--mint:#67ecd0;--card:#16212d;--edge:#324458;font:16px/1.5 system-ui,sans-serif}
+body{max-width:1120px;margin:auto;padding:30px 4vw;color:var(--fg);background:#0b121c}
+header{color:var(--mint);font-size:14px;font-weight:700;letter-spacing:.08em}
+h1{margin:6px 0 10px;font-size:clamp(26px,4.2vw,40px);line-height:1.15;letter-spacing:-.035em}
+h2{margin:0;font-size:18px}
+p,small{color:var(--sub);margin:12px 0}
+main{display:grid;grid-template-columns:minmax(275px,2fr) minmax(0,3fr);gap:14px;margin:22px 0}
+section{padding:20px;border-radius:16px;border:1px solid var(--edge);background:var(--card)}
+input,select,textarea,button{display:block;border-radius:10px;background:#0f1925;border:1px solid var(--edge);color:var(--fg);font:inherit;min-height:44px;padding:8px 12px;max-width:100%;width:100%;accent-color:var(--mint)}
+textarea{resize:vertical;font:15px/1.4 ui-monospace,monospace}
+input{padding:0}
+button{width:auto;font-size:14px;font-weight:600;cursor:pointer}
+label{display:block;font-size:14px;margin-bottom:6px;color:var(--sub)}
+button[hidden]{display:none}
+button:disabled{opacity:.45;cursor:default}
+button:hover{border-color:var(--mint)}
+#controls{display:flex;flex-wrap:wrap;gap:6px}
+#controls button{min-width:40px;padding:7px 9px}
+#controls label{width:100%;min-width:0}
+#controls button[aria-pressed="true"]{background:var(--mint);color:#0b121c}
+#controls input[type=number]{width:72px;padding-left:10px}
+#controls input[type=color]{width:56px}
+section{min-width:0;overflow-wrap:anywhere}
+#category{margin-bottom:10px}
+button#transmit[aria-pressed="true"]{background:#ffb973;color:#0b121c}
+button#save{background:var(--mint);color:#0c2220}
+nav,.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:10px 0}
+#issue{color:#ffb973}
+summary{cursor:pointer;color:var(--mint)}
+details{margin:14px 0}
+#issue:empty{margin:0}
+#sample{font-size:13px}
+#count,#size,a{color:var(--mint)}
+#number{font-variant-numeric:tabular-nums}
+canvas{display:block;border-radius:12px;background:#080f18;width:100%;height:auto}
+code{display:block;overflow-wrap:anywhere;background:#0f1925;border-radius:10px;padding:14px}
+#grid{display:none}
+@media(max-width:715px){
+  main{grid-template-columns:minmax(0,1fr)}
+  section{padding:15px}
+}
+@media print{
+  body{padding:0;background:white;color:black}
+  body>:not(#grid){display:none}
+  #grid{display:block}
+  #grid p{color:black}
+  #grid table{border-collapse:collapse;width:100%;text-align:center;font-size:10pt}
+  #grid td,#grid th{border:1px dashed #666;padding:4px}
+}
+</style>
+</head>
+<body>
+<header>FIRELAMP · СТУДИЯ МАКЕТОВ</header>
+<h1>Соберите световую сцену</h1>
+<p id="intro">Выберите конструкцию, задайте параметры и сохраните короткий ролик для ленты. Редактор работает без сети и ничего не отправляет.</p>
+<main>
+<section>
+  <div class="row"><h2>Конструкция</h2><small id="count"></small></div>
+  <label for="category">Раздел</label>
+  <select id="category"></select>
+  <label for="project">Проект</label>
+  <select id="project"></select>
+  <p id="assembly"></p>
+  <label for="args" id="hint"></label>
+  <textarea id="args" rows="3" maxlength="12000" spellcheck="false"></textarea>
+  <div class="row"><button id="sample">Вернуть пример</button><button id="update">Пересчитать</button></div>
+  <div id="controls"></div>
+  <p role="alert" id="issue"></p>
+  <small>Адреса начинаются с нуля. Первая строка сетки сверху. На кольце первый LED вверху, далее по часовой стрелке. В матрице первый столбец слева. Геометрию задавайте на контроллере.</small>
+</section>
+<section>
+  <div class="row"><h2 id="size"></h2><span id="number"></span></div>
+  <canvas id="screen" width="880" height="500" aria-label="Предпросмотр адресной ленты"></canvas>
+  <label for="step">Позиция в ролике</label>
+  <input type="range" id="step" value="0" min="0" max="1">
+  <nav><button id="play" aria-pressed="false">Пуск</button><button id="next">Кадр →</button>
+    <button id="print" hidden>Шаблон</button><button id="geometry" hidden>Схема JSON</button><button id="save">Скачать .565</button>
+  </nav>
+  <div id="inputPanel" hidden>
+    <button id="monitor" aria-pressed="false">Принимать показания</button>
+    <p id="inputStatus" role="status"></p>
+    <small>Снимки обновляют поля текущего проекта. Сохраните свои параметры до запуска. Ожидается свежая строка не реже раза в 4 секунды.</small>
+  </div>
+  <div id="livePanel" hidden>
+    <h2 id="target"></h2>
+    <p id="streamStatus"></p>
+    <button id="transmit" aria-pressed="false">Передавать на лампу</button>
+    <small>Живая передача повторяет текущий кадр даже на паузе. Остановите DDP перед сменой проводки. Лампа может вернуться в свой автономный режим.</small>
+  </div>
+  <p id="note"></p>
+  <details>
+    <summary>Параметры проекта</summary>
+    <p>В JSON сохранятся номер проекта и введённая строка без адреса лампы. Файл можно открыть на другой машине. Загрузка остановит живую передачу.</p>
+    <button id="draftSave">Сохранить параметры</button>
+    <label for="draftOpen">Заменить открываемый проект из JSON</label>
+    <input id="draftOpen" type="file" accept=".json,application/json">
+    <p id="draftResult" role="status"></p>
+  </details>
+  <small>Предпросмотр показывает цвета из файла после округления до RGB565. Для неподвижных сцен записывается пять секунд.</small>
+</section>
+</main>
+<h2>Проверка файла</h2>
+<p>Выполните из корня репозитория, указав путь к файлу. Без адреса лампы программа только проверяет заголовок и размер.</p>
+<code id="check"></code>
+<p>Для отправки через DDP на Pro или полную ESP32 включите приём на порту 4048, задайте размер из предпросмотра и добавьте к команде <b>--lamp 192.168.1.105 --brightness 3</b>, заменив адрес на IP своей лампы. Лента должна иметь отдельное рассчитанное питание, аппаратную защиту и запас по току на полный белый. Проверьте ток и автономный режим до отправки. В Lite доступна подготовка макета без DDP.</p>
+<p><a id="balcony" href="FireLamp-Balcony.html">Калькулятор ленты</a> · <a href="https://github.com/andrk774/FireLamp_JeeUI_S3/blob/main/doc/BALCONY.md">Инструкция по монтажу</a></p>
+<div id="grid"></div>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const scenes=new Map(), drafts=new Map(), TAU=Math.PI*2;
+const dark=[0,0,0], mint=[38,238,180], blue=[62,144,255], violet=[181,84,255], gold=[255,163,42], red=[250,45,40], white=[250,250,245];
+const hues=[mint,blue,violet,gold,red,white];
+const fade=(c,p)=>c.map(v=>Math.round(v*Math.max(0,Math.min(p,1))));
+const wave=t=>(1+Math.cos(TAU*t))*.5;
+const mod=(n,size)=>(n%size+size)%size;
+function demand(ok,why="Проверьте число значений и диапазоны в подсказке."){
+  if(!ok)throw Error(why);
+}
+function integer(s,min,max){
+  demand(/^-?\d+$/.test(s)&&+s>=min&&+s<=max);
+  return Number(s);
+}
+function sequence(tokens,n,min=1,max=100){
+  demand(tokens.length===n);
+  return tokens.map(t=>integer(t,min,max));
+}
+function project(id,name,assembly,hint,sample,build){
+  demand(!scenes.has(id),"Повтор номера.");
+  scenes.set(id,{name,assembly,hint,sample,build});
+}
+function scene(w,h,frames,color,note="",layout="grid"){
+  demand([w,h,frames].every(v=>Number.isInteger(v)&&v>=1&&v<=255)&&w*h<=480);
+  return {w,h,frames,color,note,layout};
+}
+function strip(n,frames,color,note="",ring=false){
+  return scene(n,1,frames,color,note,ring?"ring":"grid");
+}
+function radial(rays,leds){
+  return Array.from({length:rays*leds},(_,i)=>{
+    const angle=Math.floor(i/leds)*TAU/rays,r=2+i%leds;
+    return [r*Math.sin(angle),-r*Math.cos(angle)];
+  });
+}
+function ringsLayout(counts){
+  return counts.flatMap((n,i)=>Array.from({length:n},(_,j)=>{
+    const angle=j*TAU/n,r=n/TAU;
+    return [r*Math.sin(angle),-r*Math.cos(angle)];
+  }));
+}
+function dateParts(iso){
+  const d=new Date(iso+"T00:00:00Z");
+  demand(/^\d{4}-\d{2}-\d{2}$/.test(iso)&&Number.isFinite(+d)&&d.toISOString().slice(0,10)===iso,"Нужна существующая дата в формате ГГГГ-ММ-ДД.");
+  return d;
+}
+function isoToday(){
+  const d=new Date();
+  return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10);
+}
+project(3,"Веер из двенадцати реек",
+  "Расположите 12 реек по циферблату от полудня. На каждой проложите пять LED от центра к краю. Проложите обратные перемычки, чтобы направления совпадали.",
+  "Час от 1 до 12. Для текущего часа введите слово сейчас.","сейчас",
+  t=>{
+    demand(t.length===1);
+    const hour=t[0]==="сейчас"?new Date().getHours()%12:integer(t[0],1,12)%12;
+    const output=strip(60,50,(i,k)=>Math.floor(i/5)===hour&&i%5<=k/6?gold:i%5===4?fade(mint,.12):dark,
+      "Час "+(hour||12)+". Ролик фиксирует момент расчёта, часы в файл не встроены.",true);
+    return {...output,layout:radial(12,5)};
+  });
+project(11,"Камин за силуэтами",
+  "Установите два слоя 8 × 8 один за другим. Подключите как панель 16 × 8. Левая половина идёт за поленьями, правая перед ними. Оставьте зазор до матового экрана.",
+  "Интенсивность от 1 до 10.","7",
+  t=>{
+    const [level]=sequence(t,1,1,10);
+    return scene(16,8,120,(x,k,y)=>{
+      const layer=x>=8?1:0;
+      const height=1+level*.52*(.45+wave(x/7+k/60)+.45*wave(x*.3-k/30))-layer;
+      const light=Math.min(1,Math.max(0,(height+y-6)*.7));
+      return fade(layer?[255,155,18]:[245,58,8],light);
+    });
+  });
+project(17,"Календарь из кубиков",
+  "Выложите 31 полупрозрачный кубик по порядку. Праздничные дни светятся золотом, выбранный день мятным, совпавший праздник фиолетовым.",
+  "Дата ГГГГ-ММ-ДД и необязательные номера праздников в этом месяце.",isoToday()+" 1 15",
+  t=>{
+    const date=dateParts(t[0]),day=date.getUTCDate();
+    date.setUTCMonth(date.getUTCMonth()+1,0);
+    const holidays=sequence(t.slice(1),t.length-1,1,date.getUTCDate());
+    return strip(31,50,x=>x+1===day?(holidays.includes(day)?violet:mint):holidays.includes(x+1)?gold:dark,
+      "Дней в месяце — "+date.getUTCDate()+". Ролик фиксирует выбранную дату.");
+  });
+project(27,"Ночной город",
+  "На каждый зашторенный проём картонного домика закрепите по одному LED. Отделите комнаты светонепроницаемыми вставками. Разложите дома в порядке подключения.",
+  "Количество окон в каждом из 1–12 домов, по 1–16 на дом.","6 12 4 9 8",
+  t=>{
+    demand(t.length<=12);
+    const homes=sequence(t,t.length,1,16);
+    const windows=homes.flatMap((n,i)=>Array.from({length:n},(_,j)=>({house:i,off:22+mod(53*j+23*i+11*i*j,133)})));
+    return strip(windows.length,160,(x,k)=>fade(windows[x].house%2?gold:[255,118,32],(windows[x].off-k)/10),
+      "Время засыпания каждого окна задано отдельно. Последние кадры — тёмная улица.");
+  });
+project(29,"Капли на стекле",
+  "Сделайте вертикальные световоды одинаковой длины. Вдоль каждого разместите ряд точек подсветки. Верхний ряд соответствует первой строке матрицы.",
+  "Ширина 2–20 нитей и высота каждой 6–24 LED.","12 16",
+  t=>{
+    demand(t.length===2);
+    const w=integer(t[0],2,20),h=integer(t[1],6,24);
+    return scene(w,h,120,(x,k,y)=>{
+      const tail=2+x%5;
+      const d=mod(k*(2+x%3)*(h+7)/120+13*x-y,h+7);
+      return fade(x%2?mint:blue,1-d/tail);
+    });
+  });
+project(35,"Роза ветров за неделю",
+  "Соберите восемь лучей по 12 LED. Начало каждого у центра. Подпишите стороны света по часовой стрелке от севера. Каждая строка файла — отдельный луч.",
+  "Число наблюдений по румбам С СВ В ЮВ Ю ЮЗ З СЗ, целые до 10080.","3 5 7 11 9 3 2 1",
+  t=>{
+    const values=sequence(t,8,0,10080),max=Math.max(...values),total=values.reduce((a,b)=>a+b);
+    demand(total);
+    const output=scene(12,8,50,(x,k,y)=>x<Math.round(12*values[y]/max)?(values[y]===max?gold:blue):dark,
+      "Частоты по кругу — "+values.map(n=>(n*100/total).toFixed(1)+" %").join(" / ")+". Максимум соответствует 12 LED.");
+    return {...output,layout:radial(8,12)};
+  });
+project(38,"Маяк для вечера",
+  "Разделите цилиндр башни на сектора матовыми перегородками. Установите кольцо под секторами. Узкий луч описывает полный оборот за выбранное время.",
+  "Количество секторов 8–96 и длительность оборота 3–20 секунд.","24 8",
+  t=>{
+    demand(t.length===2);
+    const n=integer(t[0],8,96),frames=10*integer(t[1],3,20);
+    return strip(n,frames,(x,k)=>fade(gold,wave(x/n-k/frames)**20),"",true);
+  });
+project(42,"Набережная в зеркале",
+  "Уложите ленту за силуэтом набережной. Напротив положите зеркальный пластик с лёгким рельефом. Столбы фонарей прикрывают неполные группы диодов.",
+  "Число LED вдоль берега 12–120 и шаг фонарей 2–8.","60 5",
+  t=>{
+    demand(t.length===2);
+    const n=integer(t[0],12,120),step=integer(t[1],2,8);
+    return strip(n,100,(x,k)=>x%step===0?fade(gold,.65+.35*wave(x/n-k/100)):fade(blue,.08+.2*wave(3*x/n-k/50)));
+  });
+project(46,"Длина дня на двух лентах",
+  "Установите две параллельные полосы по 96 LED. Верхняя показывает предыдущий день, нижняя выбранный. Одна ячейка — 15 минут, солнечный полдень по центру.",
+  "Широта со знаком и десятичной точкой от −89 до 89, затем дата ГГГГ-ММ-ДД.","55.1 "+isoToday(),
+  t=>{
+    demand(t.length===2&&/^-?\d+(\.\d+)?$/.test(t[0])&&Math.abs(+t[0])<=89);
+    const latitude=Number(t[0])*TAU/360;
+    function duration(d){
+      const day=(d-Date.UTC(d.getUTCFullYear(),0,0))/86400000;
+      const tilt=.4091*Math.sin(TAU*(day-81)/365.2422);
+      return Math.acos(Math.max(-1,Math.min(1,-Math.tan(latitude)*Math.tan(tilt))))*48/TAU;
+    }
+    const date=dateParts(t[1]),hours=[duration(new Date(date-86400000)),duration(date)];
+    return scene(96,2,50,(x,k,y)=>fade(gold,2*hours[y]+.5-Math.abs(x-47.5)),
+      "Приблизительно "+hours.map(h=>h.toFixed(2)).join(" → ")+" ч. Геометрический горизонт, без рефракции и рельефа.");
+  });
+project(64,"Бант с искрами",
+  "Проложите два отрезка одинаковой длины. Начало первого у левого края, начало второго у узла. Матовый колпачок на узле собирает свет с обеих сторон.",
+  "Количество LED на каждой половине 5–48.","18",
+  t=>{
+    const [n]=sequence(t,1,5,48);
+    return strip(n*2,60,(x,k)=>{
+      const distance=Math.min(x,2*n-1-x);
+      return fade(gold,Math.max(.05,1-mod(k*n/30-distance,n)/4));
+    });
+  });
+project(65,"Салют из оптоволокна",
+  "Поставьте четыре ряда втулок по шесть пучков. Каждый пучок принимает свет одного LED. Увеличивайте высоту пучков от первого ряда к четвёртому.",
+  "Пауза между уровнями в кадрах от 4 до 12.","6",
+  t=>{
+    const [delay]=sequence(t,1,4,12);
+    return scene(6,4,6*delay,(x,k,y)=>fade(hues[x],1-Math.abs(k-(y+1)*delay)/delay));
+  });
+project(72,"Торт из трёх ярусов",
+  "Установите три кольца на декоративном муляже от основания к вершине. Все первые LED расположите на одной вертикали.",
+  "Последовательно число LED на каждом кольце 5–64.","40 24 12",
+  t=>{
+    const sizes=sequence(t,3,5,64);
+    demand(sizes[0]>sizes[1]&&sizes[1]>sizes[2],"Каждый верхний ярус должен быть меньше предыдущего.");
+    const rings=sizes.flatMap((n,y)=>Array.from({length:n},(_,x)=>[y,x/n]));
+    const output=strip(rings.length,90,(x,k)=>{
+      const [layer,phase]=rings[x];
+      return fade(hues[layer],1-Math.abs(k-20*layer-24*phase-10)/15);
+    });
+    return {...output,layout:ringsLayout(sizes)};
+  });
+project(87,"Козырёк с орнаментом",
+  "Сделайте полосу из четырёх рядов. Выведите LED наружу, закройте внутреннюю сторону непрозрачной подкладкой. Для проверки разложите на столе.",
+  "Орнамент от 1 до 3 и ширина 12–48 LED.","2 24",
+  t=>{
+    demand(t.length===2);
+    const pattern=integer(t[0],1,3),w=integer(t[1],12,48);
+    return scene(w,4,80,(x,k,y)=>{
+      const a=mod(x-Math.floor(k/5),8);
+      return [a%4===y,Math.min(a,7-a)===y,(a+y)%4<2][pattern-1]?hues[pattern-1]:dark;
+    });
+  });
+project(101,"Планетарий",
+  "Уложите три кольца на 16, 32 и 48 LED концентрически. Отметьте первую точку каждого кольца вверху, все три ленты идут по часовой стрелке.",
+  "Длительность модельного земного года в секундах, 8–24.","18",
+  t=>{
+    const [year]=sequence(t,1,8,24);
+    const orbit=[16,32,48].flatMap((n,i)=>Array.from({length:n},(_,x)=>[i,x,n]));
+    const output=strip(96,year*10,(x,k)=>{
+      const [id,pos,n]=orbit[x];
+      const laps=k*365.25/(10*year*[87.97,224.7,365.25][id]);
+      const d=mod(pos-n*laps+n/2,n)-n/2;
+      return fade([gold,violet,blue][id],1-Math.abs(d));
+    },"Меркурий, Венера, Земля. Периоды даны в земных сутках, расстояния условные.");
+    return {...output,layout:ringsLayout([16,32,48])};
+  });
+project(105,"Два круга кровообращения",
+  "Закройте две петли ленты матовыми трубками. Первый адрес лёгочного круга у правого желудочка. Первый адрес большого круга у левого желудочка. Переход цветов у условных капилляров.",
+  "Размер каждого круга в LED, 8–80.","16 48",
+  t=>{
+    const [a,b]=sequence(t,2,8,80);
+    return strip(a+b,120,(i,k)=>{
+      const lung=i<a,n=lung?a:b,position=lung?i:i-a;
+      const oxygen=lung?position>=n/2:position<n/2;
+      return fade(oxygen?red:blue,.1+.9*wave(2*position/n-k/60)**9);
+    },"Схематическая учебная модель. Цвета условные, оба потока показаны одновременно.");
+  });
+project(108,"Площадь произведения",
+  "Разметьте матрицу 10 × 10 сеткой и пронумеруйте поля от единицы по каждой оси. Введите множители и проверьте число занятых ячеек.",
+  "Два целых множителя от 1 до 10.","7 4",
+  t=>{
+    const [a,b]=sequence(t,2,1,10);
+    return scene(10,10,50,(x,k,y)=>x<a&&y<b?mint:dark,a+" × "+b+" = "+a*b);
+  });
+project(110,"Доли круга",
+  "Наложите на кольцо 60 LED прозрачные секторы одинакового размера. Выберите число занятых секторов. Мятная часть занята, янтарная показывает остаток до целого.",
+  "Числитель и знаменатель. Знаменатель должен делить 60 без остатка.","3 5",
+  t=>{
+    const [a,b]=sequence(t,2,0,60);
+    demand(b&&a<=b&&60%b===0);
+    return strip(60,50,x=>x<60*a/b?mint:gold,"Осталось "+(b-a)+"/"+b+" круга.",true);
+  });
+project(113,"Остаток от деления",
+  "На сетке 10 × 10 зажгите делимое число ячеек. Каждый шаг убирает одну полную группу. Следующая группа подсвечена золотом, остаток мятным.",
+  "Делимое 1–100 и делитель 1–20.","37 6",
+  t=>{
+    const [n,d]=sequence(t,2);
+    demand(d<=20);
+    const q=Math.floor(n/d),step=Math.min(10,Math.floor(230/Math.max(1,q)));
+    return scene(10,10,q*step+20,(x,k,y)=>{
+      const remaining=n-Math.min(q,Math.floor(k/step))*d,index=y*10+x;
+      return index>=remaining?dark:index>=remaining-d&&remaining>=d?gold:mint;
+    },n+" = "+q+" × "+d+" + "+n%d);
+  });
+project(117,"Сортировка столбцов",
+  "Расположите вертикальные шкалы вплотную. Сравните перестановки пузырьковой сортировки и сортировки выбором на одном наборе. Кнопка «Кадр» помогает разобрать каждый обмен.",
+  "Сначала пузырёк или выбор. Затем 2–10 высот в пределах 1–10.","пузырёк 5 8 2 9 1 4 10 6",
+  t=>{
+    const method=t[0],a=sequence(t.slice(1),t.length-1,1,10);
+    demand(["пузырёк","выбор"].includes(method)&&a.length>=2&&a.length<=10);
+    const states=[a.slice()];
+    function swap(i,j){[a[i],a[j]]=[a[j],a[i]];states.push(a.slice())}
+    for(let i=0;i<a.length;i++){
+      if(method==="пузырёк"){
+        for(let j=1;j<a.length-i;j++)if(a[j-1]>a[j])swap(j-1,j);
+      }else{
+        let min=i;
+        for(let j=i+1;j<a.length;j++)if(a[j]<a[min])min=j;
+        if(min!==i)swap(i,min);
+      }
+    }
+    return scene(a.length,10,states.length*5+15,(x,k,y)=>{
+      const v=states[Math.min(states.length-1,Math.floor(k/5))][x];
+      return y>=10-v?hues[v%6]:dark;
+    },"Обменов — "+(states.length-1)+". Итог — "+a.join(" / "));
+  });
+project(151,"Кассетница с поиском",
+  "Закрепите по одному LED под каждой ячейкой с резисторами. Задайте список номиналов в порядке подключения. Совпадающие ящики подсветятся одновременно.",
+  "Сначала искомый номинал в Омах, затем список из 1–128 номиналов 1–10000000.","4700 220 1000 4700 10000 4700 100000",
+  t=>{
+    demand(t.length>=2&&t.length<=129);
+    const [target,...catalog]=sequence(t,t.length,1,10000000);
+    const found=catalog.flatMap((n,i)=>n===target?[i+1]:[]);
+    demand(found.length,"Нет такого номинала в каталоге.");
+    return strip(catalog.length,50,i=>catalog[i]===target?gold:dark,"Номера ящиков от единицы — "+found.join(", "));
+  });
+project(154,"Проверка геометрии",
+  "Распечатайте шаблон из предпросмотра. На плёнке совместите начало с верхним левым углом. Единственная точка должна проходить каждую строку слева направо.",
+  "Число столбцов и рядов, от 2 до 16. Всего не больше 120 ячеек.","10 8",
+  t=>{
+    const [w,h]=sequence(t,2,2,16);
+    demand(w*h<=120);
+    return scene(w,h,2*w*h,(x,k,y)=>y*w+x===Math.floor(k/2)?mint:dark,"Два кадра на адрес. Номера в шаблоне — логические индексы.");
+  });
+project(157,"Цветовой шаблон разъёма",
+  "Поставьте рядом с макетом разъёма по одному световоду на жилу. Вид со стороны проводов, первая позиция слева. Проверьте назначение мультиметром при снятом питании.",
+  "От 1 до 48 цветов в формате RRGGBB, через пробел. Чёрный оставляет LED тёмным.","F04010 FFA600 30D050 2060FF FFFFFF",
+  t=>{
+    demand(t.length<=48&&t.every(c=>/^[a-f\d]{6}$/i.test(c)));
+    const colors=t.map(c=>c.match(/../g).map(s=>parseInt(s,16)));
+    return strip(colors.length,50,x=>colors[x],"Только визуальная шпаргалка. Цвет не подтверждает правильность подключения.");
+  });
+project(166,"Сравнение пластиков",
+  "Поместите одинаковые по толщине образцы поверх соседних полос по шесть LED. Разделите их непрозрачными перегородками. Сравните размытие на одинаковом расстоянии.",
+  "Число образцов 2–12.","4",
+  t=>{
+    const [n]=sequence(t,1,2,12);
+    return scene(6,n,50,x=>[mint,dark,dark,white,dark,blue][x]);
+  });
+project(171,"Зазор до рассеивателя",
+  "Поставьте экран на салазках над 24 LED. Для каждого цвета сдвигайте экран до исчезновения отдельных точек. Измерьте расстояние до экрана линейкой.",
+  "Номер цвета от 1 до 6. Мята, синий, фиолетовый, янтарный, красный, белый.","6",
+  t=>{
+    const [index]=sequence(t,1,1,6);
+    return strip(24,50,()=>hues[index-1],"Запишите зазор вручную для своего шага LED, материала и яркости.");
+  });
+project(176,"Бесконечный колодец",
+  "Поставьте кольцо между задним зеркалом и полупрозрачной плёнкой спереди. Обе поверхности параллельны. Один сегмент остаётся тёмным и помогает различить отражения.",
+  "Размер кольца 12–120 и число световых дуг 2–8.","48 3",
+  t=>{
+    demand(t.length===2);
+    const n=integer(t[0],12,120),bands=integer(t[1],2,8);
+    return strip(n,100,(x,k)=>x===0?dark:fade(violet,wave(x*bands/n-k/100)**5),"",true);
+  });
+project(178,"Скульптура из срезов",
+  "Вставьте акриловые пластины в основание с пазами. Под торцом каждой отдельный LED. Чёрная прокладка между пазами уменьшит засветку соседнего среза.",
+  "Число пластин 3–32.","12",
+  t=>{
+    const [n]=sequence(t,1,3,32);
+    return strip(n,6*n,(x,k)=>Math.floor(k/6)===x?mint:dark);
+  });
+project(181,"Калейдоскоп",
+  "Установите три зеркальные полосы треугольником в короткий тубус. На конце закрепите матовый диск над матрицей 8 × 8. Вращайте тубус относительно диска.",
+  "Число осей узора 2–6.","3",
+  t=>{
+    const [n]=sequence(t,1,2,6);
+    return scene(8,8,100,(x,k,y)=>{
+      const radius=Math.hypot(x-3.5,y-3.5),angle=Math.atan2(y-3.5,x-3.5);
+      return radius>4?dark:fade(hues[Math.floor(radius)],wave(n*angle/TAU+k/100));
+    });
+  });
+project(182,"Муаровые круги",
+  "Разместите две тонкие маски с радиальными прорезями над матовым диском диаметром в 16 LED. Закрепите их на общей оси, поворачивайте одну относительно другой.",
+  "Число колец подсветки 1–4.","3",
+  t=>{
+    const [n]=sequence(t,1,1,4);
+    return scene(16,16,50,(x,k,y)=>{
+      const r=Math.hypot(x-7.5,y-7.5);
+      return r>8?dark:fade(mint,.35+.65*wave(r*n/8));
+    });
+  });
+project(184,"Тени от нитей",
+  "Разложите одинаковые полосы по четырём краям рамы в порядке верх, право, низ, лево. Поднимите нити над матовым фоном на проставках.",
+  "Количество LED на одной стороне 4–48.","16",
+  t=>{
+    const [n]=sequence(t,1,4,48);
+    return scene(n,4,120,(x,k,y)=>fade(gold,wave(y/4-k/120)**5));
+  });
+project(185,"Зеркальная река",
+  "Уложите гибкую ленту по волнистому каналу. На противоположном берегу закрепите отражающую плёнку под углом внутрь. Один поток идёт от истока к устью.",
+  "Количество LED 12–120, число волн 1–8.","72 4",
+  t=>{
+    demand(t.length===2);
+    const n=integer(t[0],12,120),waves=integer(t[1],1,8);
+    return strip(n,120,(x,k)=>fade(x%2?blue:mint,.08+.92*wave(waves*x/n-k/60)**4));
+  });
+project(190,"Срез спирали",
+  "Намотайте ленту снизу вверх с постоянным шагом по высоте. Под полупрозрачным кожухом тонкая горизонтальная полоса пробегает от основания до верхушки.",
+  "Число витков 2–12, LED на виток 6–32. Всего до 240.","7 20",
+  t=>{
+    demand(t.length===2);
+    const turns=integer(t[0],2,12),per=integer(t[1],6,32),n=turns*per;
+    demand(n<=240);
+    return strip(n,150,(x,k)=>fade(mint,1-Math.abs(x/n-k/149)*turns*1.4));
+  });
+project(195,"Дюны",
+  "Проложите рельефный матовый лист над квадратной матрицей на четырёх проставках. Через наиболее тонкие участки проходят тёплые волны.",
+  "Сторона матрицы 6–20 LED.","16",
+  t=>{
+    const [n]=sequence(t,1,6,20);
+    return scene(n,n,160,(x,k,y)=>{
+      const z=wave(x/n+y/n+.25*wave(y/n-k/160)-k/80);
+      return fade([255,85+100*z,20],.12+.88*z*z);
+    });
+  });
+project(198,"Куб внутри куба",
+  "Соберите два проволочных куба на прозрачных стойках. Сначала подключите 12 рёбер внутреннего куба, затем 12 рёбер внешнего. Прячьте перемычки вдоль каркаса.",
+  "LED на внутреннем и внешнем ребре от 1 до 12. Сумма не больше 20.","4 8",
+  t=>{
+    const [inner,outer]=sequence(t,2,1,12);
+    demand(inner+outer<=20);
+    return strip(12*(inner+outer),100,(x,k)=>x<12*inner?fade(mint,.2+.8*wave(k/100)):fade(violet,1-.8*wave(k/100)));
+  });
+project(207,"Поворот горшка",
+  "Наклейте метку на горшок. Уложите кольцо на сухом основании, нулевой адрес у метки в день старта. Переставляйте горшок вручную до совпадения метки с подсветкой.",
+  "Дата начала, дата наблюдения и число дней между поворотами на четверть круга.","2026-01-01 2026-01-08 3",
+  t=>{
+    demand(t.length===3);
+    const days=(dateParts(t[1])-dateParts(t[0]))/86400000,period=integer(t[2],1,365);
+    demand(days>=0);
+    const target=Math.floor(days/period)%4;
+    return strip(24,50,x=>x===target*6?mint:dark,"Ориентир "+90*target+"°. Расписание задаётся вручную.",true);
+  });
+project(208,"Календарь цветения",
+  "Подпишите силуэты растений и поставьте по пикселю под каждой табличкой. Настройте местные периоды цветения. Для сезона через Новый год допустим диапазон 11–2.",
+  "Номер месяца и периоды цветения через дефис, максимум 60 растений.","5 4-5 6-7 5-9 11-2",
+  t=>{
+    demand(t.length>=2&&t.length<=61);
+    const m=integer(t[0],1,12);
+    const active=t.slice(1).map(r=>{
+      const [a,b]=sequence(r.split("-"),2,1,12);
+      return a<=b?m>=a&&m<=b:m>=a||m<=b;
+    });
+    return strip(active.length,50,x=>active[x]?gold:dark,"В выбранном месяце цветут "+active.filter(Boolean).length+" из "+active.length+".");
+  });
+project(829,"Шестиугольные плитки",
+  "Поставьте по LED у середины каждой грани. Адрес 0 у правой грани, далее по часовой стрелке. Задайте маршрут через соседние плитки. Ось q направлена вправо, r вниз вправо. Считайте положительный поворот по часовой стрелке.",
+  "Плитки по маршруту в виде q,r,поворот. Координаты от −20 до 20, поворот 0–5 по 60°. До 12 плиток.","0,0,0 1,0,3 1,1,2 0,2,1",
+  t=>{
+    demand(t.length>=2&&t.length<=12);
+    const tiles=t.map(token=>{
+      const [q,r,rotation]=sequence(token.split(","),3,-20,20);
+      demand(rotation>=0&&rotation<6);
+      return {q,r,rotation};
+    });
+    demand(new Set(tiles.map(d=>d.q+","+d.r)).size===tiles.length,"Плитка встречается дважды.");
+    const dirs=[[1,0],[0,1],[-1,1],[-1,0],[0,-1],[1,-1]];
+    function neighbor(a,b){
+      const dir=dirs.findIndex(([q,r])=>a.q+q===b.q&&a.r+r===b.r);
+      demand(dir>=0,"У соседних плиток нет общей грани.");
+      return dir;
+    }
+    const points=[],path=[];
+    for(const [idx,tile] of tiles.entries()){
+      for(let led=0;led<6;led++){
+        const angle=(led+tile.rotation)*TAU/6;
+        points.push([tile.q+tile.r/2+.38*Math.cos(angle),tile.r*Math.sqrt(3)/2+.38*Math.sin(angle)]);
+      }
+      const enter=idx?neighbor(tile,tiles[idx-1]):mod(neighbor(tile,tiles[idx+1])+3,6);
+      const leave=idx+1<tiles.length?neighbor(tile,tiles[idx+1]):mod(enter+3,6);
+      const dir=mod(leave-enter,6)<=3?1:-1;
+      for(let face=enter;;face=mod(face+dir,6)){
+        path.push(idx*6+mod(face-tile.rotation,6));
+        if(face===leave)break;
+      }
+    }
+    const output=strip(points.length,path.length*4,(x,k)=>x===path[Math.floor(k/4)]?gold:fade(mint,.42),
+      "Маршрут по адресам — "+path.join(" → "));
+    return {...output,layout:points,model:{tiles,path}};
+  });
+project(831,"Четыре грани куба",
+  "Оберните куб четырьмя квадратными панелями слева направо, исключив верх и низ. Подключите как общую матрицу шириной в четыре панели без поворотов в прошивке. Укажите физические повороты каждой панели по часовой стрелке.",
+  "Сторона 2–10, номер строки от 0, повороты четырёх граней по 90° от 0 до 3.","6 2 0 1 2 3",
+  t=>{
+    const n=integer(t[0],2,10),row=integer(t[1],0,n-1);
+    const rotations=sequence(t.slice(2),4,0,3);
+    const path=[];
+    rotations.forEach((rotation,i)=>{
+      for(let u=0;u<n;u++){
+        let x=u,y=row;
+        for(let j=0;j<rotation;j++)[x,y]=[y,n-1-x];
+        path.push(y*n*4+i*n+x);
+      }
+    });
+    const output=scene(4*n,n,n*16,(x,k,y)=>x+4*n*y===path[Math.floor(k/4)]?mint:dark,
+      "Прямой маршрут на собранном кубе. На экране видны обратные повороты. Последний кадр возвращается к первой грани при повторе.");
+    return {...output,model:{rotations,path}};
+  });
+project(832,"Объём из нитей",
+  "Разложите нити в порядке подключения. Перечислите все точки одной нити, затем поставьте косую черту через пробел. Адреса начинаются с первой точки первой нити. Плоскость идёт по возрастанию Z.",
+  "Точки X,Y,Z с целыми координатами от −50 до 50. До 200 LED и 25 слоёв.","0,0,0 0,0,1 0,0,2 / 1,0,2 1,0,1 1,0,0 / 1,1,0 1,1,1 1,1,2 / 0,1,2 0,1,1 0,1,0",
+  t=>{
+    const points=[],keys=new Set();
+    let strand=0,offset=0;
+    for(const token of t){
+      if(token==="/"){
+        demand(offset>0,"Обнаружена пустая нить.");
+        strand++;offset=0;continue;
+      }
+      const [x,y,z]=sequence(token.split(","),3,-50,50),key=[x,y,z].join(",");
+      demand(!keys.has(key),"Два LED в одной точке.");
+      keys.add(key);points.push({x,y,z,address:points.length,strand,offset:offset++});
+    }
+    const layers=[...new Set(points.map(v=>v.z))].sort((a,b)=>a-b);
+    demand(offset>0&&points.length<=200&&layers.length<=25);
+    const output=strip(points.length,layers.length*10,(x,k)=>points[x].z===layers[Math.floor(k/10)]?mint:fade(violet,.12),
+      "Нитей — "+(strand+1)+". Уровни Z — "+layers.join(" / ")+". Вид в проекции, при наложении точек сверяйтесь с JSON.");
+    return {...output,model:{layers,points},layout:points.map(({x,y,z})=>[x-.65*y,.45*(x+y)-z])};
+  });
+project(833,"Дерево ветвей",
+  "Первый LED — общая вершина 0. Подключайте ветви последовательно по номерам. Возвращайте данные к развилкам отдельными перемычками. Конец каждой ветви становится новой вершиной. Импульс идёт по всем ветвям с одной скоростью.",
+  "Каждая ветвь — родитель,длина_мм,число_LED. До 32 ветвей и 240 светодиодов.","0,180,6 1,90,3 1,150,5 2,120,4 2,90,3",
+  t=>{
+    demand(t.length<=32);
+    const points=[{address:0,branch:0,distance:0}],vertices=[{distance:0,children:[]}];
+    const edges=t.map((token,i)=>{
+      const [parent,length,count]=sequence(token.split(","),3,0,10000);
+      demand(parent<=i&&length>0&&count>0&&points.length+count<=240,"Ветвь должна начинаться в существующей вершине. Проверьте длину и количество LED.");
+      const start=vertices[parent].distance;
+      vertices[parent].children.push(i+1);
+      vertices.push({distance:start+length,children:[]});
+      for(let j=1;j<=count;j++)points.push({address:points.length,branch:i+1,distance:start+length*j/count});
+      return {parent,length,count};
+    });
+    let leaf=0;
+    function spread(id){
+      const v=vertices[id];
+      if(!v.children.length)return v.x=leaf++;
+      const children=v.children.map(spread);
+      return v.x=(children[0]+children.at(-1))/2;
+    }
+    spread(0);
+    const max=Math.max(...vertices.map(v=>v.distance));
+    const layout=points.map(({branch,distance})=>{
+      const v=vertices[branch],parent=branch?vertices[edges[branch-1].parent]:v;
+      const fraction=branch?(distance-parent.distance)/(v.distance-parent.distance):0;
+      return [(parent.x+(v.x-parent.x)*fraction)/leaf,-distance/max];
+    });
+    const output=strip(points.length,120,(i,k)=>fade(gold,Math.max(.08,1-Math.abs(points[i].distance/max-k/119)*14)),
+      "Дальний конец — "+max+" мм. Время пробега — 11,9 с. В JSON указано расстояние каждого LED от корня.");
+    return {...output,layout,model:{edges,points}};
+  });
+
+// A button press changes only the current draft. Positions and totals can be edited by hand.
+const controls=$("controls");
+function words(){return $("args").value.trim().split(/\s+/)}
+function revise(tokens){
+  $("args").value=tokens.join(" ");
+  rebuild();
+}
+function button(title,fn){
+  const b=document.createElement("button");
+  b.textContent=title;
+  b.onclick=()=>{
+    try{fn(words())}catch(e){$("issue").textContent=e.message}
+  };
+  controls.append(b);
+  return b;
+}
+function toggle(i,title){
+  const b=button(title,t=>{t[i]=1-Number(t[i]);revise(t)});
+  b.setAttribute("aria-pressed",String(words()[i]==="1"));
+}
+function change(i,by,min,max,label){
+  button(label,t=>{t[i]=Math.max(min,Math.min(max,Number(t[i])+by));revise(t)});
+}
+function adjust(i,label,min,max){
+  const container=document.createElement("label"),input=document.createElement("input");
+  input.type="range";input.min=min;input.max=max;
+  input.value=words()[i];
+  container.textContent=label+" · "+input.value;
+  input.oninput=()=>{
+    const tokens=words();tokens[i]=input.value;
+    $("args").value=tokens.join(" ");
+    container.firstChild.textContent=label+" · "+input.value;
+    rebuild(false);
+  };
+  container.append(input);controls.append(container);
+}
+function asColor(hex){
+  demand(/^[0-9A-Fa-f]{6}$/.test(hex),"Ожидается цвет в формате RRGGBB.");
+  return hex.match(/../g).map(t=>parseInt(t,16));
+}
+function levels(v,n,lo=0,hi=100){
+  return Math.round(n*(v-lo)/(hi-lo));
+}
+function countPanel(text,color=mint,outline=false){
+  // Original 3-by-5 digit glyphs, one bit per square.
+  const glyphs=[[7,5,5,5,7],[2,6,2,2,7],[7,1,7,4,7],[7,1,7,1,7],[5,5,7,1,1],
+    [7,4,7,1,7],[7,4,7,5,7],[7,1,2,2,2],[7,5,7,5,7],[7,5,7,1,7]];
+  const w=text.length*4+1;
+  return scene(w,7,50,(x,k,y)=>{
+    if(x===0||y===0||x===w-1||y===6)return outline?gold:dark;
+    const col=(x-1)%4,digit=Number(text[Math.floor((x-1)/4)]);
+    return col!==3&&(glyphs[digit][y-1]&(4>>col))?color:dark;
+  },"Показание — "+text);
+}
+project(1,"Зеркало и ключи",
+  "Над четырьмя крючками установите нормально разомкнутые контакты. Для каждого задайте свой цвет. Сохраняйте оттенки в JSON. Активный крючок окрашивает контур зеркала, отсутствие выбранного ключа гасит его.",
+  "Крючок 0–4 и четыре оттенка RRGGBB. 0 выключает контур.","2 ED803F 30D58E 348DF1 E9A2FF",
+  t=>{
+    demand(t.length===5);
+    const hook=integer(t[0],0,4),colors=t.slice(1).map(asColor);
+    return strip(48,50,()=>hook?colors[hook-1]:dark,"При нескольких контактах плата выбирает первый.",true);
+  });
+function contacts(count,flags,fn,note){
+  const values=sequence(flags,count,0,1);
+  return fn(values,note(values));
+}
+project(10,"Шкаф по секциям",
+  "Поставьте над каждой из четырёх полок шесть LED. Установите герконы с магнитами так, чтобы контакт замыкался при закрытой створке. Обрыв также покажет открытую створку.",
+  "Четыре признака открытия, 1 значит открыто.","0 1 0 1",
+  t=>contacts(4,t,(flags,note)=>scene(6,4,50,(x,k,y)=>flags[y]?gold:dark,note),
+    flags=>"Открыты полки "+(flags.flatMap((v,i)=>v?[i+1]:[]).join(", ")||"—")));
+project(12,"Карта квартиры",
+  "Прикрепите под каждой из четырёх комнат по три световода. Датчики с изолированными сухими контактами обозначают занятость каждой комнаты. Состояние без истории перемещений.",
+  "Признаки четырёх комнат, 1 движение, 0 покой.","1 0 1 0",
+  t=>contacts(4,t,(flags,note)=>strip(12,50,x=>flags[Math.floor(x/3)]?hues[Math.floor(x/3)]:dark,note),
+    flags=>"Активных комнат — "+flags.reduce((a,b)=>a+b)));
+project(16,"Выдвижная палитра",
+  "Установите 30 LED вдоль боковины ящика и свяжите перемещение ползунка с глубиной выдвижения. Лента и проводка остаются неподвижными. Не допускайте защемления.",
+  "Открытие в процентах от 0 до 100.","49",
+  t=>{
+    const [pct]=sequence(t,1,0,100);
+    return strip(30,50,i=>i<Math.floor(30*pct/100)?hues[Math.floor(i/5)]:dark,"Видимая длина — "+Math.floor(30*pct/100)+" LED.");
+  });
+project(28,"Флюгер за стеклом",
+  "Поверните ручку указателя в сторону ветра. На панели 15 × 15 закрепите отметки сторон света. Ноль направлен на север, угол растёт по часовой стрелке.",
+  "Целый угол от 0 до 359°.","75",
+  t=>{
+    const [deg]=sequence(t,1,0,359),a=TAU*deg/360;
+    return scene(15,15,50,(x,k,y)=>{
+      const r=(x-7)*Math.sin(a)-(y-7)*Math.cos(a),w=Math.abs((x-7)*Math.cos(a)+(y-7)*Math.sin(a));
+      if(r>=3&&r<=7&&w<=(7-r)*.72)return gold;
+      return r>=-5&&r<3&&w<.66?mint:dark;
+    });
+  });
+project(30,"Карниз для штор",
+  "Поставьте 60 LED за матовым профилем. Две шторы расходятся от середины. Снимайте положение одной створки ползунком. Крайние пиксели погашены при неполном раскрытии.",
+  "Открытие от 0 до 100 %.","75",
+  t=>{
+    const [pct]=sequence(t,1,0,100);
+    return strip(60,50,i=>Math.abs(29.5-i)<Math.floor(30*pct/100)?white:dark);
+  });
+project(33,"Счётчик дождя",
+  "На сухом макете ведите счёт импульсов опрокидывания ковша с сухим контактом. Для своего дождемера определите цену одного импульса. Сброс в начале суток выполняется вручную.",
+  "Цена импульса в сотых долях мм и число импульсов 0–65535.","20 36",
+  t=>{
+    const [price,pulses]=sequence(t,2,0,65535);
+    demand(price>0);
+    const water=price*pulses/100;
+    return scene(1,30,50,(x,k,y)=>fade(blue,water-(29-y)),
+      "Накоплено "+water.toFixed(2)+" мм. Индикация до 30 мм.");
+  });
+project(34,"Угол форточки",
+  "Разметьте поворотную ось настольного макета и закрепите ручку у петли. Введите расстояние от оси до кромки. Индикатор показывает поперечный зазор относительно исходной плоскости.",
+  "Угол от 0 до 90° и расстояние до кромки от 20 до 2000 мм.","15 600",
+  t=>{
+    demand(t.length===2);
+    const angle=integer(t[0],0,90),length=integer(t[1],20,2000);
+    const ratio=Math.sin(angle*TAU/360);
+    return strip(24,50,x=>x<Math.round(24*ratio)?mint:dark,"Зазор модели "+Math.round(length*ratio)+" мм. Проверьте линейкой.");
+  });
+project(44,"Солнечное пятно",
+  "Уложите четыре одинаковых фоторезистора вдоль подоконника. Разверните индикаторы на откосе от них, исключив обратную засветку. Откалибруйте при одинаковом освещении. Золотом отмечен максимум.",
+  "Четыре значения от 0 до 1023, больший отсчёт означает больше света.","230 640 420 180",
+  t=>{
+    const values=sequence(t,4,0,1023),max=Math.max(...values);
+    return strip(16,50,i=>{
+      const v=values[Math.floor(i/4)];
+      return max&&v===max?gold:fade(blue,v/1023);
+    },"Максимум — "+max+" отсчётов, шкала относительная.");
+  });
+project(50,"Оконный аккордеон",
+  "Разделите экран на четыре панели шириной 6 пикселей с герконами. Замкнутые контакты отмечают сложенные секции. Видимые участки продолжают общую волну без пустых промежутков.",
+  "По одной отметке на секцию, 1 сложено, 0 открыто.","0 1 0 0",
+  t=>{
+    const folded=sequence(t,4,0,1),visible=folded.filter(n=>!n).length;
+    return strip(24,80,(i,k)=>{
+      const panel=Math.floor(i/6);
+      if(folded[panel])return dark;
+      const before=folded.slice(0,panel).filter(n=>n).length;
+      return fade(blue,.1+.9*wave((i-6*before)/(6*visible)-k/80));
+    },"Активная ширина — "+6*visible+" LED.");
+  });
+project(78,"Подсветка карманов",
+  "На настольном образце сумки расположите по четыре LED внутри каждого кармана. Установите магниты на бегунки, герконы возле закрытого положения. Гасите свет после закрытия.",
+  "Признаки четырёх карманов, 1 открыт.","0 0 1 0",
+  t=>contacts(4,t,(flags,note)=>scene(4,4,50,(x,k,y)=>flags[y]?fade(white,.65):dark,note),
+    flags=>flags.some(Boolean)?"Есть открытые карманы.":"Все закрыты."));
+project(95,"Карман для инструмента",
+  "Разместите четыре мягких нажимных контакта под аксессуарами. Пометьте каждый карман двумя световодами. Отсутствующие перед выходом принадлежности подсвечиваются янтарным.",
+  "1 означает аксессуар на месте, 0 пустой карман.","1 1 0 1",
+  t=>contacts(4,t,(flags,note)=>strip(8,50,i=>flags[Math.floor(i/2)]?dark:gold,note),
+    flags=>"Проверьте карманы "+(flags.flatMap((v,i)=>v?[]:[i+1]).join(", ")||"—")));
+project(152,"Стойка для отвёрток",
+  "Вставьте в дно восьми гнёзд низковольтные кнопки с изолированным нажимным элементом. Установите рядом световоды. Пустые гнёзда подсвечиваются после завершения работ.",
+  "Восемь признаков наличия, 1 инструмент на месте.","1 0 1 1 1 0 0 1",
+  t=>contacts(8,t,(flags,note)=>strip(8,50,x=>flags[x]?dark:red,note),
+    flags=>"Не хватает инструментов — "+flags.filter(v=>!v).length));
+project(169,"Комплектование тележки",
+  "Поставьте под четырьмя отсеками контактные площадки для комплектации. Для каждого отсека своя цветовая метка. При заполнении нужный участок гаснет.",
+  "1 готово, 0 ожидает деталь.","0 1 0 1",
+  t=>contacts(4,t,(flags,note)=>strip(20,50,i=>flags[Math.floor(i/5)]?dark:hues[Math.floor(i/5)],note),
+    flags=>flags.every(Boolean)?"Комплект собран.":"Ожидайте заполнения всех секций."));
+project(224,"Садовые дела",
+  "Расположите семь кармашков по дням недели. Карточка выполненной работы замыкает микровыключатель внизу соответствующего кармашка. Оставшиеся дела обозначены цветами дня.",
+  "Семь отметок от понедельника. 1 означает карточка вставлена.","1 1 0 1 0 0 0",
+  t=>contacts(7,t,(flags,note)=>scene(7,3,50,x=>flags[x]?dark:hues[x%6],note),
+    flags=>"Осталось на неделю — "+flags.filter(n=>!n).length));
+function groupMask(t){
+  demand(t.length>=1&&t.length<=24);
+  return sequence(t,t.length,0,1);
+}
+function dateDiff(a,b){return Math.round((dateParts(b)-dateParts(a))/86400000)}
+project(2,"Два места для чтения",
+  "Установите по 12 LED над правой и левой половиной изголовья за непрозрачной кромкой. Кнопки управляют секциями отдельно. В прямом режиме это макет индикации для проверки раскладки.",
+  "Состояния двух половин, 0 или 1.","1 0",
+  t=>{
+    const flags=sequence(t,2,0,1);
+    return strip(24,50,x=>flags[Math.floor(x/12)]?[250,183,110]:dark);
+  });
+project(4,"Поиск книги",
+  "Установите по пикселю над корешком. Поставьте непрозрачные разделители. Назначьте книгам короткие уникальные коды из домашнего каталога. Сохраните список вместе с порядком книг.",
+  "Сначала код поиска, потом 1–100 кодов на полке через пробел.","К3 К1 К2 К3 К4 К5",
+  t=>{
+    const ids=t.slice(1);
+    demand(ids.length&&ids.length<=100&&new Set(ids).size===ids.length,"Проверьте коды на повторы.");
+    const found=ids.indexOf(t[0]);
+    demand(found>=0,"Такого кода на полке нет.");
+    return strip(ids.length,50,x=>x===found?gold:dark,"Книга на месте № "+(found+1)+" слева.");
+  });
+project(7,"Круг семейных дел",
+  "Разделите кольцо из 24 LED на шесть секторов по четыре диода. Прикрепите подписанные карточки. Нажатие номера сектора гасит выполненное дело, повторное возвращает его в план.",
+  "Шесть отметок выполнения. 1 означает готово.","0 0 1 0 1 0",
+  t=>{
+    const done=sequence(t,6,0,1);
+    return strip(24,50,x=>done[Math.floor(x/4)]?dark:hues[Math.floor(x/4)],"Осталось дел — "+done.filter(n=>!n).length,true);
+  });
+project(8,"Складчатый абажур",
+  "Закрепите LED в отдельном алюминиевом профиле. Перед ним поставьте полупрозрачную гармошку без касания диодов. Сведите сгибы с границами тёплых и холодных зон.",
+  "Количество складок 2–40 и число LED на складку 1–4.","14 2",
+  t=>{
+    demand(t.length===2);
+    const n=integer(t[0],2,40),per=integer(t[1],1,4);
+    return strip(n*per,50,x=>Math.floor(x/per)%2?[107,169,255]:[255,142,52]);
+  });
+project(14,"Небо под матовым пластиком",
+  "Закрепите белый рассеиватель на проставках перед матрицей 18 × 12. Для макета оставьте зазор не меньше одного шага пикселей и проверьте равномерность заливки.",
+  "Облачность в процентах, 0–100.","54",
+  t=>{
+    const [cloud]=sequence(t,1,0,100);
+    return scene(18,12,240,(x,k,y)=>{
+      const h=wave(x/18-k/240+.12*wave(y/12))*.65+.35*wave(x/9+y/8-k/120);
+      const p=Math.min(1,Math.max(0,(h+cloud/100-1)*3));
+      return [36+210*p,110+136*p,210+35*p];
+    });
+  });
+project(15,"Ширма со встречными волнами",
+  "Закрепите по полосе с каждой стороны резного экрана. Оба начала расположите слева при взгляде с лицевой стороны. Соедините полосы как две строки одинаковой длины.",
+  "Длина каждой стороны 8–120 LED.","48",
+  t=>{
+    const [n]=sequence(t,1,8,120);
+    return scene(n,2,150,(x,k,y)=>fade(y?violet:mint,wave(x/n+(y?1:-1)*k/150)**4));
+  });
+project(18,"Ваза со световодами",
+  "Поставьте оборудование в сухое основание без воды, к каждому LED подведите один световод. Концы разведите к разным веточкам. Измените начальное число, чтобы получить новую очередь.",
+  "Число веточек 3–30 и начальное число от 1 до 65535.","12 43",
+  t=>{
+    demand(t.length===2);
+    const n=integer(t[0],3,30),order=Array.from({length:n},(_,i)=>i);
+    let seed=integer(t[1],1,65535);
+    for(let i=n-1;i>0;i--){
+      seed=(seed*25173+13849)%65536;
+      const j=Math.floor(seed/65536*(i+1));
+      [order[i],order[j]]=[order[j],order[i]];
+    }
+    return strip(n,8*n,(x,k)=>order[Math.floor(k/8)]===x?gold:dark,"Порядок — "+order.join(" → "));
+  });
+project(19,"До тихого часа",
+  "Подпишите деления вдоль тумбы через пять минут и поставьте по одному LED на деление. Синий означает оставшееся время, янтарный последние 15 минут, мятный начало тишины.",
+  "Текущее время и цель в формате ЧЧ:ММ. Переход через полночь разрешён.","20:10 21:00",
+  t=>{
+    demand(t.length===2);
+    const [now,end]=t.map(v=>{
+      demand(/^\d{2}:\d{2}$/.test(v));
+      return integer(v.slice(0,2),0,23)*60+integer(v.slice(3),0,59);
+    });
+    const remaining=mod(end-now,1440);
+    return strip(24,50,x=>remaining===0?(x===0?mint:dark):x<Math.ceil(remaining/5)?remaining<=15?gold:blue:dark,
+      "Осталось "+remaining+" мин. Шкала ограничена двумя часами. Снимок на введённое время.");
+  });
+project(22,"Лунная дверца",
+  "Закрепите матрицу за круглой маской. Введите местную дату, чтобы вывести приблизительную фазу Луны. Освещённая сторона показана для северного полушария.",
+  "Дата в формате ГГГГ-ММ-ДД.",isoToday(),
+  t=>{
+    demand(t.length===1);
+    const days=(dateParts(t[0])-Date.UTC(2000,0,6,18,14))/86400000+.5;
+    const phase=mod(days/29.53058885,1);
+    return scene(16,16,50,(x,k,y)=>{
+      const u=(x-7.5)/8,v=(y-7.5)/8,z=1-u*u-v*v;
+      return z>=0&&u*Math.sin(TAU*phase)-Math.sqrt(z)*Math.cos(TAU*phase)>0?white:dark;
+    },"Освещённая доля около "+Math.round((1-wave(phase))*100)+" %. Расчёт по среднему синодическому месяцу на 12:00 UTC.");
+  });
+project(23,"Шкала чтения",
+  "Спрячьте 24 LED за прорезями в виде страниц. Отмечайте минуты по таймеру и добавляйте ещё один интервал клавишей. Каждая завершённая десятиминутка зажигает страницу.",
+  "Число минут от 0 до 240.","37",
+  t=>{
+    const [m]=sequence(t,1,0,240);
+    return strip(24,50,x=>x<Math.floor(m/10)?gold:dark,"Готовых страниц — "+Math.floor(m/10));
+  });
+project(25,"Импульс через стол",
+  "Разместите световой профиль вдоль длинной кромки. Нажмите сторону отправителя, чтобы отправить мягкую волну другому участнику. Уберите прямой свет с уровня глаз.",
+  "0 отправляет слева направо, 1 справа налево.","0",
+  t=>{
+    const [reverse]=sequence(t,1,0,1);
+    return strip(48,40,(x,k)=>fade(reverse?gold:mint,1-Math.abs((reverse?47-x:x)-k*1.5+5)/5));
+  });
+project(31,"Сменные силуэты",
+  "Вставьте в лицевую рамку матрицы 12 × 12 сменный трафарет. Для листа, снежинки и птицы подберите фон соответствующей кнопкой. Оставьте зазор до трафарета.",
+  "Номер накладки от 1 до 3.","1",
+  t=>{
+    const [style]=sequence(t,1,1,3);
+    return scene(12,12,90,(x,k,y)=>{
+      const f=style===1?(x+y)/22:style===2?Math.hypot(x-5.5,y-5.5)/8:(5.5-y+Math.abs(x-5.5))/12;
+      return fade([gold,blue,mint][style-1],.35+.65*wave(f-k/90));
+    });
+  });
+project(36,"Цветные тени",
+  "Поставьте три группы LED у левого, центрального и правого краёв подоконника. Между ними и полупрозрачной тканью двигайте силуэты на ручках. Смешение теней зависит от расстояния источников.",
+  "Яркость красного, зелёного и синего источника от 0 до 100.","95 80 100",
+  t=>{
+    const levels=sequence(t,3,0,100);
+    return strip(12,50,x=>{
+      const i=Math.floor(x/4),rgb=[0,0,0];rgb[i]=Math.round(levels[i]*2.55);return rgb;
+    });
+  });
+project(37,"Морозные ветви",
+  "Поставьте шесть лучей по восемь LED за прозрачной снежинкой. Модель зажигает новые ответвления через каждые пять градусов похолодания. Первую пробу возьмите с уличного термометра.",
+  "Температура в °C от −60 до 50, целые значения.","-13",
+  t=>{
+    const [temp]=sequence(t,1,-60,50);
+    const on=Math.max(0,Math.min(6,1-Math.ceil(temp/5)));
+    return {...strip(48,50,x=>Math.floor(x/8)<on?blue:dark,"Лучей — "+on),layout:radial(6,8)};
+  });
+project(39,"Шахматные кашпо",
+  "Под каждым кашпо поставьте отдельный сухой рассеиватель. Подсветку оставьте за герметичной перегородкой вдали от полива. Координаты сетки идут от левого верхнего горшка.",
+  "Ширина и глубина по 2–10 мест, затем день недели от 1 до 7.","5 3 2",
+  t=>{
+    demand(t.length===3);
+    const [w,h]=sequence(t.slice(0,2),2,2,10),d=integer(t[2],1,7);
+    return scene(w,h,50,(x,k,y)=>(x+y+d)%2?mint:dark);
+  });
+project(40,"Акриловая призма",
+  "Уложите 48 пикселей вдоль рифлёного листа. Меняйте ширину цветных полос, наблюдайте смешение при повороте акрила. Закрепите рассеиватель отдельно от ленты.",
+  "Ширина одной полосы от 1 до 12 LED.","4",
+  t=>{
+    const [n]=sequence(t,1,1,12);
+    return strip(48,50,x=>hues[Math.floor(x/n)%6]);
+  });
+project(41,"Оконный барометр",
+  "Закрепите над окном узкую матрицу 16 × 9. Запишите два показания одного барометра с интервалом три часа. Один ряд соответствует изменению на 1 гПа.",
+  "Давление три часа назад и сейчас в гПа от 300 до 1100.","1005 1008",
+  t=>{
+    const [before,after]=sequence(t,2,300,1100),delta=after-before;
+    const slope=Math.max(-4,Math.min(4,delta));
+    return scene(16,9,50,(x,k,y)=>y===4-Math.round(x*slope/15)?(delta<0?violet:mint):dark,
+      "Изменение "+delta+" гПа. Наклон ограничен четырьмя строками.");
+  });
+project(45,"Штора с волной",
+  "Подвесьте 16 нитей по 12 LED. Нижний ряд совместите с сенсорной планкой макета. Выберите номер точки касания и запустите волну от низа полотна.",
+  "Номер нити слева от 1 до 16.","6",
+  t=>{
+    const [thread]=sequence(t,1,1,16);
+    return scene(16,12,80,(x,k,y)=>fade(mint,1-Math.abs(Math.hypot(thread-1-x,11-y)-k/4)/1.5));
+  });
+project(47,"Дальние вершины",
+  "Установите за каждым силуэтом горной гряды отдельную полосу из двенадцати LED. Подключайте слои от ближнего к дальнему. Сделайте проставки между силуэтами.",
+  "От трёх до восьми планов.","4",
+  t=>{
+    const [n]=sequence(t,1,3,8);
+    return scene(12,n,20*n,(x,k,y)=>fade(y%2?blue:violet,Math.max(.08,1-Math.abs(y+.5-k/20))));
+  });
+project(49,"Точка росы",
+  "Закрепите шкалу рядом с оконным термометром на сухой стороне. Введите температуру воздуха, относительную влажность и температуру стекла. Красная зона означает значение ниже расчётной точки росы.",
+  "Температура воздуха 1–50 °C, влажность 1–100 %, температура стекла 0–50 °C.","21 60 17",
+  t=>{
+    demand(t.length===3);
+    const a=integer(t[0],1,50),h=integer(t[1],1,100),glass=integer(t[2],0,50);
+    const v=Math.log(h/100)+17.62*a/(243.12+a),dew=243.12*v/(17.62-v);
+    const margin=glass-dew;
+    return strip(21,50,x=>x===10+Math.round(Math.max(-10,Math.min(10,margin)))?(margin<0?red:mint):x===10?gold:dark,
+      "Точка росы над водой "+dew.toFixed(1)+" °C. Разность "+margin.toFixed(1)+" °C. Приближение Магнуса, шкала ±10 °C.");
+  });
+project(52,"Адвент",
+  "Закрепите по одному пикселю за каждой из 24 дверец. Нажмите номер открытого отделения или задайте список вручную. Сохраните параметры, чтобы продолжить после закрытия вкладки.",
+  "Текущий день, затем номера открытых ячеек от 1 до 24 через пробел.","6 1 2 3 4 5",
+  t=>{
+    const [day,...list]=sequence(t,t.length,1,24);
+    const opened=new Set(list);
+    demand(opened.size===list.length,"Отделение указано дважды.");
+    return scene(6,4,50,(x,k,y)=>{
+      const index=y*6+x+1;
+      return opened.has(index)?fade(blue,.2):index===day?gold:dark;
+    },"Открыто отделений — "+opened.size+". Список сохраняется в JSON параметров.");
+  });
+project(53,"Букет с пульсом",
+  "Вставьте короткий световод в каждый из восьми бумажных бутонов. Источники оставьте в основании. Нажмите номер цветка, чтобы запустить импульс к соседям по кругу.",
+  "Номер стартового бутона от 1 до 8.","1",
+  t=>{
+    const [start]=sequence(t,1,1,8);
+    return strip(8,50,(x,k)=>fade(violet,1-Math.abs(mod(x-start+1,8)*5+6-k)/6),"",true);
+  });
+project(56,"Копилка",
+  "Подпишите шкалу из 20 делений и задайте номинал одной монеты в рублях. После пополнения нажмите «Монета». Редактор считает долю от цели, для настоящего учёта сохраняйте исходные числа.",
+  "Цель в рублях, номинал и количество монет. Целые значения от 0 до 100000.","500 10 17",
+  t=>{
+    const [target,coin,count]=sequence(t,3,0,100000);
+    demand(target>0&&coin>0);
+    return strip(20,50,x=>x<Math.floor(20*coin*count/target)?gold:dark,
+      "Всего "+coin*count+" ₽. Осталось "+Math.max(0,target-coin*count)+" ₽.");
+  });
+project(57,"Световая подпись",
+  "Поместите узкую матрицу за прорезями открытки. Каждое короткое нажатие обозначайте точкой, длинное тире. Каждый знак записывается в свой столбец.",
+  "От 1 до 24 точек и тире без пробелов.","..--.-",
+  t=>{
+    demand(t.length===1&&/^[.-]{1,24}$/.test(t[0]));
+    return scene(24,5,80,(x,k,y)=>x>=t[0].length||x>k/3?dark:t[0][x]==="-"?gold:y===2?mint:dark);
+  });
+project(58,"Метель над домиком",
+  "Сделайте основание с небольшой матрицей 12 × 12, перед ней установите контур домика. Закройте прозрачным сухим колпаком. При нажатии «Пуск» снежинки поднимаются, затем опускаются.",
+  "Число снежинок от 3 до 30.","15",
+  t=>{
+    const [n]=sequence(t,1,3,30);
+    const frames=Array.from({length:100},(_,k)=>{
+      const flakes=new Set();
+      for(let j=0;j<n;j++){
+        const rise=Math.sin(Math.PI*k/99)*(6+j%6);
+        const x=mod(j*7+Math.round(2*Math.sin(k/10+j)),12);
+        flakes.add((11-Math.round(rise))*12+x);
+      }
+      return flakes;
+    });
+    return scene(12,12,100,(x,k,y)=>frames[k].has(y*12+x)?white:y===10&&x===6?gold:dark);
+  });
+project(61,"Конверт с секретом",
+  "Поставьте матрицу 8 × 8 под полупрозрачный клапан. Введите игровой код из номеров четырёх площадок. Прячьте строку от игроков, это загадка без защиты данных. На верном ответе появляется сердце.",
+  "Задание и необязательная попытка, от одной до восьми цифр 1–4.","1324",
+  t=>{
+    demand(t.length<=2&&t.every(s=>/^[1-4]{1,8}$/.test(s)));
+    const correct=t[0]===t[1],attempt=t[1]||"";
+    const icon=[0,102,255,255,126,60,24,0];
+    return scene(8,8,50,(x,k,y)=>correct?(icon[y]&(1<<x)?red:dark):y===7&&x<attempt.length?mint:y===7&&x<t[0].length?fade(blue,.25):dark,
+      correct?"Решено.":attempt.length>=t[0].length?"Попробуйте ещё раз.":"Введено "+attempt.length+" из "+t[0].length+".");
+  });
+project(62,"Маршруты поездок",
+  "Отметьте на бумажной карте участки маршрутов до двадцати лет путешествий. Пропустите по световоду в каждую точку и расположите их в порядке перечисления. Выбирайте год.",
+  "Выбранный год и затем год каждой точки, 1900–2200. До 120 меток.","2024 2023 2023 2024 2024 2024 2025 2025",
+  t=>{
+    demand(t.length>=2&&t.length<=121);
+    const [year,...visits]=sequence(t,t.length,1900,2200);
+    return strip(visits.length,50,x=>visits[x]===year?gold:dark,"В этом году точек — "+visits.filter(v=>v===year).length);
+  });
+project(66,"Рамка с памятной датой",
+  "Прикрепите модуль цифр по нижней кромке рамки. Укажите дату встречи и дату наблюдения. Шесть разрядов фиксированной ширины, сохранённый ролик показывает результат одного расчёта.",
+  "Две даты ГГГГ-ММ-ДД от ранней к поздней.","2021-01-01 "+isoToday(),
+  t=>{
+    demand(t.length===2);
+    const days=dateDiff(...t);
+    demand(days>=0&&days<=999999);
+    return countPanel(String(days).padStart(6,"0"));
+  });
+project(67,"Эстафета за столом",
+  "Поделите стол на восемь мест по четыре LED. Нажмите «Следующий», чтобы передать свет от текущего места к следующему. Выберите стартовое место вручную для другого порядка.",
+  "Номер говорящего от 1 до 8.","1",
+  t=>{
+    const [to]=sequence(t,1,1,8);
+    return strip(32,50,(x,k)=>fade(mint,1-Math.abs(x-1.5-4*(to-1)+Math.max(0,4-k/3))/3),
+      "Текущее место № "+to);
+  });
+project(73,"Конфетная рулетка",
+  "Закрепите коробочки вокруг кольца по одной на сектор. Нажмите «Розыгрыш» для нового случайного сектора. Свет делает три оборота, плавно останавливается у выбранной коробочки.",
+  "Количество секторов 4–16, затем выбранное место от 1.","8 4",
+  t=>{
+    demand(t.length===2);
+    const n=integer(t[0],4,16),winner=integer(t[1],1,n);
+    return strip(n,100,(x,k)=>x===Math.round((n*3+winner-1)*(1-(1-Math.min(k,80)/80)**2))%n?gold:dark,"",true);
+  });
+project(75,"Лента класса",
+  "Закрепите по LED за каждой прорезной подписью под портретами. Открывайте подписи по очереди кнопкой ведущего. Для репетиции выберите стартовое число вручную.",
+  "Общее количество портретов от 1 до 60 и количество уже показанных.","20 6",
+  t=>{
+    demand(t.length===2);
+    const n=integer(t[0],1,60),shown=integer(t[1],0,n);
+    return strip(n,50,x=>x<shown?(x===shown-1?gold:mint):dark,"Открыто "+shown+" из "+n+".");
+  });
+project(79,"Браслет темпа",
+  "Уложите короткую ленту на мягкой демонстрационной манжете. Нажмите «Темп» не менее двух раз в одном ритме или введите BPM. В ролике четыре мягких импульса.",
+  "От 40 до 150 ударов в минуту.","80",
+  t=>{
+    const [bpm]=sequence(t,1,40,150),frames=Math.round(2400/bpm);
+    return strip(12,frames,(x,k)=>fade(mint,.15+.85*wave(k*4/frames)**2),"После округления "+(2400/frames).toFixed(1)+" уд/мин.",true);
+  });
+project(82,"Линейка для чтения",
+  "Вставьте 32 световода в узкую линейку с зажимом на край страницы. Пронумеруйте строки сверху вниз. Перемещайте метку ползунком или отдельными шагами.",
+  "Номер строки от 1 до 32.","8",
+  t=>{
+    const [row]=sequence(t,1,1,32);
+    return scene(1,32,50,(x,k,y)=>y===row-1?gold:dark);
+  });
+project(89,"Сценический зонт",
+  "Закрепите на неподвижном открытом макете восемь радиальных световодов по восемь LED на луч. Уложите проводку на шаблоне так, чтобы не было подвижных соединений. Используйте только в помещении.",
+  "Длительность раскрытия рисунка в секундах от 2 до 15.","5",
+  t=>{
+    const [seconds]=sequence(t,1,2,15);
+    const output=scene(8,8,10*seconds+20,(x,k,y)=>fade(y%2?violet:mint,8*k/(seconds*10)-x));
+    return {...output,layout:radial(8,8)};
+  });
+project(93,"Гримёрное зеркало",
+  "Расположите ленту за матовым бортиком по кругу. Подберите два оттенка и переключайте их для сравнения на образце. RGB-подсветка не воспроизводит точную цветопередачу профессионального грима.",
+  "Два оттенка RRGGBB и выбранный номер 1 или 2.","FFCA90 C7DEFF 1",
+  t=>{
+    demand(t.length===3);
+    const colors=t.slice(0,2).map(asColor),choice=integer(t[2],1,2);
+    return strip(48,50,()=>colors[choice-1],"Сохраните оба оттенка в JSON параметров.",true);
+  });
+project(97,"Номер очереди",
+  "Вставьте матрицу 13 × 7 в прозрачный карман на макете манжеты. При вызове ведущий включает золотую рамку. Следующий номер настраивается с отключённой рамкой.",
+  "Номер 1–999 и признак вызова 0 или 1.","24 1",
+  t=>{
+    demand(t.length===2);
+    return countPanel(String(integer(t[0],1,999)).padStart(3,"0"),mint,integer(t[1],0,1));
+  });
+project(102,"Смешение каналов",
+  "Разделите экран перегородками на четыре колонки. Первые три показывают отдельные каналы, последняя их сумму. Для четвёртой колонки установите матовый колпачок.",
+  "Значения R G B от 0 до 255.","92 165 250",
+  t=>{
+    const [r,g,b]=sequence(t,3,0,255);
+    return scene(4,4,50,x=>[[r,0,0],[0,g,0],[0,0,b],[r,g,b]][x]);
+  });
+project(104,"Двоичные счёты",
+  "Поставьте восемь карточек с весами разрядов от 128 до 1. Включайте биты слева направо. На трёхразрядной матрице появляется число, в подписи видно разложение по степеням двойки.",
+  "Восемь разрядов 0 или 1, старший слева.","0 1 0 0 0 1 1 0",
+  t=>{
+    const bits=sequence(t,8,0,1),n=parseInt(bits.join(""),2);
+    const output=countPanel(String(n).padStart(3,"0"));
+    output.note=(bits.flatMap((v,i)=>v?[1<<(7-i)]:[]).join(" + ")||"0")+" = "+n;
+    return output;
+  });
+project(106,"Стоячая волна",
+  "Приложите к горизонтальной оси матрицы гибкую линейку. Меняйте номер гармоники. Неподвижные узлы отмечены янтарным, поперечное смещение мятным. Не воспроизводит звук.",
+  "Номер гармоники от 1 до 6.","3",
+  t=>{
+    const [harmonic]=sequence(t,1,1,6);
+    return scene(25,15,120,(x,k,y)=>{
+      const mode=Math.sin(Math.PI*harmonic*x/24);
+      return y!==7+Math.round(6*mode*Math.sin(TAU*harmonic*k/120))?dark:Math.abs(mode)<1e-6?gold:mint;
+    },"Видимых пучностей — "+harmonic+". При дробных координатах узел попадает между LED.");
+  });
+function shortest(edges,from,to,disabled){
+  const queue=[from],via=new Map([[from,null]]);
+  for(const v of queue){
+    edges.forEach(([a,b],i)=>{
+      if(disabled.has(i+1))return;
+      const next=v===a?b:v===b?a:null;
+      if(next!==null&&!via.has(next)){
+        via.set(next,[v,i]);
+        queue.push(next);
+      }
+    });
+  }
+  if(!via.has(to))return [];
+  const path=[];
+  for(let v=to;v!==from;){
+    const [parent,edge]=via.get(v);
+    path.push(edge);v=parent;
+  }
+  return path.reverse();
+}
+project(109,"Как идёт пакет",
+  "Распечатайте схему связей A–B, B–D, A–C, C–E, E–D, B–E. Положите по четыре пикселя на каждую линию в этом порядке. Отключайте связи кнопками. Путь от A к D пересчитывается поиском в ширину.",
+  "Шесть признаков разрыва, 1 означает линия отключена.","0 0 0 0 0 0",
+  t=>{
+    const links=["AB","BD","AC","CE","ED","BE"];
+    const flags=sequence(t,6,0,1);
+    const path=shortest(links,"A","D",new Set(flags.flatMap((v,i)=>v?[i+1]:[])));
+    return scene(4,6,50,(x,k,y)=>flags[y]?red:path.includes(y)?mint:fade(blue,.17),
+      path.length?"Маршрут — "+path.map(i=>links[i]).join(" → "):"Пути от A к D нет.");
+  });
+project(114,"Тепловая карта",
+  "Разделите пластину сеткой 3 × 3 и пронумеруйте точки слева направо. Введите девять измерений температуры в порядке строк. Рядом разместите матрицу под такой же сеткой.",
+  "Девять целых температур от −55 до 125 °C.","18 19 21 20 31 28 21 22 24",
+  t=>{
+    const values=sequence(t,9,-55,125),min=Math.min(...values),max=Math.max(...values);
+    return scene(3,3,50,(x,k,y)=>{
+      const r=max===min?.5:(values[y*3+x]-min)/(max-min);
+      return [r*255,180*(1-Math.abs(2*r-1)),255*(1-r)];
+    },"Синий минимум "+min+" °C. Красный максимум "+max+" °C. Цветовая шкала относительная.");
+  });
+project(119,"Замедленное эхо",
+  "В конце рейки установите плоский отражатель. Отмерьте рулеткой расстояние в метрах и подберите значение на экране. Световой импульс пройдёт к отражателю и обратно.",
+  "Расстояние от 1 до 30 метров.","7",
+  t=>{
+    const [distance]=sequence(t,1,1,30),delay=2*distance/343,frames=2*Math.round(delay*500);
+    return strip(48,frames+1,(x,k)=>x===Math.round(47*(1-Math.abs(1-2*k/frames)))?(k<=frames/2?gold:blue):dark,
+      "Задержка "+(delay*1000).toFixed(2)+" мс при скорости звука 343 м/с. Замедление ×100 с округлением до кадра.");
+  });
+project(121,"Десятичные разряды",
+  "Разместите три вертикальные полосы по девять LED под подписями сотни, десятки и единицы. Передвигайте три ползунка и сравните высоты столбцов с получившимся числом.",
+  "Три цифры от 0 до 9.","4 0 7",
+  t=>{
+    const digits=sequence(t,3,0,9);
+    return scene(3,9,50,(x,k,y)=>9-y<=digits[x]?hues[x]:dark,
+      "Число "+(digits[0]*100+digits[1]*10+digits[2])+".");
+  });
+project(125,"Зеркальная сетка",
+  "На прозрачной накладке пронумеруйте левую верхнюю четверть поля 8 × 8 от 1 до 16 по строкам. Выберите точки и направление отражения. Можно переключать отдельные клетки кнопками.",
+  "Ось X, Y или XY, затем номера ячеек от 1 до 16.","XY 1 2 5 10 15",
+  t=>{
+    const mode=t[0].toUpperCase(),keys=new Set(sequence(t.slice(1),t.length-1,1,16));
+    demand(["X","Y","XY"].includes(mode));
+    return scene(8,8,50,(x,k,y)=>{
+      const a=mode.includes("Y")?Math.min(x,7-x):x,b=mode.includes("X")?Math.min(y,7-y):y;
+      return a<4&&b<4&&keys.has(1+b*4+a)?x>=4||y>=4?gold:mint:dark;
+    });
+  });
+project(136,"Загадка четырёх колёс",
+  "Закрепите четыре диска с отметками направлений север, восток, юг, запад. На каждом кольце четыре контрольных LED. Добейтесь непрерывного пути от левого входа к правому выходу через все колёса.",
+  "Повороты от 0 до 3. Начальные оси у дисков чередуются.","0 0 0 0",
+  t=>{
+    const phases=sequence(t,4,0,3).map((a,i)=>(a+i)%2);
+    const first=phases.indexOf(1);
+    return scene(4,4,50,(x,k,y)=>(x+phases[y])%2?(first===-1||y<first?mint:gold):dark,
+      first===-1?"Путь открыт.":"Разрыв у колеса № "+(first+1)+". В каждой строке направления С, В, Ю, З.");
+  });
+project(137,"Световая пекарня",
+  "Разложите шесть игрушечных продуктов по подписанным ячейкам. Задайте порядок ингредиентов и запустите подсказку. Затем повторите заказ кнопками, проверяя ответ после каждого выбора.",
+  "Рецепт и необязательный ответ. Каждый содержит до 12 номеров ячеек от 1 до 6.","15231",
+  t=>{
+    demand(t.length<=2&&t.every(v=>/^[1-6]{1,12}$/.test(v)));
+    const [order,guess=""]=t;
+    const matched=order.startsWith(guess),won=guess===order;
+    return strip(6,order.length*15,(x,k)=>won?mint:!matched?red:guess?dark:
+      x+1===+order[Math.floor(k/15)]&&k%15<11?gold:dark,
+      won?"Заказ готов.":!matched?"Ошибка, очистите ответ.":guess?"Верно шагов — "+guess.length:"Посмотрите заказ и введите ответ.");
+  });
+project(139,"Оптическое домино",
+  "Уложите прозрачные костяшки поверх двух пикселей каждая. Запишите их стороны в направлении цепочки. Передача света обрывается на первом несовпадении.",
+  "От 2 до 16 пар цифр от 0 до 6, без разделителя внутри пары.","16 63 30 04 55 52",
+  t=>{
+    demand(t.length>=2&&t.length<=16&&t.every(v=>/^[0-6]{2}$/.test(v)));
+    const fault=t.findIndex((v,i)=>i>0&&v[0]!==t[i-1][1]);
+    return strip(2*t.length,12*t.length+12,(x,k)=>fault!==-1&&x>=2*fault?dark:x<=Math.floor(k/6)?mint:dark,
+      fault===-1?"Вся цепь согласована.":"Разрыв перед костяшкой № "+(fault+1)+".");
+  });
+project(140,"Маршрут для жука",
+  "Разметьте игровое поле 8 × 8. Первая клетка вверху слева. Вводите программу стрелками или буквами В, Н, Л, П. Выход за край останавливает жука.",
+  "Стартовый столбец, строка и до 24 команд без пробелов. Координаты от 1 до 8.","3 2 ППННЛВ",
+  t=>{
+    demand(t.length===2||t.length===3&&/^[ВНЛП]{1,24}$/.test(t[2]));
+    let [x,y]=sequence(t.slice(0,2),2,1,8);
+    const path=[(y-1)*8+x-1];
+    let blocked=false;
+    for(const step of t[2]||""){
+      x+=step==="П"?1:step==="Л"?-1:0;
+      y+=step==="Н"?1:step==="В"?-1:0;
+      if(x<1||x>8||y<1||y>8){blocked=true;break}
+      path.push((y-1)*8+x-1);
+    }
+    return scene(8,8,10*path.length,(x,k,y)=>{
+      const index=y*8+x,at=Math.floor(k/10);
+      return path[at]===index?(blocked&&at===path.length-1?red:gold):
+        path.indexOf(index)>=0&&path.indexOf(index)<at?fade(mint,.4):dark;
+    },blocked?"Выход за край на шаге "+path.length+".":"Выполнено команд — "+(path.length-1)+".");
+  });
+project(146,"Судья викторины",
+  "Раздайте четырём участникам по клавише от 1 до 4 на общей клавиатуре. Поставьте под каждым табличку с четырьмя LED. Первая нажатая клавиша блокирует остальные до сброса ведущим.",
+  "0 означает готовность. Номер участника 1–4. Играйте кнопками под полем или клавиатурой вне ввода.","0",
+  t=>{
+    const [winner]=sequence(t,1,0,4);
+    return scene(4,4,50,(x,k,y)=>winner===y+1?gold:winner?dark:fade(mint,.25),
+      winner?"Первым ответил участник № "+winner+".":"Жду ответ. Одновременное нажатие решает порядок событий браузера.");
+  });
+project(149,"Цветовой код",
+  "Выложите четыре фишки над линейкой. Номера цветов от 1 до 6 обозначают мятный, синий, фиолетовый, янтарный, красный и белый. Игрок вводит предположение и узнаёт число совпадений.",
+  "Задание и необязательная попытка из четырёх цифр. Повторы допустимы.","1124 1215",
+  t=>{
+    demand(t.length<=2&&t.every(v=>/^[1-6]{4}$/.test(v)));
+    const [target,guess]=t;
+    if(!guess)return strip(4,50,()=>dark,"Спрячьте задание от участника, затем введите четыре цифры.");
+    let exact=0,total=0;
+    for(let i=0;i<4;i++)if(guess[i]===target[i])exact++;
+    for(let n=1;n<=6;n++)total+=Math.min([...target].filter(c=>+c===n).length,[...guess].filter(c=>+c===n).length);
+    return strip(4,50,x=>hues[+guess[x]-1],"На месте — "+exact+". Верный цвет в другом месте — "+(total-exact)+".");
+  });
+project(150,"Фонарик для квеста",
+  "Сделайте непрозрачную насадку на рассеиватель. Нанесите на карточку наложенные рисунки красным и синим карандашом. Переключайте цвет освещения, предварительно проверив контраст красок.",
+  "Номер канала от 1 до 3. Красный, зелёный, синий.","1",
+  t=>{
+    const [channel]=sequence(t,1,1,3);
+    return strip(8,50,()=>[[255,0,0],[0,255,0],[0,0,255]][channel-1]);
+  });
+project(153,"Маркировочная рейка",
+  "Закрепите плотную ленту вдоль мерной линейки, ноль по центру первого диода. Шаг измерьте по нескольким интервалам. Переносите метки на деталь только после проверки линейкой.",
+  "Длина рейки 100–1500 мм, LED/м 10–144, шаг отметок 10–500 мм.","800 60 100",
+  t=>{
+    demand(t.length===3);
+    const length=integer(t[0],100,1500),density=integer(t[1],10,144),pitch=integer(t[2],10,500);
+    const n=Math.floor(length*density/1000)+1,targets=new Set();
+    let error=0;
+    for(let i=0;i<=length;i+=pitch){
+      const address=Math.min(n-1,Math.round(i*density/1000));
+      demand(!targets.has(address),"Два деления попадают на один пиксель.");
+      targets.add(address);error=Math.max(error,Math.abs(address*1000/density-i));
+    }
+    return strip(n,50,x=>targets.has(x)?gold:dark,"Метки — "+targets.size+". Ошибка округления до "+error.toFixed(2)+" мм.");
+  });
+project(155,"Лоток разборки",
+  "Подпишите восемь ячеек для крепежа и установите по световоду под каждой. При разборке переходите к следующей ячейке, при сборке шагайте обратно. Используйте для обесточенных деталей.",
+  "Номер текущей ячейки от 1 до 8.","2",
+  t=>{
+    const [n]=sequence(t,1,1,8);
+    return strip(8,50,x=>x===n-1?gold:x<n-1?fade(mint,.3):dark);
+  });
+project(156,"Четыре панели для деталей",
+  "Закрепите на шарнирах четыре полосы по двенадцать белых точек за матовыми пластинами. Ориентируйте их по сторонам предметного стола. Изменяйте наклон и интенсивность каждой стороны.",
+  "Четыре уровня от 0 до 100. Слева, справа, перед предметом, за предметом.","70 40 15 80",
+  t=>{
+    const power=sequence(t,4,0,100);
+    return scene(12,4,50,(x,k,y)=>fade(white,power[y]/100));
+  });
+project(158,"Остатки провода",
+  "Поставьте по индикатору на ячейку катушки. Измерьте исходные длины. Для каждой катушки укажите сумму отрезанных частей. Красный показывает остатки меньше заданного порога.",
+  "Порог в см, далее по паре исходная,израсходовано в см. До 24 катушек.","100 350,60 240,157 270,270",
+  t=>{
+    demand(t.length>=2&&t.length<=25);
+    const threshold=integer(t[0],1,100000);
+    const stock=t.slice(1).map(pair=>{
+      const [start,used]=sequence(pair.split(","),2,0,100000);
+      demand(start>=used,"Израсходовано больше исходного остатка.");
+      return start-used;
+    });
+    return strip(stock.length,50,x=>stock[x]<threshold?red:mint,"Остатки в см — "+stock.join(" / "));
+  });
+project(160,"Покадровая съёмка",
+  "Подложите под матовую поверхность матрицу 10 × 10. Обозначьте позиции предмета по клеткам маршрута. На время экспозиции гасите метку, затем переходите на следующий шаг.",
+  "Номер шага, признак показа 0 или 1, затем до 80 адресов от 0 до 99.","1 1 21 22 33 34 45 56",
+  t=>{
+    demand(t.length>=3&&t.length<=82);
+    const positions=sequence(t.slice(2),t.length-2,0,99),step=integer(t[0],1,positions.length),show=integer(t[1],0,1);
+    return scene(10,10,50,(x,k,y)=>show&&positions[step-1]===10*y+x?gold:dark,
+      "Шаг "+step+" из "+positions.length+". Ячейка "+positions[step-1]+".");
+  });
+project(161,"Рамка на макете платы",
+  "Под прозрачной картой платы поставьте матрицу 16 × 16. Выделите прямоугольник для обсуждения на уроке. Не размещайте ленту под горячей или подключённой платой.",
+  "Координаты верхнего левого и нижнего правого угла X Y X Y в пределах 0–15.","1 2 9 7",
+  t=>{
+    const [a,b,c,d]=sequence(t,4,0,15);
+    demand(a<=c&&b<=d);
+    return scene(16,16,50,(x,k,y)=>x>=a&&x<=c&&y>=b&&y<=d&&[x-a,y-b,x-c,y-d].includes(0)?gold:dark);
+  });
+project(167,"Учебная макетка",
+  "Поместите линейку из тридцати пикселей под прозрачную учебную накладку. На каждом этапе подсвечивайте один или несколько номеров рядов. Это макет без электрического подключения.",
+  "Номер шага и группы рядов от 1 до 30 через запятую.","1 2,7,12 3,4 9,25,26",
+  t=>{
+    demand(t.length>=2&&t.length<=31);
+    const step=integer(t[0],1,t.length-1);
+    const groups=t.slice(1).map(s=>s.split(",").map(v=>integer(v,1,30)));
+    return strip(30,50,x=>groups[step-1].includes(x+1)?gold:dark,"Этап "+step+" из "+groups.length+".");
+  });
+project(168,"Щит расходников",
+  "Установите под четырьмя коробками вертикальные шкалы по десять LED. После выдачи упаковки нажмите минус нужной секции. При пополнении используйте плюс. Сохраните параметры перед закрытием.",
+  "Остатки по четырём коробкам, от 0 до 10.","7 2 4 9",
+  t=>{
+    const supply=sequence(t,4,0,10);
+    return scene(4,10,50,(x,k,y)=>10-y<=supply[x]?supply[x]<=2?gold:mint:dark,
+      "Всего упаковок — "+supply.reduce((a,b)=>a+b)+".");
+  });
+project(170,"Боковое освещение лупы",
+  "Разместите 32 LED под непрозрачным бортиком вокруг небольшого предмета. Переключайте сектора, чтобы рассматривать поверхность при скользящем освещении. Не направляйте свет в глаза.",
+  "Номер сектора 1–8, начиная сверху по часовой стрелке.","2",
+  t=>{
+    const [sector]=sequence(t,1,1,8);
+    return strip(32,50,x=>Math.floor(x/4)===sector-1?white:dark,"",true);
+  });
+project(172,"Припуск под тканью",
+  "Совместите край тонкой ткани с первым столбцом панели 16 × 12 под прозрачной крышкой. Мятная линия соответствует краю, янтарная ближайшему столбцу припуска.",
+  "Шаг матрицы 1–50 мм и желаемый припуск 1–200 мм.","5 12",
+  t=>{
+    demand(t.length===2);
+    const pitch=integer(t[0],1,50),target=integer(t[1],1,200),col=Math.round(target/pitch);
+    demand(col>0&&col<16,"Припуск вне поля. Измените шаг или размер.");
+    return scene(16,12,50,x=>x===0?mint:x===col?gold:dark,"Ближайшая линия "+col*pitch+" мм. Погрешность "+(col*pitch-target)+" мм. Сверьте линейкой.");
+  });
+project(173,"Разрывы контакта кнопки",
+  "Снимите цифровую запись стабильного удержания кнопки после замыкания. Выведите значения через одинаковые интервалы на линейку. Красные участки обозначают краткие размыкания.",
+  "Интервал в мкс, затем строка из 2–120 знаков. 1 замкнуто, 0 разомкнуто.","100 111101111001111111",
+  t=>{
+    demand(t.length===2&&/^[01]{2,120}$/.test(t[1]));
+    const us=integer(t[0],1,1000000),gaps=t[1].match(/0+/g)||[];
+    return strip(t[1].length,50,x=>t[1][x]==="0"?red:mint,"Разрывов — "+gaps.length+". По отсчётам дольше всего "+Math.max(0,...gaps.map(v=>v.length*us))+" мкс.");
+  });
+project(179,"Орнамент ткани",
+  "Скопируйте один раппорт на бумагу в клетку 4 × 4. Под матовой сеткой 16 × 16 меняйте расположение повторов, сравнивая прямую и зеркальную раскладки.",
+  "0 прямой повтор, 1 зеркало. Далее четыре строки раппорта из нулей и единиц.","1 1100 1001 0010 0111",
+  t=>{
+    demand(t.length===5&&t.slice(1).every(s=>/^[01]{4}$/.test(s)));
+    const mirror=integer(t[0],0,1),index=n=>mirror&&n%8>=4?7-n%8:n%4;
+    return scene(16,16,50,(x,k,y)=>t[1+index(y)][index(x)]==="1"?gold:fade(blue,.15));
+  });
+project(188,"Дыхание камней",
+  "Разложите полупрозрачные отливки на решётке 4 × 4. Под каждой поставьте по LED. Нажмите на соответствующую ячейку в панели, чтобы волна распространялась от выбранного камня.",
+  "Номер отливки 1–16 по строкам.","6",
+  t=>{
+    const [center]=sequence(t,1,1,16);
+    return scene(4,4,60,(x,k,y)=>fade(mint,1-Math.abs(Math.hypot((center-1)%4-x,Math.floor((center-1)/4)-y)+1-k/10)));
+  });
+project(191,"Зеркальные сетки",
+  "Разверните две панели 12 × 12 друг к другу через полупрозрачное зеркало. Настройте их как левую и правую половины матрицы 24 × 12. Меняйте шаг сетки каждой половины.",
+  "Два интервала от 2 до 8 LED.","3 4",
+  t=>{
+    const periods=sequence(t,2,2,8);
+    return scene(24,12,50,(x,k,y)=>{
+      const side=x<12?0:1,n=periods[side];
+      return x%12%n===0||y%n===0?side?gold:blue:dark;
+    });
+  });
+project(192,"Портрет сквозь перфорацию",
+  "Проколите ненужный образец тёмной бумаги в местах светлых тонов рисунка. Установите маску перед матрицей 16 × 16 с зазором до рассеивателя. Диаметры отверстий задают светлоту.",
+  "Цвет подложки RRGGBB и уровень свечения 1–100.","FFD095 60",
+  t=>{
+    demand(t.length===2);
+    const color=fade(asColor(t[0]),integer(t[1],1,100)/100);
+    return scene(16,16,50,()=>color);
+  });
+project(193,"Световой кристалл",
+  "Сложите октаэдр из восьми матовых треугольников. За каждой гранью свой LED. Первые четыре освещают верхний пояс, следующие четыре нижний в том же порядке. Установите внутренние перегородки.",
+  "Высота виртуального источника над горизонтом от −90 до 90°.","25",
+  t=>{
+    const [degree]=sequence(t,1,-90,90),elevation=degree*TAU/360;
+    return strip(8,150,(i,k)=>{
+      const dot=Math.sqrt(2/3)*Math.cos(elevation)*Math.cos(TAU*(i%4/4-k/150))+
+        (i<4?1:-1)*Math.sin(elevation)/Math.sqrt(3);
+      return fade(blue,.05+.95*Math.max(0,dot));
+    },"Яркость вычисляется по углу между нормалью грани и направлением света.");
+  });
+project(197,"Вязание светом",
+  "Разложите оконечники световодов по рядам вязания. Каждый ряд соедините с отдельной полосой. Стежки проходят попеременно вправо и влево с переходом на следующий ряд.",
+  "Петли 4–16 и ряды 2–10. Всего до 120 петель.","10 8",
+  t=>{
+    demand(t.length===2);
+    const w=integer(t[0],4,16),h=integer(t[1],2,10);
+    demand(w*h<=120);
+    return scene(w,h,w*h*2,(x,k,y)=>{
+      const n=y*w+(y%2?w-1-x:x),active=Math.floor(k/2);
+      return active===n?gold:n<active?fade(mint,.3):dark;
+    });
+  });
+project(201,"Бирка с влажностью",
+  "Под гравированной табличкой поставьте три световода. Снимите два контрольных отсчёта одного датчика в той же почве. Введите текущий отсчёт и назначьте относительные границы по своим наблюдениям.",
+  "Сухой, влажный и текущий отсчёты 0–65535. Затем две границы 0–100.","2900 1300 2100 25 75",
+  t=>{
+    demand(t.length===5);
+    const [a,b,s]=sequence(t.slice(0,3),3,0,65535),[low,high]=sequence(t.slice(3),2,0,100);
+    demand(a!==b&&low<high);
+    const level=100*(s-a)/(b-a),outside=level<0||level>100;
+    return strip(3,50,x=>outside?violet:x===(level<low?0:level>high?2:1)?[gold,mint,blue][x]:dark,
+      "Условная влажность "+level.toFixed(1)+" %"+(outside?" · вне шкалы.":" · сравнивайте только для одного горшка."));
+  });
+project(202,"Дневник роста",
+  "Поставьте сухую рейку рядом с горшком вертикально. Нижний LED у нуля линейки. Задайте текущую высоту ползунком и нажмите «Запомнить». Текущая метка золотая, прошлые мятные.",
+  "Текущая высота и предыдущие значения от 0 до 40 сантиметров. Шаг шкалы 1 см.","14 6 9 11",
+  t=>{
+    const [now,...old]=sequence(t,t.length,0,40);
+    demand(old.length<=90);
+    return strip(41,50,x=>x===now?gold:old.includes(x)?mint:dark,
+      "Измерений в журнале — "+old.length+". Сохраните параметры в JSON.");
+  });
+project(204,"Свет на стеллаже",
+  "Для одинакового интервала наблюдения запишите суточные суммы люкс-часов в каждой позиции стеллажа 3 × 3. На схеме отметятся самые светлые места. Не сравнивайте разные по спектру источники как равнозначные для растений.",
+  "Девять целых значений от 0 до 10000000 лк·ч в порядке строк.","1120 970 830 710 620 600 410 280 260",
+  t=>{
+    const values=sequence(t,9,0,10000000),max=Math.max(...values);
+    demand(max>0);
+    return scene(3,3,50,(x,k,y)=>values[3*y+x]===max?gold:fade(mint,values[3*y+x]/max),
+      "Наибольшая сумма "+max+" лк·ч.");
+  });
+project(206,"Срок укоренения",
+  "Отметьте четыре стаканчика кольцами по 16 LED на сухом удалённом макете. Отсчитывайте дни с даты начала опыта. Каждый следующий день добавляет сектор. После 16 дней шкала заполнена.",
+  "Дата наблюдения и четыре даты начала укоренения ГГГГ-ММ-ДД.","2026-05-21 2026-05-06 2026-05-08 2026-05-10 2026-05-14",
+  t=>{
+    demand(t.length===5);
+    const days=t.slice(1).map(d=>dateDiff(d,t[0]));
+    demand(Math.min(...days)>=0);
+    return scene(16,4,50,(x,k,y)=>x<days[y]?hues[y]:dark,"Дней по стаканчикам — "+days.join(" / "));
+  });
+project(212,"Границы влажности",
+  "Поставьте за пределами флорариума две параллельные шкалы по 21 LED. Введите записи относительной влажности за одни сутки с одинаково расположенного датчика. Верхняя шкала отмечает минимум, нижняя максимум.",
+  "От 2 до 1440 измерений в целых процентах 0–100.","49 50 58 65 70 66 54",
+  t=>{
+    demand(t.length>=2&&t.length<=1440);
+    const values=sequence(t,t.length,0,100),limits=[Math.min(...values),Math.max(...values)];
+    return scene(21,2,50,(x,k,y)=>x===Math.round(limits[y]/5)?y?blue:gold:dark,
+      "Диапазон "+limits.join("–")+" %. Шаг шкалы 5 %.");
+  });
+project(213,"Речная галька",
+  "Пронумеруйте камни и подберите цвета по фотографии с нейтральной картой. Поставьте по пикселю напротив каждого камня. Выбирайте тёплый или холодный фон для всей коллекции.",
+  "Поправка красного и синего от −50 до 50, затем от 2 до 60 оттенков RRGGBB.","0 897870 BCA799 506276 5F7069",
+  t=>{
+    demand(t.length>=3&&t.length<=61);
+    const tint=integer(t[0],-50,50);
+    const corrected=t.slice(1).map(h=>asColor(h).map((v,i)=>Math.min(255,Math.max(0,v+(1-i)*tint))));
+    return strip(corrected.length,50,x=>corrected[x],"Субъективное сравнение, без цветового профиля.");
+  });
+project(214,"Оттенок за неделю",
+  "Раз в день фотографируйте один лист при одном освещении. Передайте семь цветов на шкалу из семи подписанных сегментов по три LED. Последняя метка справа.",
+  "Семь цветов RRGGBB от старого к сегодняшнему.","5C9455 749346 9BA140 C2A837 D89630 E7743A C7502F",
+  t=>{
+    demand(t.length===7);
+    const colors=t.map(asColor);
+    const delta=colors.map((v,i)=>i?Math.round(Math.hypot(...v.map((n,k)=>n-colors[i-1][k]))):0);
+    return strip(21,50,x=>colors[Math.floor(x/3)],"Изменения между днями в единицах RGB — "+delta.slice(1).join(" / "));
+  });
+project(218,"Земля и Луна",
+  "Проложите вокруг модели Земли кольцо из 48 LED. Вращайте указатель долготы Луны ползунком. Две противоположные световые области показывают равновесную модель прилива.",
+  "Угол от верхней точки в градусах от 0 до 359 по часовой стрелке.","45",
+  t=>{
+    const [deg]=sequence(t,1,0,359);
+    return strip(48,50,x=>x===Math.round(deg/360*48)%48?gold:fade(blue,.1+.9*wave(2*(x/48-deg/360))**3),
+      "Луна золотая. Модель не прогнозирует уровень воды в конкретном порту.",true);
+  });
+project(219,"Новые листья",
+  "Установите рядом с растением отдельную копию ветви на 24 световода. При появлении листа добавьте новую точку кнопкой. Последний лист отмечается другим цветом.",
+  "Число листьев 0–24.","7",
+  t=>{
+    const [leaves]=sequence(t,1,0,24);
+    return strip(24,50,x=>x<leaves?x+1===leaves?gold:mint:dark,"Листьев — "+leaves+".");
+  });
+project(220,"Ветер по часам",
+  "Разместите на панели 24 отметки по часам. Введите время штиля и сильных порывов для каждого часа. Первая строка показывает штиль, вторая порывы, интенсивность пропорциональна длительности.",
+  "До 24 пар минут штиля и порывов от начала суток. В паре числа через запятую.","60,0 45,0 39,2 38,11 10,28 0,43",
+  t=>{
+    demand(t.length<=24);
+    const data=t.map(pair=>{
+      const [a,b]=sequence(pair.split(","),2,0,60);
+      demand(a+b<=60,"Сумма двух интервалов больше часа.");
+      return [a,b];
+    });
+    return scene(24,2,50,(x,k,y)=>x<data.length?fade(y?gold:blue,data[x][y]/60):dark,
+      "Минут штиля и порывов — "+[0,1].map(y=>data.reduce((s,v)=>s+v[y],0)).join(" / "));
+  });
+project(221,"Испарение воды",
+  "Поставьте одинаковые ёмкости в тени и на солнце. Взвесьте до опыта и спустя одинаковое время. На удалённой от воды подставке две вертикальные полосы показывают убыль массы.",
+  "Масса в граммах до и после на солнце и затем в тени. Точность 1 г.","530 492 530 514",
+  t=>{
+    const [a,b,c,d]=sequence(t,4,0,100000);
+    demand(a>=b&&c>=d,"Конечная масса выше начальной.");
+    const loss=[a-b,c-d],max=Math.max(1,...loss);
+    return scene(2,20,50,(x,k,y)=>20-y<=Math.round(loss[x]/max*20)?x?blue:gold:dark,"Убыль массы "+loss.join(" и ")+" г. Максимум соответствует 20 LED.");
+  });
+project(222,"Шкала годовых колец",
+  "Отсчитайте кольца от коры к центру, проведите световоды вдоль радиуса. Нулевой адрес под самым старым из отмеченных колец. Изменяя год, подсвечивайте его на спиле.",
+  "Первый год, последний год и выбранный год, не более 120 колец.","1980 2020 1997",
+  t=>{
+    const [a,b,year]=sequence(t,3,1,9999);
+    demand(a<=year&&year<=b&&b-a<120);
+    return strip(b-a+1,50,x=>x===year-a?gold:dark,"Адрес "+(year-a)+" от центра к краю.");
+  });
+project(223,"Блеск минералов",
+  "Разделите кольцо с 36 LED на двенадцать секторов и установите над образцом вне прямой видимости. Меняйте угол по 30° и запомните положение наилучшего блеска.",
+  "Номер сектора 0–11 и ширина освещения в секторах 1–4.","3 2",
+  t=>{
+    demand(t.length===2);
+    const sector=integer(t[0],0,11),width=integer(t[1],1,4);
+    return strip(36,50,x=>mod(Math.floor(x/3)-sector,12)<width?white:dark,"Начало освещённой дуги "+sector*30+"°.",true);
+  });
+project(226,"Карта павильонов",
+  "Наложите на панель 8 × 8 план проходов. Введите недоступные ячейки и адреса стойки и павильона. Поиск в ширину строит кратчайший путь в четырёх направлениях.",
+  "Старт, цель, затем закрытые клетки. Адреса 0–63 по строкам.","0 55 3 11 19 27 35 43 44 45",
+  t=>{
+    demand(t.length>=2&&t.length<=64);
+    const [from,to,...blocked]=sequence(t,t.length,0,63);
+    demand(new Set(t.map(Number)).size===t.length,"Уберите повторы адресов.");
+    const queue=[from],parents=new Map([[from,null]]);
+    for(const at of queue)for(const next of [at-8,at+8,at+1,at-1]){
+      if(next<0||next>63||Math.abs(at%8-next%8)>1||parents.has(next)||blocked.includes(next))continue;
+      queue.push(next);parents.set(next,at);
+    }
+    demand(parents.has(to),"Павильон недоступен.");
+    const path=[];
+    for(let at=to;at!==null;at=parents.get(at))path.unshift(at);
+    return scene(8,8,90,(x,k,y)=>{
+      const index=y*8+x;
+      return index===to?gold:index===from?blue:path.includes(index)?mint:dark;
+    },"Маршрут — "+path.join(" → "));
+  });
+project(227,"Общая мозаика",
+  "Повесьте за общей панелью матрицу 8 × 8. Каждый участник выбирает свободную ячейку и добавляет собственный цвет. Повторный адрес отклоняется. Сохраните ролик в конце встречи.",
+  "Каждая запись — адрес от 0 до 63 и цвет RRGGBB через запятую.","0,FFD000 9,38FD91 18,5370EB 27,E95571",
+  t=>{
+    const cells=new Map();
+    for(const entry of t){
+      const parts=entry.split(",");
+      demand(parts.length===2);
+      const index=integer(parts[0],0,63);
+      demand(!cells.has(index),"Ячейка "+index+" уже занята.");
+      cells.set(index,asColor(parts[1]));
+    }
+    return scene(8,8,50,(x,k,y)=>cells.get(8*y+x)||dark,"Свободно ячеек — "+(64-cells.size)+".");
+  });
+project(228,"Таймер выступления",
+  "Перед докладчиком положите полосу из 30 LED с минутными делениями. Кнопка «Запустить отсчёт» ведёт таймер в браузере. В файле сохраняется текущее показание, финальная минута янтарная.",
+  "Время до окончания в секундах, 0–1800.","300",
+  t=>{
+    const [seconds]=sequence(t,1,0,1800);
+    return strip(30,50,x=>!seconds?red:x<Math.ceil(seconds/60)?seconds<=60?gold:mint:dark,
+      "Осталось "+Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0")+".");
+  });
+project(229,"Голосование",
+  "За тремя подписанными шкалами разместите по 20 LED. Выдавайте по одному голосу кнопками или вводите готовые итоги. Высота пропорциональна лидеру, счётчик показывает точную сумму.",
+  "Три числа голосов от 0 до 9999.","8 3 5",
+  t=>{
+    const votes=sequence(t,3,0,9999),max=Math.max(...votes,1);
+    return scene(3,20,50,(x,k,y)=>20-y<=levels(votes[x],20,0,max)?hues[x]:dark,
+      "Всего голосов — "+votes.reduce((a,b)=>a+b)+". Это открытый макет без проверки участников.");
+  });
+project(230,"Как рос город",
+  "Под зданиями макета установите отдельные световоды. Запишите год появления каждого здания по порядку подключения. Проводите ползунок по годам. Новые здания золотые, прежние мятные.",
+  "Год наблюдения и до 100 годов строительства в диапазоне 1000–2200.","1978 1931 1955 1978 1985 1990 2008",
+  t=>{
+    demand(t.length>=2&&t.length<=101);
+    const [year,...built]=sequence(t,t.length,1000,2200);
+    return strip(built.length,50,x=>built[x]===year?gold:built[x]<year?mint:dark,"Кварталов к этому году — "+built.filter(n=>n<=year).length);
+  });
+project(231,"Карта свободных мест",
+  "Разместите по одному пикселю под местами плана. Нажатие номера меняет статус. Золотое место занято, мятное свободно. Участники могут сверяться с общей картой.",
+  "По одной отметке 0 или 1 на место. До 24 мест.","0 0 1 0 1 1 1 0",
+  t=>{
+    const seats=groupMask(t);
+    return strip(seats.length,50,i=>seats[i]?gold:mint,"Свободных мест — "+seats.filter(v=>!v).length+".");
+  });
+project(232,"Очередь вопросов",
+  "Установите по индикатору перед восемью столиками. Добавляйте запросы по порядку и снимайте первый после ответа. Янтарный — кому передают микрофон, синий — кто ждёт.",
+  "Номера столиков от 1 до 8 без повторов. Для пустой очереди введите 0.","3 7 1",
+  t=>{
+    const order=t.length===1&&t[0]==="0"?[]:sequence(t,t.length,1,8);
+    demand(new Set(order).size===order.length,"В очереди уже есть этот столик.");
+    return strip(8,50,x=>x+1===order[0]?gold:order.includes(x+1)?blue:dark,
+      order.length?"Порядок — "+order.join(" → "):"Вопросов нет.");
+  });
+project(237,"Кольцо фотозоны",
+  "Расположите кольцо с рассеивателем вокруг макета объектива. Совместите нулевой адрес с верхом. Установите такой же отсчёт на камере и вручную запустите ролик. Электронного спуска нет.",
+  "Секунды до кадра от 2 до 20.","5",
+  t=>{
+    const [seconds]=sequence(t,1,2,20);
+    return strip(48,seconds*10+10,(x,k)=>Math.min(x,48-x)<=24*(1-Math.min(k,seconds*10)/(seconds*10))?mint:dark,
+      "Сектора сходятся к верхней точке. Задержку проигрывателя проверьте отдельно.",true);
+  });
+project(239,"Пьедестал",
+  "Проложите по 18 LED внутри трёх профилей на настольном пьедестале. Ряд 1 подключите к месту победителя, затем второй и третий. Нажатие места отправляет световую волну.",
+  "Призовое место от 1 до 3.","1",
+  t=>{
+    const [place]=sequence(t,1,1,3);
+    return scene(18,3,60,(x,k,y)=>y===place-1&&x<=k/2?[gold,white,[218,97,21]][y]:dark);
+  });
+project(241,"Готовность команд",
+  "Под четырьмя флажками установите линейки по шесть LED. Каждый капитан нажимает свою кнопку на общем экране. После всех подтверждений флаги становятся золотыми.",
+  "Состояние четырёх команд, 1 означает готовность.","1 0 1 0",
+  t=>{
+    const ready=sequence(t,4,0,1),all=ready.every(Boolean);
+    return scene(6,4,50,(x,k,y)=>!ready[y]?dark:all?gold:mint,all?"Все готовы.":"Ожидание команд — "+ready.flatMap((v,i)=>v?[]:[i+1]).join(", "));
+  });
+project(245,"Рассказ о картине",
+  "Выведите концы световодов на поля репродукции и направьте их к деталям. Подготовьте последовательность указателей. Ведущий переключает шаги рассказа кнопками.",
+  "Первое число — шаг, затем до 40 адресов от 0 до 15. Повторы разрешены.","1 12 4 5 7 2 12",
+  t=>{
+    demand(t.length>=2&&t.length<=41);
+    const [step,...path]=sequence(t,t.length,0,40);
+    demand(step>0&&step<=path.length&&Math.max(...path)<16);
+    return strip(16,50,x=>path[step-1]===x?gold:dark,"Указатель № "+(path[step-1]+1)+" · шаг "+step+" из "+path.length+".");
+  });
+project(247,"Обмен книгами",
+  "Поставьте две шкалы по 24 деления между лотками для приёма и выдачи книг. Регистрируйте каждую операцию кнопкой. Начальный остаток задайте в первом поле.",
+  "Исходный запас, принесено и забрано. Целые от 0 до 9999.","8 14 9",
+  t=>{
+    const [initial,incoming,outgoing]=sequence(t,3,0,9999);
+    demand(initial+incoming>=outgoing,"Не хватает книг для выдачи.");
+    const max=Math.max(24,incoming,outgoing);
+    return scene(24,2,50,(x,k,y)=>x<levels(y?outgoing:incoming,24,0,max)?y?gold:mint:dark,
+      "Осталось "+(initial+incoming-outgoing)+". Верхняя граница шкалы — "+max+".");
+  });
+project(250,"Арка пожеланий",
+  "Отметьте на дуге восемь участков по шесть LED каждый. Зажигайте следующий огонёк после добавления посетителем карточки. Распределение идёт от краёв к середине.",
+  "Число карточек от 0 до 48.","29",
+  t=>{
+    const [count]=sequence(t,1,0,48);
+    return strip(48,50,x=>(x<24?x*2:(47-x)*2+1)<count?hues[Math.floor(Math.min(x,47-x)/6)]:dark,
+      "Свободно карточек — "+(48-count)+".");
+  });
+
+// Screen controls are an alternative to editing the same values. A connected
+// USB keypad can act as the four quiz buttons without any extra drivers.
+let tapTimes=[],deadline=null;
+function clearCountdown(){deadline=null}
+function begin(){
+  if(!current)return;
+  stop();$("step").value=0;render();$("play").click();
+}
+function winner(id){
+  if(!current||Number($("project").value)!==146||words()[0]!=="0")return;
+  revise([id]);
+}
+document.addEventListener("keydown",e=>{
+  if(e.repeat||e.ctrlKey||e.altKey||e.metaKey||!["1","2","3","4"].includes(e.key))return;
+  if(["INPUT","TEXTAREA","SELECT"].includes(e.target.tagName))return;
+  winner(Number(e.key));
+});
+function countdown(){
+  if(deadline===null)return;
+  const remaining=Math.max(0,Math.ceil((deadline-performance.now())/1000));
+  if(remaining!==+words()[0])revise([remaining]);
+  if(!remaining)clearCountdown();
+}
+setInterval(countdown,200);
+function actions(id){
+  controls.replaceChildren();
+  const t=words();
+  const numbered=(n,fn)=>{for(let i=1;i<=n;i++)fn(i)};
+  const oneOf=(labels,index,first=1,run=false)=>labels.forEach((name,i)=>button(name,values=>{
+    values[index]=first+i;revise(values);if(run)begin();
+  }));
+  const counters=(index,min,max)=>{change(index,-1,min,max,"−1");change(index,1,min,max,"+1")};
+  const selection=(first,count)=>{
+    numbered(count,n=>{
+      const b=button(String(n),v=>{
+        const initial=v.slice(0,first),set=new Set(v.slice(first).map(Number));
+        if(set.has(n))set.delete(n);else set.add(n);
+        revise([...initial,...set]);
+      });
+      b.setAttribute("aria-pressed",String(t.slice(first).map(Number).includes(n)));
+    });
+  };
+  if([2,7,10,12,50,78,95,104,109,152,169,224,231,241].includes(id)){
+    t.forEach((v,i)=>toggle(i,id===2?["Слева","Справа"][i]:id===104?String(1<<(7-i)):id===109?["AB","BD","AC","CE","ED","BE"][i]:String(i+1)));
+  }
+  if(id===1)oneOf(["Выкл","1","2","3","4"],0,0);
+  if(id===16||id===30)adjust(0,"Открытие, %",0,100);
+  if(id===28||id===34)adjust(0,"Угол",0,id===28?359:90);
+  if(id===33)change(1,1,0,65535,"Опрокидывание");
+  if(id===14)adjust(0,"Облачность",0,100);
+  if(id===22||id===17)button("Сегодня",v=>{v[0]=isoToday();revise(v)});
+  if(id===23)change(0,10,0,240,"Ещё 10 минут");
+  if(id===25)oneOf(["Слева","Справа"],0,0,true);
+  if(id===31)oneOf(["Лист","Снег","Птица"],0);
+  if([36,102,156].includes(id)){
+    t.forEach((v,i)=>adjust(i,id===156?["Слева","Справа","Спереди","Сзади"][i]:["R","G","B"][i],0,id===102?255:100));
+  }
+  if(id===37)adjust(0,"Температура, °C",-60,50);
+  if(id===39)adjust(2,"День недели",1,7);
+  if(id===40)adjust(0,"Ширина полосы",1,12);
+  if([45,53,188].includes(id)){
+    numbered(id===53?8:16,n=>button(String(n),()=>{revise([n]);begin()}));
+  }
+  if(id===52)selection(1,24);
+  if(id===56)change(2,1,0,100000,"Монета");
+  if(id===57){
+    for(const symbol of [".","-"])button(symbol==="."?"Короткое":"Длинное",v=>{
+      if(v[0].length<24){revise([v[0]+symbol]);begin()}
+    });
+    button("Убрать знак",v=>{if(v[0].length>1)revise([v[0].slice(0,-1)])});
+  }
+  if([61,137].includes(id)){
+    numbered(id===61?4:6,n=>button(String(n),([order,guess=""])=>{
+      if(guess.length<order.length)revise([order,guess+n]);
+    }));
+    button("Очистить ответ",v=>revise([v[0]]));
+  }
+  if(id===62){
+    for(const year of new Set(t.slice(1)))button(year,v=>{v[0]=year;revise(v)});
+  }
+  if(id===67)button("Следующий",v=>{revise([+v[0]%8+1]);begin()});
+  if(id===73)button("Розыгрыш",v=>{revise([v[0],1+Math.floor(Math.random()*Number(v[0]))]);begin()});
+  if(id===75)change(1,1,0,+t[0],"Следующий");
+  if(id===79)button("Темп",()=>{
+    const now=performance.now(),gap=now-(tapTimes.at(-1)??-Infinity);
+    if(gap>1500)tapTimes=[];
+    if(gap<400)return;
+    tapTimes.push(now);tapTimes=tapTimes.slice(-6);
+    if(tapTimes.length>1){
+      const bpm=Math.round(60000*(tapTimes.length-1)/(now-tapTimes[0]));
+      revise([bpm]);begin();
+    }else $("note").textContent="Нажмите ещё раз в том же темпе.";
+  });
+  if(id===82){adjust(0,"Строка",1,32);counters(0,1,32)}
+  if(id===87)oneOf(["Линии","Волна","Ромбы"],0);
+  if(id===93)oneOf(["Первый","Второй"],2);
+  if(id===97){
+    toggle(1,"Вызов");
+    button("Следующий",v=>revise([Math.min(999,+v[0]+1),0]));
+  }
+  if(id===106)adjust(0,"Гармоника",1,6);
+  if(id===108){adjust(0,"Ширина",1,10);adjust(1,"Высота",1,10)}
+  if(id===110)adjust(0,"Заполнено долей",0,+t[1]);
+  if(id===117)button("Сменить алгоритм",v=>{v[0]=v[0]==="выбор"?"пузырёк":"выбор";revise(v)});
+  if(id===119)adjust(0,"Расстояние, м",1,30);
+  if(id===121)["Сотни","Десятки","Единицы"].forEach((s,i)=>adjust(i,s,0,9));
+  if(id===125){selection(1,16);for(const axis of ["X","Y","XY"])button(axis,v=>{v[0]=axis;revise(v)})}
+  if(id===136)numbered(4,n=>button("↻ "+n,v=>{v[n-1]=(+v[n-1]+1)%4;revise(v)}));
+  if(id===140){
+    ["↑","↓","←","→"].forEach((arrow,i)=>button(arrow,v=>{
+      if((v[2]||"").length<24){v[2]=(v[2]||"")+"ВНЛП"[i];revise(v)}
+    }));
+    button("Очистить",v=>revise(v.slice(0,2)));
+  }
+  if(id===146){
+    numbered(4,n=>button(String(n),()=>winner(n)).disabled=+t[0]!==0);
+    button("Новый вопрос",()=>revise([0]));
+  }
+  if(id===150)oneOf(["Красный","Зелёный","Синий"],0);
+  if(id===153)adjust(2,"Шаг, мм",Math.max(10,Math.ceil(1000/+t[1])),500);
+  if(id===155)counters(0,1,8);
+  if(id===160){toggle(1,"Подсветить");counters(0,1,t.length-2)}
+  if(id===167||id===245)counters(0,1,t.length-1);
+  if(id===168)numbered(4,n=>{
+    change(n-1,-1,0,10,"№"+n+" −");change(n-1,1,0,10,"№"+n+" +");
+  });
+  if(id===170)adjust(0,"Сектор",1,8);
+  if(id===171)oneOf(["Мята","Синий","Фиолетовый","Янтарный","Красный","Белый"],0);
+  if(id===172)adjust(1,"Припуск, мм",+t[0],Math.min(200,+t[0]*15));
+  if(id===179)toggle(0,"Зеркало");
+  if(id===191){adjust(0,"Левая сетка",2,8);adjust(1,"Правая сетка",2,8)}
+  if(id===193)adjust(0,"Высота, °",-90,90);
+  if(id===202){
+    adjust(0,"Высота, см",0,40);
+    button("Запомнить",v=>{if(v.length<=90)revise([...v,v[0]])});
+  }
+  if(id===208)adjust(0,"Месяц",1,12);
+  if(id===213)adjust(0,"Поправка",-50,50);
+  if(id===218)adjust(0,"Угол",0,359);
+  if(id===219)counters(0,0,24);
+  if(id===222&&+t[0]<+t[1])adjust(2,"Год",+t[0],+t[1]);
+  if(id===223)adjust(0,"Сектор",0,11);
+  if(id===227){
+    const addr=document.createElement("input"),color=document.createElement("input");
+    const busy=new Set(t.map(v=>+v.split(",")[0]));
+    let next=0;while(busy.has(next))next++;
+    addr.type="number";addr.min=0;addr.max=63;addr.required=true;addr.value=Math.min(next,63);
+    addr.setAttribute("aria-label","Адрес");
+    color.type="color";color.value="#d27bfa";color.setAttribute("aria-label","Цвет");
+    controls.append(addr,color);
+    button("Добавить цвет",v=>{
+      demand(addr.validity.valid&&!busy.has(addr.valueAsNumber),"Выберите свободную ячейку.");
+      revise([...v,addr.valueAsNumber+","+color.value.slice(1)]);
+    }).disabled=next>63;
+  }
+  if(id===228){
+    button("Запустить отсчёт",v=>{deadline=performance.now()+1000*+v[0]});
+    button("Остановить",()=>clearCountdown());
+    button("+1 мин",v=>{clearCountdown();revise([Math.min(1800,+v[0]+60)])});
+  }
+  if(id===229)numbered(3,n=>change(n-1,1,0,9999,"Голос "+n));
+  if(id===230)adjust(0,"Год",Math.min(...t)-1<1000?1000:Math.min(...t)-1,Math.max(...t));
+  if(id===232){
+    numbered(8,n=>button(String(n),v=>revise(v[0]==="0"?[n]:[...v,n])).disabled=t.map(Number).includes(n));
+    button("Ответили",v=>revise(v.length>1?v.slice(1):[0]));
+  }
+  if(id===239)oneOf(["Первое","Второе","Третье"],0,1,true);
+  if(id===247){change(1,1,0,9999,"Принесли");change(2,1,0,Math.min(9999,+t[0]+ +t[1]),"Забрали")}
+  if(id===250)counters(0,0,48);
+  if([5,71,90,96].includes(id))toggle(0,"Переключить");
+  if([6,68,84].includes(id)){toggle(0,"Первый");toggle(1,"Второй")}
+  if(id===63)numbered(8,n=>toggle(n-1,String(n)));
+  if(id===51)toggle(0,"Открыть");
+  if(id===54)toggle(1,"Погасить свечу");
+  if(id===98)button("Записать цвет",v=>{v[1+Number(v[0])]=v[1];revise(v)});
+  if(id===134){
+    if(t.length<8)numbered(36,i=>button(String(i-1),v=>revise([...v,i-1])).disabled=t.slice(3).map(Number).includes(i-1));
+    button("Сброс",v=>revise(v.slice(0,3)));
+  }
+  if([13,74,76,81,111,244].includes(id))counters(0,id===13?0:1,id===13?2:id===74?4:3);
+  if([55,60,94,235].includes(id))counters(0,1,t.length-1);
+  if(id===236)counters(0,1,t.slice(1).join(" ").split("/").length);
+  if([26,77,80,85,100,138,174,200,243].includes(id)){
+    const [min,max]=({26:[0,59],77:[0,180],80:[-360,360],100:[-60,60],138:[0,7]})[id]||[0,359];
+    adjust(0,"Положение",min,max);
+  }
+}
+
+// Samples are editable snapshots. Live sensors send the same complete fields.
+const reading=(t,lo,hi)=>sequence(t,1,lo,hi)[0];
+function traceLine(t,hi=100){
+  demand(t.length>1&&t.length<=120);
+  return sequence(t,t.length,0,hi);
+}
+function ticker(text,w=24,color=mint){
+  demand(text.length>0&&text.length<=24,"Введите от 1 до 24 знаков.");
+  const pad=document.createElement("canvas");
+  pad.width=240;pad.height=10;
+  const g=pad.getContext("2d");
+  g.font="bold 9px sans-serif";g.fillStyle="white";g.fillText(text,0,8,205);
+  const len=Math.min(205,Math.ceil(g.measureText(text).width));
+  const pixels=g.getImageData(0,0,240,10).data;
+  return scene(w,10,len+w,(x,k,y)=>{
+    const u=x+k-w;
+    return u<0||u>=len?dark:fade(color,pixels[(240*y+u)*4+3]/255);
+  },text);
+}
+function circularGap(a,b,n){return Math.abs(mod(a-b+n/2,n)-n/2)}
+function peaks(v){return v.reduce((i,n,j)=>n>v[i]?j:i,0)}
+project(5,"Песочные часы","Установите две матрицы 8 × 8 вертикально. Горловина в середине. Переключите ориентацию и запустите пересыпание заново.","Ориентация 0 или 1.","0",t=>{
+  const flip=reading(t,0,1);
+  return scene(8,16,128,(x,k,y)=>{
+    const row=flip?15-y:y,n=Math.floor(k/2);
+    if(x===3&&row===Math.floor(k%16))return white;
+    return row<8?row*8+x>=n?gold:dark:(15-row)*8+x<n?gold:dark;
+  });
+});
+project(6,"Дорожка от тапочек","Закрепите профиль на сухой модели плинтуса от коврика к двери. При освобождении обеих площадок запускается мягкая волна.","Два контакта, 1 означает тапочек на месте.","0 0",t=>{
+  const [a,b]=sequence(t,2,0,1);
+  return strip(40,80,(x,k)=>a||b?dark:fade(gold,1-Math.abs(x+8-k*.75)/9));
+});
+project(9,"Таймер заваривания","Уложите кольцо вокруг сухого макета подставки. После снятия кружки подайте прошедшие секунды. В конце кольцо станет зелёным.","Длительность и прошедшие секунды от 0 до 1800.","180 84",t=>{
+  const [total,past]=sequence(t,2,0,1800);demand(total);
+  return strip(24,50,x=>past>=total?mint:x<24*(1-past/total)?gold:dark,"Осталось "+Math.max(0,total-past)+" с.",true);
+});
+project(13,"Сигнал занятости","Закройте три сегмента рассеивателями с надписями свободно, ненадолго и занят. Выберите состояние ручкой.","Состояние 0–2.","1",t=>{
+  const s=reading(t,0,2);
+  return strip(9,50,i=>Math.floor(i/3)===s?[mint,gold,red][s]:dark,["Свободен","На минуту","Занят"][s]);
+});
+project(20,"Вешалка по погоде","Закрепите индикаторы над шарфом, дождевиком и панамой. Перенесите на стенд температуру и вероятность дождя из прогноза телефона.","Градусы и вероятность дождя, %.","4 70",t=>{
+  demand(t.length===2);const c=integer(t[0],-60,60),p=integer(t[1],0,100);
+  const choices=[c<8,p>=50,c>=25];
+  return strip(3,50,x=>choices[x]?[blue,mint,gold][x]:dark,"Порог дождя 50 %. Шарф ниже 8 °C, панама от 25 °C.");
+});
+project(21,"Баланс подноса","Закрепите на пустом подносе две съёмные вставки по шесть LED. Нижняя сторона выделяется янтарным, ровное положение зелёным.","Крен в градусах от −45 до 45.","-10",t=>{
+  const tilt=reading(t,-45,45);
+  return scene(6,2,50,(x,k,y)=>Math.abs(tilt)<3?mint:(tilt>0)===(y===1)?fade(gold,Math.abs(tilt)/20):blue);
+});
+project(24,"Дополнительный цвет","Поставьте образец перед цветовым датчиком, введите откалиброванные отсчёты. Один край рамки показывает образец, остальная часть его инверсию.","R G B от 0 до 255.","60 110 198",t=>{
+  const rgb=sequence(t,3,0,255),inverse=rgb.map(v=>255-v);
+  return strip(16,50,x=>x<4?rgb:inverse,"Дополнительный RGB — "+inverse.join(" / "));
+});
+project(26,"Минуты по периметру","Уложите по 15 LED на каждую сторону квадрата, начиная с центра верха по часовой стрелке. Для произвольной рамы используйте вкладку «Периметр» калькулятора.","Минута от 0 до 59.","17",t=>{
+  const m=reading(t,0,59);
+  const layout=Array.from({length:60},(_,i)=>{
+    const a=i*TAU/60,r=1/Math.max(Math.abs(Math.sin(a)),Math.abs(Math.cos(a)));
+    return [r*Math.sin(a),-r*Math.cos(a)];
+  });
+  return {...strip(60,50,x=>x===m?gold:x%5===0?fade(blue,.4):dark),layout};
+});
+project(32,"Метка заката","Под фотографией горизонта проведите линейку из 80 LED. По компасу определите азимуты краёв, из местной эфемериды возьмите азимут заката. Модель для равномерной панорамы.","Азимут слева, справа и заката в градусах 0–359.","210 330 276",t=>{
+  const [l,r,s]=sequence(t,3,0,359),width=mod(r-l,360),v=mod(s-l,360);
+  demand(width&&v<=width,"Закат вне поля фотографии.");
+  const i=Math.round(79*v/width);
+  return strip(80,50,x=>fade(gold,1-Math.abs(x-i)/3),"Центр заката — LED "+i);
+});
+project(43,"Проветривание","Проложите 60 LED внутри рамы. Введите секунды с открытия. Минутные отметки остаются на месте, бирюзовая волна движется. Для живого геркона используйте balcony.py.","Время 0–86400 с.","420",t=>{
+  const m=Math.floor(reading(t,0,86400)/60);
+  return strip(60,60,(i,k)=>mod(k-i,60)<5?mint:i<m?gold:dark,"Открыто "+m+" мин.",true);
+});
+project(48,"Витраж из плиток","Пронумеруйте четыре цветных стекла. Переставьте их в рамке 2 × 2, повторите порядок в поле. Каждый угол состоит из блока 4 × 4.","Перестановка номеров 1–4.","3 1 2 4",t=>{
+  const order=sequence(t,4,1,4);demand(new Set(order).size===4);
+  return scene(8,8,50,(x,k,y)=>hues[order[Math.floor(y/4)*2+Math.floor(x/4)]-1]);
+});
+project(51,"Шкатулка с посланием","В крышке закрепите экран 24 × 10. При открытии подайте снимок с первым полем 1 и текстом, при закрытии 0. Для последовательного порта используйте латиницу.","Состояние крышки и до 24 знаков.","1 Удачи!",t=>{
+  const open=integer(t[0],0,1);
+  return open?ticker(t.slice(1).join(" ")):scene(24,10,50,()=>dark);
+});
+project(54,"Юбилейная свеча","Расположите декоративную свечу из 8 световодов над двумя разрядами матрицы 9 × 7. Подайте отметку дуновения, чтобы заменить виртуальное пламя числом.","Возраст 1–99 и 1 после дуновения.","35 0",t=>{
+  demand(t.length===2);const age=integer(t[0],1,99);
+  if(integer(t[1],0,1))return countPanel(String(age).padStart(2,"0"),gold);
+  return scene(9,7,60,(x,k,y)=>fade(gold,1-Math.abs(x-4-Math.sin(k*TAU/20)*.55)/2-Math.abs(y-4)/5));
+});
+project(55,"Семейный альбом","На каждой странице поставьте номер метки. За корешком спрячьте полосу с матовым экраном. Для каждой страницы задайте собственный оттенок.","Номер метки от 1, затем цвета страниц RRGGBB.","2 D67532 3672E0 75C48F",t=>{
+  const colors=t.slice(1).map(asColor),page=integer(t[0],1,colors.length);
+  return strip(16,50,x=>fade(colors[page-1],.25+.75*(x+1)/16));
+});
+project(59,"Звезда к полуночи","Разложите пять лучей по восемь LED от центра. Запустите ролик за указанное число секунд до полуночи. После заполнения лучей начинается перелив.","До полуночи 3–18 секунд.","10",t=>{
+  const seconds=reading(t,3,18);
+  return {...strip(40,seconds*10+60,(x,k)=>k>=10*seconds?hues[(Math.floor(k/5)+Math.floor(x/8))%6]:
+    x%8<=8*k/(10*seconds)?gold:dark),layout:radial(5,8)};
+});
+project(60,"Именная гирлянда","Разместите под буквами имени до 16 точек. Каждая буква получает повторяемый цвет по коду символа. Введите номер карточки гостя.","Номер от 1 и имена без пробелов.","2 Мира Антон Вера",t=>{
+  const name=t[integer(t[0],1,t.length-1)].toUpperCase();
+  demand(name.length<=16);
+  return strip(16,64,(x,k)=>x<name.length&&x*3<=k?hues[name.charCodeAt(x)%6]:dark,name);
+});
+project(63,"Дерево пожеланий","Спрячьте в восьми плодах по световоду, установите микровыключатели на крючках для записок. Замкнутые контакты дают мягкий пульс.","Восемь признаков записок 0 или 1.","1 1 0 0 1 0 1 0",t=>{
+  const flags=sequence(t,8,0,1);
+  return strip(8,70,(x,k)=>flags[x]?fade(gold,.45+.55*wave(x/8-k/70)):dark,"Пожеланий — "+flags.filter(Boolean).length);
+});
+project(68,"Подставка медали","Поставьте два геркона под акриловый макет. Магниты кодируют место двоичным числом. Проверьте сочетания 01, 10 и 11.","Два контакта от старшего к младшему.","1 0",t=>{
+  const [a,b]=sequence(t,2,0,1),place=a*2+b;
+  return strip(3,50,i=>i+1===place?[gold,white,[201,103,35]][i]:dark,place?"Место "+place:"Медали нет");
+});
+project(69,"Куб пожеланий","Подпишите шесть граней. Выберите верхнюю сторону по показаниям акселерометра. Разные грани выводят своё пожелание.","X Y Z ускорения в тысячных g.","0 0 1000",t=>{
+  const v=sequence(t,3,-1500,1500),i=peaks(v.map(Math.abs)),side=i*2+Number(v[i]<0);
+  demand(Math.abs(v[i])>850&&Math.abs(Math.hypot(...v)-1000)<120,"Положите куб ровно.");
+  return ticker(["Смелости","Тепла","Радости","Удачи","Мира","Сил"][side],20,hues[side]);
+});
+project(70,"Колокольчики","Поставьте четыре индикатора за декоративными колокольчиками. Для каждого передайте время после срабатывания его контакта наклона. Свечение плавно гаснет.","Четыре задержки в десятых долях секунды 0–100.","0 12 24 36",t=>{
+  const ages=sequence(t,4,0,100);
+  return strip(4,40,(x,k)=>fade(hues[x],1-(ages[x]+k)/40));
+});
+project(71,"Две половинки сердца","Соберите две дуги по 12 LED, развернув их от общей точки вниз. При замыкании геркона включите синхронный двойной импульс.","0 разъединены, 1 вместе.","1",t=>{
+  const join=reading(t,0,1);
+  return scene(12,2,40,(x,k,y)=>join?fade(red,.1+.9*Math.max(wave(k/20)**8,wave((k-5)/20)**8)):fade(y?blue:violet,.23));
+});
+project(74,"Поворотная открытка","Вырежьте в обложке окно 8 × 8. Перелистывайте четыре кадра раскрывающегося цветка в обе стороны. Звон даёт отдельный механический колокольчик.","Номер кадра 1–4.","3",t=>{
+  const n=reading(t,1,4);
+  return scene(8,8,50,(x,k,y)=>{
+    const d=Math.hypot(x-3.5,y-3.5);
+    return d<1?gold:d<=n&&Math.cos(4*Math.atan2(y-3.5,x-3.5))>.1?red:dark;
+  });
+});
+project(76,"Нашивка с тремя знаками","Подведите 25 световодов к узору на пробном отрезке ткани. Контакт нити переключает сердце, стрелку и ромб.","Номер рисунка 1–3.","2",t=>{
+  const i=reading(t,1,3)-1,pattern=[[10,31,31,14,4],[4,14,31,4,4],[4,10,17,10,4]][i];
+  return scene(5,5,50,(x,k,y)=>pattern[y]&(16>>x)?[red,mint,violet][i]:dark);
+});
+project(77,"Брошь с лепестками","На столе уложите шесть лепестков по пять точек. Поворот регулятора раскрывает каждый лепесток от центра.","Угол 0–180°.","120",t=>{
+  const angle=reading(t,0,180);
+  return {...strip(30,50,i=>fade(violet,angle/36-i%5)),layout:radial(6,5)};
+});
+project(80,"Пояс с поворотом","На макете пояса заверните ленту в кольцо. Введите угловую скорость со знаком. Рисунок отражает направление и скорость поворота танцора.","Градусы в секунду от −360 до 360.","-120",t=>{
+  const rate=reading(t,-360,360);
+  return strip(48,100,(x,k)=>fade(rate<0?blue:mint,wave(x/48-k*rate/3600)**7),"",true);
+});
+project(81,"Значок знакомства","Поставьте матрицу 24 × 10 в держатель на столе. Номер режима выбирает имя, тему или просьбу о паузе.","Режим 1–3, имя и тема.","2 Маша Космос",t=>{
+  demand(t.length===3);
+  const i=integer(t[0],1,3);
+  return ticker([t[1],t[2],"Пауза"][i-1],24,[mint,blue,gold][i-1]);
+});
+project(83,"Световоды шарфа","Закрепите оптоволокно в съёмной колодке. На столе разведите волокна по двум концам ткани. Каждая пара выходов получает один цвет.","Количество пар 3–24.","10",t=>{
+  const n=reading(t,3,24);
+  return scene(n,2,100,(x,k,y)=>fade(mint,wave((y?n-1-x:x)/n-k/100)**3));
+});
+project(84,"Футляр для очков","Обведите край макета лентой. Два контакта показывают открытие и присутствие предмета. После извлечения очков контур гаснет.","Два признака 0 или 1. Открыто, очки внутри.","1 1",t=>{
+  const [open,inside]=sequence(t,2,0,1);
+  return strip(20,50,(x,k)=>open&&inside?fade(gold,k/10):dark,"",true);
+});
+project(85,"Пряжка с компасом","Совместите нулевой пиксель с направлением вперёд. Введите азимут пряжки по магнитометру. Метка указывает магнитный север относительно пряжки.","Азимут от 0 до 359°.","85",t=>{
+  const heading=reading(t,0,359),north=mod(-heading,360);
+  return strip(36,50,x=>fade(red,1-circularGap(x,north/10,36)),"Учебная индикация, не для навигации.",true);
+});
+project(86,"Пауза для слуха","Уложите ленту по кромке подставки. Контакт в гнезде запускает отсчёт паузы, источник сообщает время с момента установки.","Присутствие 0–1, прошедшие секунды, длительность 1–1800 с.","1 80 300",t=>{
+  const [inCase,past,duration]=sequence(t,3,0,1800);demand(inCase<=1&&duration);
+  return strip(20,50,x=>!inCase?dark:past>=duration?mint:x<=20*past/duration?blue:dark);
+});
+project(88,"Перчатка художника","Подключите три датчика изгиба к отдельной плате. Нормируйте каждый по открытой и закрытой ладони. Первый палец задаёт красный канал, второй зелёный, третий синий.","Три степени сгиба 0–100.","15 85 70",t=>{
+  const rgb=sequence(t,3,0,100).map(v=>Math.round(v*2.55));
+  return scene(4,4,50,()=>rgb,"Оттенок RGB "+rgb.join(" / "));
+});
+project(90,"Поиск брелока","Соберите настольную подставку с небольшим светящимся брелоком на контактах. По команде поиска появляется плавное бегущее кольцо.","0 ожидание, 1 поиск.","1",t=>{
+  const active=reading(t,0,1);
+  return strip(8,60,(x,k)=>active?fade(gold,.25+.75*wave(x/8-k/20)):dark,"",true);
+});
+project(91,"Шкала аплодисментов","Под пробным галстуком разместите 16 диодов снизу вверх. Введите серию оценок громкости с шагом 100 мс. Верхние деления выделены золотом.","От 2 до 120 отсчётов 0–100.","5 10 15 35 65 95 80 50 30 12",t=>{
+  const v=traceLine(t);
+  return scene(1,16,v.length,(x,k,y)=>16-y<=levels(v[k],16)?y<4?gold:mint:dark);
+});
+project(92,"Прогресс прогулки","Разместите на ремешке двадцать окошек, по 5 % цели каждое. Перенесите число шагов с телефона, добавочный прогресс выделится вторым цветом.","Цель и пройденные шаги до 100000.","8000 6100",t=>{
+  const [goal,steps]=sequence(t,2,0,100000);demand(goal);
+  return strip(20,50,x=>x<Math.floor(20*steps/goal)?steps>=goal?gold:mint:dark,Math.round(100*steps/goal)+" % цели");
+});
+project(94,"Цилиндр с надписью","Обведите макет шляпы гибкой матрицей 32 × 10. Выберите строку перед выходом. Щель между краями расположите сзади.","Номер строки, затем слова через пробел.","2 Привет Фокус Браво",t=>ticker(t[integer(t[0],1,t.length-1)],32,gold));
+project(96,"Парные веера","Разведите две группы из восьми лучей по пять точек. Одна общая цепь задаёт единый отсчёт времени. Смените направление для зеркального движения.","0 вместе, 1 зеркало.","1",t=>{
+  const mirror=reading(t,0,1);
+  return scene(5,16,80,(x,k,y)=>fade(mint,wave((mirror&&y>=8?15-y:y%8)/8-k/80-x/30)**2));
+});
+project(98,"Палитра восьми образцов","Разметьте восемь ячеек. Введите откалиброванный цвет предмета и номер ячейки. Перенесите новый образец в постоянную палитру кнопкой «Записать цвет».","Ячейка, новый RRGGBB и восемь исходных цветов.","3 F3AE12 886655 CD5532 AAAAAA 4455FF 16AE86 33EEFF CC19A0 1269A0",t=>{
+  demand(t.length===10);
+  const slot=integer(t[0],1,8)-1,[sample,...palette]=t.slice(1).map(asColor);
+  return strip(8,50,x=>x===slot?sample:palette[x],"Образец заменит цвет "+t[slot+2]+".");
+});
+project(99,"Конверты целей","Закрепите отдельную точку на каждом из восьми конвертов. Выберите категорию и сравните собранную сумму с целью по яркости индикатора.","Номер, собрано, цель.","3 450 1200",t=>{
+  const [n,amount,goal]=sequence(t,3,0,1000000);demand(n>=1&&n<=8&&goal);
+  return strip(8,50,x=>x===n-1?fade(amount>=goal?mint:gold,.2+.8*amount/goal):dark,"Осталось "+Math.max(0,goal-amount));
+});
+project(100,"Световой шар","Вставьте в прозрачную трубку 36 LED. Угол задаёт ускорение шара, при касании концов он теряет часть скорости.","Наклон от −60 до 60°.","15",t=>{
+  const angle=reading(t,-60,60),pos=[];
+  let x=17.5,v=0;
+  for(let k=0;k<120;k++){
+    v=.98*v+.18*Math.sin(angle*TAU/360);x+=v;
+    if(x<0||x>35){x=Math.max(0,Math.min(35,x));v*=-.62}
+    pos.push(x);
+  }
+  return strip(36,120,(i,k)=>fade(violet,1-Math.abs(i-pos[k])/2));
+});
+project(103,"Порог импульса","Разведите три световода от общего узла. Запишите времена нажатий. Три сигнала за полсекунды запускают расходящийся импульс.","Возрастающие отметки в мс.","0 150 410 980",t=>{
+  const a=traceLine(t,60000);
+  demand(a.every((x,i)=>!i||x>a[i-1]));
+  const fired=a.some((x,i)=>i>=2&&x-a[i-2]<=500);
+  return scene(12,3,40,(x,k,y)=>fired?fade(hues[y],1-Math.abs(x-k/3)/2):dark,fired?"Порог пройден.":"Недостаточно частые нажатия.");
+});
+project(107,"Тень гномона","В центре горизонтального диска закрепите вертикальный стержень. Поверните нулевой LED на истинный север. Сопоставьте наблюдаемую тень с расчётом по азимуту и высоте Солнца.","Азимут, высота 1–90°, высота стержня в мм.","245 31 80",t=>{
+  demand(t.length===3);const az=integer(t[0],0,359),alt=integer(t[1],1,90),h=integer(t[2],1,1000);
+  return strip(72,50,i=>i===Math.round((az+180)/5)%72?gold:dark,"Длина тени около "+Math.round(h/Math.tan(alt*TAU/360))+" мм.",true);
+});
+project(111,"Волны в разрезе","Разведите две линии на акриловом диске. Одна проходит через ядро, вторая заканчивается у границы жидкого слоя. Показаны условные скорости.","1 продольная, 2 поперечная, 3 обе.","3",t=>{
+  const flags=reading(t,1,3);
+  return scene(40,2,80,(x,k,y)=>flags&(1<<y)&&(!y||x<13)?fade(y?gold:blue,1-Math.abs(x-k/(y?4:2))/3):dark);
+});
+project(112,"Телеграфный ключ","Запишите точки и тире по длительности замыкания ключа. Разделите буквы пробелами, прочтите слово на панели 24 × 10.","До 18 букв латиницы в коде Морзе.",".... ..",t=>{
+  const table=".- -... -.-. -.. . ..-. --. .... .. .--- -.- .-.. -- -. --- .--. --.- .-. ... - ..- ...- .-- -..- -.-- --..".split(" ");
+  demand(t.length<=18&&t.every(v=>table.includes(v)));
+  return ticker(t.map(s=>"ABCDEFGHIJKLMNOPQRSTUVWXYZ"[table.indexOf(s)]).join(""));
+});
+project(115,"Сезоны","На полушариях глобуса закрепите две полосы. Изменяйте день года, наблюдая противоположный ход освещения на равных широтах.","День года и модуль широты 1–89.","172 55",t=>{
+  demand(t.length===2);
+  const d=integer(t[0],1,366),lat=integer(t[1],1,89),dec=.409*Math.sin(TAU*(d-81)/365);
+  const n=24*Math.acos(Math.max(-1,Math.min(1,-Math.tan(dec)*Math.tan(lat*TAU/360))))/Math.PI;
+  return scene(24,2,50,(x,k,y)=>Math.abs(x-11.5)<(y?24-n:n)/2?gold:dark,"День на севере "+n.toFixed(1)+" ч, на юге "+(24-n).toFixed(1)+" ч.");
+});
+project(116,"Скольжение брусков","Прикрепите две шкалы вдоль наклонной плоскости. Запишите углы начала скольжения двух образцов, сравните оценки коэффициента трения покоя.","Два угла от 0 до 60°.","18 25",t=>{
+  const a=sequence(t,2,0,60);
+  return scene(61,2,50,(x,k,y)=>a[y]===x?hues[y]:dark,"Приближённые коэффициенты — "+a.map(v=>Math.tan(v*TAU/360).toFixed(2)).join(" / "));
+});
+project(118,"Параллельные пути","На изолированном макете соберите две параллельные ветви по три контактных плитки. Освещается только целиком замкнутый путь. Внешнее питание на контакты не подавайте.","Шесть контактов, 1 замкнут.","1 1 1 1 0 1",t=>{
+  const a=sequence(t,6,0,1);
+  return scene(3,2,50,(x,k,y)=>a.slice(y*3,y*3+3).every(Boolean)?mint:a[3*y+x]?fade(blue,.15):dark);
+});
+project(120,"Дерево решений","Закрепите 15 LED по уровням двоичного дерева от корня. Выберите доступные направления на каждом из трёх уровней.","Лево 1, право 2, оба 3. Три маски.","3 1 3",t=>{
+  const masks=sequence(t,3,1,3),active=[true];
+  for(let i=1;i<15;i++)active.push(active[(i-1)>>1]&&Boolean(masks[Math.floor(Math.log2(i+1))-1]&(i%2?1:2)));
+  return strip(15,50,i=>active[i]?mint:dark,"Доступно путей — "+active.slice(7).filter(Boolean).length);
+});
+project(122,"Цветные пары","На двух параллельных учебных полосах сопоставьте цветовые пары A–T и C–G. Верхняя строка задание, нижняя ответ. Красный выделяет несовпадение.","Две строки одинаковой длины из A T C G до 16 знаков.","ATCG TACG",t=>{
+  demand(t.length===2&&t[0].length===t[1].length&&t.every(v=>/^[ATCG]{1,16}$/.test(v)));
+  const a=t.map(v=>[...v].map(c=>"ATCG".indexOf(c)));
+  return scene(a[0].length,2,50,(x,k,y)=>y&&a[1][x] !== (a[0][x]^1)?red:hues[a[y][x]]);
+});
+project(123,"Периоды маятников","Под тремя маятниками поставьте три шкалы. Для каждого измерьте суммарное время десяти полных колебаний. Движение точек воспроизводит вычисленные периоды.","Три времени в мс, 5000–60000.","12000 15500 20000",t=>{
+  const times=sequence(t,3,5000,60000);
+  return scene(25,3,180,(x,k,y)=>fade(hues[y],1-Math.abs(x-12-11*Math.sin(TAU*k*1000/times[y]))/2),
+    "Периоды в с — "+times.map(v=>v/10000).join(" / "));
+});
+project(124,"Спектр камертона","Подпишите восемь колонок матрицы центральными частотами полос. Перенесите уровни спектра, вычисленные аудиоанализатором. Максимум выделится янтарным.","Начало и шаг частот в Гц, затем 8 уровней 0–100.","400 10 0 2 6 15 90 21 3 1",t=>{
+  const [start,step]=sequence(t.slice(0,2),2,1,20000),v=sequence(t.slice(2),8,0,100),p=peaks(v);demand(v[p]);
+  return scene(8,12,50,(x,k,y)=>12-y<=levels(v[x],12)?x===p?gold:blue:dark,"Пик около "+(start+p*step)+" Гц.");
+});
+project(126,"Мост через реку","Разложите семь мостиков по пути от берега к берегу. Введите момент установки каждого от начала партии. Уровень воды поднимается каждую секунду.","Семь отметок в секундах, уровень достигает моста на 8-й секунде.","1 2 3 5 4 6 7",t=>{
+  const v=sequence(t,7,0,20),won=Math.max(...v)<8;
+  return scene(7,8,100,(x,k,y)=>!y&&k>=10*v[x]&&v[x]<8?won&&k>=80?mint:gold:y>=8-Math.floor(k/10)?blue:dark,won?"Успели.":"Не все пролёты собраны.");
+});
+project(127,"Ритм гонки","Две кольцевые дорожки по 24 LED. Запишите интервалы нажатий. Частые нажатия перегревают двигатель, пропускается ход. Длинные паузы охлаждают.","Два списка интервалов в мс через запятую.","300,190,130,120,140,300 270,250,230,240,220",t=>{
+  demand(t.length===2);
+  const cars=t.map(s=>{
+    let heat=0,pos=0,ms=0,lost=0;
+    const log=[];
+    for(const a of s.split(",")){
+      const dt=integer(a,50,2000);ms+=dt;demand(ms<=20000);
+      heat=Math.max(0,heat-dt/10)+25;
+      if(heat>55){heat=0;lost++}else pos+=dt<=300?2:1;
+      log.push({ms,pos});
+    }
+    return {log,ms,lost,pos};
+  });
+  return scene(24,2,Math.ceil(Math.max(...cars.map(c=>c.ms))/100)+15,(x,k,y)=>{
+    const state=cars[y].log.filter(v=>v.ms<=100*k).at(-1);
+    return x===(state?.pos??0)%24?hues[y]:dark;
+  },cars.map(c=>c.pos+" делений, пропусков "+c.lost).join(" / "));
+});
+project(128,"Путь шарика","На макете лабиринта расположите восемь датчиков по маршруту. Отмечайте пересечённые точки последовательно. Пропуск выделяется красным.","Номера пройденных ворот от 1 до 8.","1 2 3 5",t=>{
+  const v=sequence(t,t.length,1,8);
+  return strip(8,50,i=>v.includes(i+1)?mint:i<Math.max(...v)?red:dark);
+});
+project(129,"Найди подстаканник","Поставьте четыре кольца по восемь LED. Запомните порядок индикации, затем повторите последовательность подстаканниками.","Задание и ответ до 12 цифр от 1 до 4.","3142 3124",t=>{
+  demand(t.length===2&&t.every(s=>/^[1-4]{1,12}$/.test(s)));
+  const win=t[0]===t[1];
+  return scene(8,4,10*t[0].length+20,(x,k,y)=>k>=t[0].length*10?win?mint:red:+t[0][Math.floor(k/10)]===y+1&&k%10<7?gold:dark,win?"Порядок верный.":"Повторите.");
+});
+project(130,"Магнитная рыбалка","Разложите восемь фигурок над световодами. Отметьте снятую фигурку и время реакции от появления цели. После 2 секунд лунка остывает.","Цель, улов 1–8 и задержка в мс.","4 4 1270",t=>{
+  const [goal,caught]=sequence(t.slice(0,2),2,1,8),[ms]=sequence(t.slice(2),1,0,10000);
+  const won=goal===caught&&ms<2000;
+  return strip(8,40,(x,k)=>x+1!==goal?dark:k*100<Math.min(ms,2000)?gold:won?mint:blue,won?"Поймано.":"Промах.",true);
+});
+project(131,"Настольный кёрлинг","Разметьте поле концентрическими кругами радиусом 20, 40 и 60 мм. Введите координаты остановки двух шайб относительно центра.","X Y двух шайб в мм, от −100 до 100.","15 23 -42 19",t=>{
+  const [x,y,a,b]=sequence(t,4,-100,100),u=Math.hypot(x,y),v=Math.hypot(a,b);
+  const radius=Math.min(u,v);
+  return scene(12,3,50,(i,k,j)=>j===Math.max(0,Math.ceil(radius/20)-1)?u===v?gold:u<v?mint:violet:dark,
+    "Расстояния до центра "+u.toFixed(1)+" и "+v.toFixed(1)+" мм.");
+});
+project(132,"Эстафета","Разместите две кнопки по краям метровой дорожки. Задайте время первого и последующих ответов относительно старта. Команда проходит за 2 с, допустимая ошибка 250 мс.","До восьми отметок в мс.","2100 3950 6100",t=>{
+  demand(t.length<=8);
+  const v=sequence(t,t.length,0,20000);
+  const missed=v.findIndex((n,i)=>Math.abs(n-(i+1)*2000)>250);
+  const n=missed<0?v.length:missed+1;
+  return strip(25,20*n+1,(x,k)=>x===Math.round(24*(1-Math.abs(k%40-20)/20))?k===20*n&&missed>=0?red:mint:dark,
+    missed===-1?"Серия успешна.":"Промах на этапе "+n+".");
+});
+project(133,"Тихий барабанщик","Разведите четыре индикатора над мягкими площадками. Введите номера ударов и времена, сравните с заданным ритмом. Допуск 120 мс.","Пары площадка,время_мс. Ритм 1 2 1 4 каждые 500 мс от нуля.","1,0 2,540 1,1060 4,1570",t=>{
+  demand(t.length===4);
+  const beat=[1,2,1,4];
+  const match=t.map((v,i)=>{
+    const [id,ms]=sequence(v.split(","),2,0,5000);
+    return beat[i]===id&&Math.abs(500*i-ms)<=120;
+  });
+  return strip(4,40,(x,k)=>k>=20?match[x]?mint:red:x+1===beat[Math.floor(k/5)]?gold:dark,"Совпало "+match.filter(Boolean).length+" из 4.");
+});
+project(134,"Кораблики в тумане","Установите фишки на сетке 6 × 6. Три скрытые клетки и пять ходов. Нажимайте номера или вводите адреса в порядке открытия.","Три адреса цели 0–35 и до пяти разных попыток.","4 11 32 10 11",t=>{
+  demand(t.length>=3&&t.length<=8);
+  const v=sequence(t,t.length,0,35),hits=v.slice(3),goals=v.slice(0,3);
+  demand(new Set(hits).size===hits.length&&new Set(goals).size===3);
+  return scene(6,6,50,(x,k,y)=>hits.includes(x+6*y)?goals.includes(x+6*y)?mint:blue:fade(violet,.15),
+    "Осталось лучей "+(5-hits.length)+". Найдено "+hits.filter(i=>goals.includes(i)).length+".");
+});
+project(135,"Собери созвездие","Закрепите девять штырьков в решётке и соедините их нитью через отмеченные точки. Сравните порядок с эталоном в прямом или обратном направлении.","Эталон и путь, номера точек 1–9.","15267 76251",t=>{
+  demand(t.length===2&&t.every(s=>/^[1-9]{2,9}$/.test(s)));
+  const valid=t[0]===t[1]||[...t[0]].reverse().join("")===t[1];
+  return scene(3,3,10*t[0].length,(x,k,y)=>t[0].slice(0,Math.floor(k/10)+1).includes(String(y*3+x+1))?valid?mint:gold:dark,valid?"Совпадает.":"Проверьте нить.");
+});
+project(138,"Падающие метеоры","Внизу игрового поля поставьте линейную ручку. Наблюдайте падение, введите расположение корзины на момент достижения нижней строки.","Столбец корзины и точки падения от 0 до 7. До 10 камней.","3 2 3 5 6 1",t=>{
+  const [cup,...rocks]=sequence(t,t.length,0,7);demand(rocks.length&&rocks.length<=10);
+  return scene(8,10,20*rocks.length,(x,k,y)=>y===9&&Math.abs(x-cup)<=1?mint:y===Math.floor(k%20/2)&&x===rocks[Math.floor(k/20)]?gold:dark,
+    "Поймано "+rocks.filter(n=>Math.abs(n-cup)<=1).length+" из "+rocks.length+".");
+});
+project(141,"Башня равновесия","Обведите основание модели световым кольцом. Введите наклоны по двум осям. Чем больше отклонение, тем шире подсвеченный сектор.","Крен и тангаж от −45 до 45°.","9 -7",t=>{
+  const [x,y]=sequence(t,2,-45,45),r=Math.hypot(x,y);
+  return strip(24,50,i=>r<2?mint:circularGap(i,24*Math.atan2(x,-y)/TAU,24)<1+r/6?gold:dark,"Наклон модели, не средство защиты.",true);
+});
+project(142,"Игрушечная станция","Поставьте два геркона по ходу игрушечного поезда. Введите моменты прибытия и отправления. Свет плавно нарастает и гаснет после отъезда.","Две секунды от запуска 0–20.","3 8",t=>{
+  const [a,b]=sequence(t,2,0,20);demand(a<b);
+  return strip(18,10*b+20,(x,k)=>fade(gold,Math.min(k/10-a,b+1-k/10)));
+});
+project(143,"Карта раскопок","Закодируйте метками номера слоёв макета и расположите индикатор на поисковой палочке. Последний цвет означает неизвестную метку.","Считанный код и до 5 известных кодов в порядке слоёв.","174 38 174 509",t=>{
+  const [key,...ids]=sequence(t,t.length,0,65535);demand(ids.length&&ids.length<=5);
+  const layer=ids.indexOf(key);
+  return strip(5,50,i=>layer<0?white:i<=layer?hues[layer]:dark,layer<0?"Неизвестно.":"Слой "+(layer+1));
+});
+project(144,"Угадай длину","Разметьте шкалу 0–100 см с шагом 2 см. Вытяните шнур и передайте измеренную длину. Цель золотая, ответ синий, совпадение зелёное.","Задание и измерение в см.","60 54",t=>{
+  const [a,b]=sequence(t,2,0,100);
+  return strip(51,50,i=>i===Math.round(a/2)?a===b?mint:gold:i===Math.round(b/2)?blue:dark,"Ошибка "+Math.abs(a-b)+" см.");
+});
+project(145,"Почта города","Поставьте семь домиков с матовыми окошками. Введите адрес и дом, куда доставили письмо. Проверка следует за пульсацией окна.","Два номера домов от 1 до 7.","2 5",t=>{
+  const [to,actual]=sequence(t,2,1,7);
+  return strip(7,70,(x,k)=>k<50?x===to-1?fade(gold,.4+.6*wave(k/25)):dark:x===actual-1?to===actual?mint:red:dark);
+});
+project(147,"Кольцеброс","Обозначьте три мишени ценой 1, 3 и 5 очков. Введите число попаданий по каждой. Сумма показывается на четырёхразрядном табло.","Три счётчика от 0 до 999.","4 2 1",t=>{
+  const [a,b,c]=sequence(t,3,0,999);
+  return countPanel(String(a+3*b+5*c).padStart(4,"0"),gold);
+});
+project(148,"Парусная гонка","Запишите два ряда относительного давления от датчиков игрушечных парусов. Каждые 100 мс скорость зависит от нового отсчёта и остатка инерции.","Два ряда до 100 отсчётов от 0 до 100 через запятую.","40,80,60,30,0 80,50,30,20,0",t=>{
+  demand(t.length===2);
+  const boats=t.map(row=>{
+    let x=0,v=0;
+    return traceLine(row.split(",")).map(p=>{v=.8*v+p*.02;x+=v;return Math.min(23,Math.floor(x))});
+  });
+  demand(boats[0].length===boats[1].length);
+  return scene(24,2,boats[0].length+20,(x,k,y)=>x===(boats[y][k]??boats[y].at(-1))?hues[y]:dark);
+});
+project(159,"Слои модели","Закрепите 60 LED по контуру фигурки. Передавайте номер завершённого слоя из журнала слайсера.","Готовые слои и всего.","175 320",t=>{
+  const [a,n]=sequence(t,2,0,50000);demand(n&&a<=n);
+  return strip(60,50,i=>fade(mint,60*a/n-i),"Напечатано "+Math.floor(100*a/n)+" %.");
+});
+project(162,"Таймеры склейки","Поставьте у трёх струбцин шкалы разных цветов. Введите остаток времени каждого таймера. Ноль обозначается зелёным.","Три остатка в минутах 0–60.","24 12 0",t=>{
+  const v=sequence(t,3,0,60);
+  return scene(20,3,50,(x,k,y)=>!v[y]?mint:3*x<v[y]?hues[y+1]:dark,"Срок выдержки определяет изготовитель клея.");
+});
+project(163,"Секторный тест пульта","Разметьте семь секторов через 15° от −45 до +45°. Сверяйте приём одного кода в десяти попытках под каждым углом.","Семь счётчиков 0–10.","2 6 9 10 10 8 3",t=>{
+  const v=sequence(t,7,0,10);
+  return scene(7,10,50,(x,k,y)=>10-y<=v[x]?mint:dark,"Лучший угол "+(15*peaks(v)-45)+"°.");
+});
+project(164,"Разница массы","Поставьте кольцо под двумя чашами весов. Свет смещается к более тяжёлой партии, одно деление на грамм.","Две массы в граммах.","123 145",t=>{
+  const [a,b]=sequence(t,2,0,100000);
+  return strip(48,50,i=>i===mod(Math.max(-23,Math.min(23,b-a)),48)?gold:dark,"Разница "+(b-a)+" г.",true);
+});
+project(165,"Обороты катушки","Наклейте один отражатель на ручную катушку. Введите время нескольких последовательных проходов через датчик.","Метки времени в мс.","0 950 1820 2600",t=>{
+  const v=traceLine(t,60000);demand(v.every((n,i)=>!i||n>v[i-1]));
+  const rpm=60000*(v.length-1)/(v.at(-1)-v[0]);
+  return strip(30,50,i=>10*i<rpm?blue:dark,rpm.toFixed(1)+" об/мин. Шкала до 300.");
+});
+project(174,"Поворотный стол","Уложите кольцо вокруг подиума. Положение диска определяет оттенок фона с фиксированным шагом.","Угол и шаг в градусах.","128 45",t=>{
+  const [a,d]=sequence(t,2,0,360);demand(d&&360%d===0);
+  return strip(24,50,()=>hues[Math.floor(a%360/d)%6],"",true);
+});
+project(175,"День по проектам","Назначьте четырём жетонам колонки. Запишите длительности сеансов, повторные номера суммируются.","Пары номер,минуты.","1,20 2,15 1,10 3,40",t=>{
+  const v=[0,0,0,0];
+  for(const s of t){const [i,m]=sequence(s.split(","),2,1,1440);demand(i<=4);v[i-1]+=m}
+  return scene(4,16,50,(x,k,y)=>16-y<=levels(v[x],16,0,Math.max(...v))?hues[x]:dark,v.join(" / ")+" мин");
+});
+project(177,"Свечение маятников","Установите по точке у трёх осей. Сведите время к нулю в момент общего прохождения центра.","Три периода в мс.","1600 1850 2100",t=>{
+  const p=sequence(t,3,1000,6000);
+  return strip(3,150,(i,k)=>fade(blue,wave(200*k/p[i])**6));
+});
+project(180,"Ветер в облаке","Поставьте за экраном сетку 12 × 8. Введите две составляющие потока с настольного анемометра.","Две скорости −10…10.","4 -2",t=>{
+  const [a,b]=sequence(t,2,-10,10);
+  return scene(12,8,120,(x,k,y)=>fade(white,.1+.6*wave((a*x+b*y)/50-k*Math.hypot(a,b)/240)**3));
+});
+project(183,"Певучие трубки","Расположите восемь трубок последовательно, от низкой ноты к высокой. Введите частоту и настройку первой трубки.","Две частоты в Гц.","440 330",t=>{
+  const [f,base]=sequence(t,2,20,5000),n=Math.round(12*Math.log2(f/base));demand(n>=0&&n<8);
+  return scene(8,12,40,(x,k,y)=>x===n&&12-y<=Math.min(12-x,k/2)?gold:dark);
+});
+project(186,"Город из пробирок","Над столбцами поместите пустые прозрачные трубки. Задержка огибающей возрастает слева направо.","Уровни 0–100 каждые 100 мс.","10 38 94 85 30 11",t=>{
+  const v=traceLine(t);
+  return scene(8,12,v.length+8,(x,k,y)=>12-y<=levels(v[k-x]||0,12)?hues[x%6]:dark);
+});
+project(187,"Два портрета","Нарисуйте два силуэта по восьми строкам шестнадцатеричных масок. Чередуйте столбцы под сдвижным экраном.","Две маски по 16 hex знаков.","3C42A58199A5423C 3C42A581A599423C",t=>{
+  demand(t.length===2&&t.every(s=>/^[a-f0-9]{16}$/i.test(s)));
+  return scene(16,8,50,(x,k,y)=>parseInt(t[x%2].slice(2*y,2*y+2),16)&(128>>Math.floor(x/2))?white:dark);
+});
+project(189,"Кисть для выдержки","Снимайте движущуюся вертикальную линейку с длинной выдержкой. Одна маска на один шаг перемещения.","Байты столбцов hex.","18 24 42 81 42 24 18",t=>{
+  demand(t.length<=100&&t.every(s=>/^[a-f0-9]{2}$/i.test(s)));
+  return scene(1,8,2*t.length,(x,k,y)=>parseInt(t[k>>1],16)&(128>>y)?gold:dark);
+});
+project(194,"Кольца шума","Разместите концентрически четыре кольца по 8, 16, 24 и 32 точки. Введите средние уровни за четыре периода.","Четыре уровня 0–100.","80 55 32 64",t=>{
+  const v=sequence(t,4,0,100);
+  return {...strip(80,50,i=>fade(gold,v[[8,24,48,80].findIndex(n=>i<n)]/100)),layout:ringsLayout([8,16,24,32])};
+});
+project(196,"Жилы кристаллов","Подведите к каждой из трёх жил магнитный датчик. Максимальное поле выбирает активную жилу.","Три уровня 0–1023.","57 234 121",t=>{
+  const v=sequence(t,3,0,1023);
+  return scene(9,3,60,(x,k,y)=>y===peaks(v)?fade(violet,wave(x/9-k/30)):dark);
+});
+project(199,"Поворотный мобиль","Установите по источнику у каждой пластины. Измерьте углы относительно зрителя, подсветите лицевые стороны.","От 2 до 120 углов.","0 40 90 150 270 340",t=>{
+  const v=traceLine(t,359);
+  return strip(v.length,50,i=>fade(mint,Math.cos(TAU*v[i]/360)));
+});
+project(200,"Цветовой диск","Окружите диск из шести секторов неподвижным кольцом. Подгоните границы под измеренный угол.","Угол 0–359°.","32",t=>{
+  const a=reading(t,0,359);
+  return strip(60,50,i=>hues[Math.floor(mod(6*i-a,360)/60)],"",true);
+});
+project(203,"Жилки гербария","Установите световоды за тремя сухими образцами. Выберите образец для пробега от черешка к кончику.","Номер листа 1–3.","2",t=>{
+  const n=reading(t,1,3);
+  return scene(8,3,50,(x,k,y)=>n===y+1&&x<=k/5?mint:dark);
+});
+project(205,"Всходы","Подпишите шесть колонок семенами. Введите дни появления всходов. Ноль означает ожидание.","Шесть сроков до 21 дня.","5 7 0 6 11 8",t=>{
+  const v=sequence(t,6,0,21);
+  return scene(6,21,50,(x,k,y)=>21-y<=v[x]?v[x]===Math.min(...v.filter(Boolean))?gold:mint:dark);
+});
+project(209,"Кормушка","На домашней панели разметьте сутки по часам. Передайте минуты посещений с удалённой жердочки, без подсветки рядом с птицами.","Номера минут суток 0–1439.","420 455 513 741 912",t=>{
+  const visits=Array(24).fill(0);
+  sequence(t,t.length,0,1439).forEach(m=>visits[Math.floor(m/60)]++);
+  return strip(24,50,i=>fade(gold,visits[i]/Math.max(...visits)),t.length+" посещений.",true);
+});
+project(210,"Компас звука","Разверните четыре микрофона по сторонам света. Введите амплитуды север, восток, юг, запад.","Четыре уровня 0–100.","20 75 16 30",t=>{
+  const v=sequence(t,4,0,100);
+  return strip(24,50,i=>circularGap(i,6*peaks(v),24)<2?gold:dark,"Сектор максимума, без точной пеленгации.",true);
+});
+project(211,"Раскрытие бутона","Закрепите линейку в плоскости цветка. На двух снимках с одной точки измерьте диаметр и длину эталона.","Два диаметра в пикселях и ширина 10 мм в пикселях.","45 108 60",t=>{
+  const [a,b,d]=sequence(t,3,1,10000);
+  return scene(40,2,50,(x,k,y)=>x<40*(y?b:a)/Math.max(a,b)?hues[y]:dark,"Изменение "+(10*(b-a)/d).toFixed(2)+" мм");
+});
+project(215,"Птицы на ветках","Расположите восемь силуэтов. Каждый номер соответствует одному виду, повторные встречи усиливают свечение.","Номера встреченных видов.","1 3 5 1 5 5",t=>{
+  const v=sequence(t,t.length,1,8);
+  return strip(8,50,i=>fade(gold,v.filter(n=>n===i+1).length/3),"Видов — "+new Set(v).size);
+});
+project(216,"Рельеф","Разметьте девять образцов высоты квадратом. Сетка 9 × 9 интерполирует поверхность между ними.","Девять высот от 0 до 100.","0 15 22 25 67 43 35 56 97",t=>{
+  const v=sequence(t,9,0,100);
+  return scene(9,9,50,(x,k,y)=>{
+    const z=v.reduce((s,n,i)=>s+n*Math.max(0,1-Math.abs(i%3-x/4))*Math.max(0,1-Math.abs(Math.floor(i/3)-y/4)),0);
+    return z<25?blue:z<60?mint:z<90?gold:white;
+  });
+});
+project(217,"Корни","Направьте боковую полосу на сухую модель прозрачного контейнера. Ролик заканчивается тёмным кадром. После осмотра вручную выключите лампу.","Длительность 1–15 с.","6",t=>{
+  const n=reading(t,1,15);
+  return strip(12,10*n+10,(x,k)=>k<n*10?white:dark);
+});
+project(225,"Звёздный диск","Подведите точки к выбранным звёздам. Передайте широту и местный звёздный час, затем прямое восхождение и склонение каждой звезды.","Широта в градусах, час 0–23 и пары часы,градусы.","55 8 6,-16 5,7 15,19 18,38",t=>{
+  const lat=integer(t[0],-90,90)*TAU/360,h=integer(t[1],0,23);
+  const v=t.slice(2).map(s=>{
+    const [a,b]=sequence(s.split(","),2,-90,90);demand(a>=0&&a<24);
+    const d=b*TAU/360;
+    return Math.sin(lat)*Math.sin(d)+Math.cos(lat)*Math.cos(d)*Math.cos(TAU*(h-a)/24);
+  });
+  return strip(v.length,50,i=>v[i]>0?white:dark,"Геометрический горизонт, координаты округлены.");
+});
+project(233,"Герб команды","Разделите круг на восемь секторов. Каждый участник занимает один при регистрации, повторный номер не учитывается.","Номера участников 1–8.","2 4 5",t=>{
+  const ids=new Set(sequence(t,t.length,1,8));
+  return strip(32,50,i=>ids.has(1+(i>>2))?mint:dark,"Пришло "+ids.size,true);
+});
+project(234,"Колонки жетонов","Измерьте высоту стопок одинаковых жетонов в трёх колонках. Переведите высоту в число жетонов.","Толщина и три высоты в мм.","4 16 32 52",t=>{
+  const [d,...h]=sequence(t,4,0,1000);demand(d);
+  const n=h.map(v=>Math.round(v/d));demand(Math.max(...n)<=20);
+  return scene(3,20,50,(x,k,y)=>20-y<=n[x]?hues[x]:dark,n.join(" / "));
+});
+project(235,"Музейные эпохи","Назначьте каждому макету год. На оси 1000–2000 годы размечены десятилетиями. Выберите метку экспоната.","Номер и годы.","2 1200 1643 1969",t=>{
+  const y=integer(t[integer(t[0],1,t.length-1)],1000,2000);
+  return strip(101,50,x=>x===Math.round((y-1000)/10)?gold:x%10===0?blue:dark,"Год "+y);
+});
+project(236,"Тезисы лекции","Разместите экран 32 × 10 у макета. Введите короткие тезисы через косую черту, переключайте номер фразы.","Номер и текст.","1 Свет и цвет/Как работает RGB",t=>{
+  const v=t.slice(1).join(" ").split("/");
+  return ticker(v[integer(t[0],1,v.length)-1],32);
+});
+project(238,"Галерея росчерков","Повторите движения пера координатами на сетке 16 × 12. Каждый новый штрих открывается последовательно. Сохраняйте параметры отдельных подписей локально.","Точки x,y через пробел.","1,8 4,2 8,10 12,4 14,6",t=>{
+  demand(t.length>=2&&t.length<=50);
+  const grid=Array(192).fill(Infinity);
+  let a,b;
+  t.forEach((s,j)=>{
+    const [x,y]=sequence(s.split(","),2,0,15);demand(y<12);
+    if(!j){a=x;b=y}
+    for(let i=0;i<=24;i++)grid[16*Math.round(b+(y-b)*i/24)+Math.round(a+(x-a)*i/24)]=j;
+    a=x;b=y;
+  });
+  return scene(16,12,5*t.length,(x,k,y)=>grid[16*y+x]<=k/5?gold:dark);
+});
+project(240,"Ручной генератор","На отдельной шкале покажите энергию генератора за минуту. Введите среднюю мощность за шесть десятисекундных интервалов по готовому журналу.","Шесть мощностей в мВт.","100 340 225 440 540 180",t=>{
+  const energy=sequence(t,6,0,50000).reduce((a,b)=>a+b)/100;
+  return strip(60,50,i=>i<energy?gold:dark,energy.toFixed(2)+" Дж, предел шкалы 60 Дж.");
+});
+project(242,"Турнир четырёх","Под печатной сеткой закрепите семь точек. Сначала играют 1 и 2, затем 3 и 4, далее победители. Введите результаты по очереди.","Победители полуфиналов и финала, 0 до определения.","1 4 0",t=>{
+  const [a,b,c]=sequence(t,3,0,4);demand(a<=2&&(!b||b>=3)&&(!c||a&&b&&[a,b].includes(c)));
+  const ids=[1,2,3,4,a,b,c];
+  return strip(7,50,i=>ids[i]?c===ids[i]?gold:hues[ids[i]-1]:dark,c?"Победитель № "+c:!a?"1 и 2":!b?"3 и 4":a+" и "+b);
+});
+project(243,"Указатель экскурсии","Разместите вокруг карты восемь секторов. На линейке экспонатов задайте номер сектора для каждого предмета.","Азимут 0–359° и номера секторов 1–8.","45 2 3 1 2 5 7",t=>{
+  const key=Math.round(integer(t[0],0,359)/45)%8+1;
+  const links=sequence(t.slice(1),t.length-1,1,8);
+  return strip(links.length,50,i=>links[i]===key?mint:dark,"Сектор "+key);
+});
+project(244,"Подсказка актёру","Спрячьте панель 8 × 8 со стороны кулис. Первый знак вход слева, второй справа, третий ожидание.","Команда 1–3.","1",t=>{
+  const [cmd]=sequence(t,1,1,3);
+  return scene(8,8,50,(x,k,y)=>cmd===3?[2,5].includes(x)?gold:dark:
+    (cmd===1?x:7-x)===Math.round(Math.abs(y-3.5))||[3,4].includes(y)?mint:dark);
+});
+project(246,"Погода фестиваля","Разместите табло 16 × 10 над макетом расписания. Выберите знак погоды и введите температуру. Строка передаётся бегущим текстом.","Ясно, Дождь или Снег и градусы.","Дождь 12",t=>{
+  demand(t.length===2&&["Ясно","Дождь","Снег"].includes(t[0]));
+  return ticker(t[0]+" "+integer(t[1],-60,60)+"°",16,t[0]==="Ясно"?gold:blue);
+});
+project(248,"Панно из фрагментов","Пронумеруйте девять деталей. Передайте считанные номера в порядке гнёзд. Правильная установка открывает часть рисунка.","Девять номеров 0–9, 0 пусто.","1 2 3 4 6 5 7 8 0",t=>{
+  const v=sequence(t,9,0,9);
+  return scene(9,9,50,(x,k,y)=>{
+    const i=Math.floor(x/3)+3*Math.floor(y/3);
+    return v[i]===i+1?hues[(x+y)%6]:v[i]?red:dark;
+  });
+});
+project(249,"След ведущего","Положите профиль вдоль макета сцены. Введите положения ведущего каждые полсекунды. Между отсчётами рисунок следует за ним плавно.","До 48 позиций от 0 до 100 %.","0 10 25 53 89 62 41",t=>{
+  const samples=traceLine(t);demand(samples.length<=48);
+  return strip(80,5*samples.length,(x,k)=>{
+    const i=Math.floor(k/5),a=samples[i],b=samples[i+1]??a;
+    return fade(mint,1-Math.abs(x-.79*(a+(b-a)*(k%5)/5))/9);
+  });
+});
+
+function compile(id,raw){
+  demand(scenes.has(id)&&raw.trim()&&raw.length<=12000,"Укажите параметры сцены.");
+  const model=scenes.get(id).build(raw.trim().split(/\s+/));
+  const {w,h,frames,color}=model;
+  const data=new Uint8Array(3+2*w*h*frames);
+  data.set([w,h,frames]);let p=3;
+  for(let k=0;k<frames;k++)for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const rgb=color(x,k,y);
+    demand(Array.isArray(rgb)&&rgb.length===3&&rgb.every(v=>Number.isFinite(v)&&v>=0&&v<=255),"Неверное значение канала.");
+    const [r,g,b]=rgb.map(Math.round);
+    const word=(r>>3)<<11|(g>>2)<<5|(b>>3);
+    data[p++]=word>>8;data[p++]=word&255;
+  }
+  return {...model,data};
+}
+function download(name,content,type){
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([content],{type}));
+  a.download=name;a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+}
+function centers(model){
+  const {w,h,layout}=model;
+  let xy;
+  if(layout==="ring"){
+    xy=Array.from({length:w},(_,i)=>[Math.sin(i*TAU/w),-Math.cos(i*TAU/w)]);
+  }else if(layout==="grid"){
+    xy=Array.from({length:w*h},(_,i)=>[i%w,Math.floor(i/w)]);
+  }else xy=layout;
+  const xs=xy.map(p=>p[0]),ys=xy.map(p=>p[1]);
+  const x0=Math.min(...xs),y0=Math.min(...ys),dx=Math.max(...xs)-x0,dy=Math.max(...ys)-y0;
+  const scale=Math.min(800/(dx||.0001),420/(dy||.0001));
+  const dots=xy.map(([x,y])=>[(x-x0-dx/2)*scale+440,(y-y0-dy/2)*scale+250]);
+  let radius=28;
+  for(let i=0;i<dots.length;i++)for(let j=i+1;j<dots.length;j++){
+    const d=Math.hypot(dots[i][0]-dots[j][0],dots[i][1]-dots[j][1]);
+    if(d>.001)radius=Math.min(radius,d*.41);
+  }
+  return {dots,radius:Math.max(2,radius)};
+}
+let current=null,player=null;
+const cv=$("screen"),ctx=cv.getContext("2d");
+function render(){
+  if(!current)return;
+  const k=$("step").valueAsNumber,{w,h,frames,data,dots,radius}=current;
+  ctx.clearRect(0,0,cv.width,cv.height);
+  if(current.model?.path&&current.model?.tiles){
+    ctx.lineWidth=4;ctx.strokeStyle="#238177";ctx.beginPath();
+    for(const address of current.model.path)ctx.lineTo(...dots[address]);
+    ctx.stroke();
+  }
+  dots.forEach(([x,y],i)=>{
+    const p=3+2*(k*w*h+i),word=data[p]*256+data[p+1];
+    const color="rgb("+[(word>>11)*255/31,(word>>5&63)*255/63,(word&31)*255/31].map(Math.round).join(",")+")";
+    ctx.beginPath();ctx.arc(x,y,radius,0,TAU);
+    ctx.fillStyle=word?color:"#263443";ctx.fill();
+    if(word&&radius>=4){
+      const halo=ctx.createRadialGradient(x,y,radius,x,y,2*radius);
+      halo.addColorStop(0,color);halo.addColorStop(1,"transparent");
+      ctx.globalAlpha=.22;ctx.fillStyle=halo;ctx.fillRect(x-2*radius,y-2*radius,4*radius,4*radius);
+      ctx.globalAlpha=1;
+    }
+  });
+  $("number").textContent=(k+1)+" / "+frames+" · "+(k/10).toFixed(1)+" с";
+}
+function stop(){
+  clearInterval(player);player=null;
+  $("play").textContent="Пуск";
+  $("play").setAttribute("aria-pressed","false");
+}
+const bridge=null;
+let live=false,busy=false,nextFrame=0;
+function liveState(message=""){
+  if(!bridge?.host)return;
+  const valid=current&&current.w===bridge.w&&current.h===bridge.h;
+  if(!valid)live=false;
+  $("transmit").disabled=!valid;
+  $("transmit").setAttribute("aria-pressed",String(live));
+  $("transmit").textContent=live?"Остановить DDP":"Передавать на лампу";
+  $("target").textContent=[bridge.host,bridge.w+" × "+bridge.h,bridge.brightness+" %"].join(" · ");
+  $("streamStatus").textContent=message||(valid?(live?"Передача UDP без подтверждения приёма":"Передача выключена"):
+    "Выберите проект и размеры, совпадающие с лампой.");
+}
+function haltStream(message=""){
+  live=false;liveState(message);
+}
+if(bridge?.host){
+  $("livePanel").hidden=false;
+  $("intro").textContent="Живой проигрыватель подключён к локальному окну Python. Передача начнётся только после нажатия кнопки «Передавать на лампу».";
+  $("balcony").href="https://github.com/andrk774/FireLamp_JeeUI_S3/blob/main/doc/balcony/FireLamp-Balcony.html";
+  $("transmit").onclick=()=>{live=!live;liveState()};
+  setInterval(async()=>{
+    if(!live||busy||!current||document.hidden||performance.now()<nextFrame)return;
+    const {w,h,data}=current;
+    const k=$("step").valueAsNumber,bytes=w*h*2,start=3+k*bytes;
+    const packet=new Uint8Array(2+bytes);
+    packet.set([w,h]);
+    packet.set(data.subarray(start,start+bytes),2);
+    busy=true;
+    const controller=new AbortController(),cancel=setTimeout(()=>controller.abort(),1500);
+    try{
+      const response=await fetch("/frame",{method:"POST",redirect:"error",signal:controller.signal,
+        headers:{"Content-Type":"application/octet-stream","X-Studio":bridge.key},body:packet});
+      if(response.status!==204&&response.status!==429)throw Error("DDP");
+      nextFrame=performance.now()+65;
+    }catch{haltStream("Нет связи с локальным проигрывателем. Проверьте его окно.")}
+    finally{clearTimeout(cancel);busy=false}
+  },30);
+  window.addEventListener("pagehide",()=>haltStream());
+}
+let watching=false,requesting=false,lastSample=0,lastInput=0,generation=0;
+function stopInput(note="Ввод выключен. Предыдущий снимок остаётся в редакторе."){
+  generation++;
+  watching=false;
+  $("monitor").textContent="Принимать показания";
+  $("monitor").setAttribute("aria-pressed","false");
+  $("inputStatus").textContent=note;
+}
+if(bridge?.signals){
+  $("inputPanel").hidden=false;
+  $("intro").textContent="Локальный стенд. Нажмите «Принимать показания» только для выбранного проекта. Передача на лампу включается отдельно.";
+  $("monitor").onclick=()=>{
+    if(watching){stopInput();haltStream();return}
+    watching=true;generation++;lastSample=0;lastInput=performance.now();
+    $("monitor").textContent="Остановить ввод";$("monitor").setAttribute("aria-pressed","true");
+    $("inputStatus").textContent="Ожидание новых показаний.";
+  };
+  setInterval(async()=>{
+    if(requesting||!watching||document.hidden)return;
+    const started=generation;
+    requesting=true;
+    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),1500);
+    try{
+      const response=await fetch("/input",{method:"POST",redirect:"error",signal:controller.signal,headers:{"X-Studio":bridge.key}});
+      if(!response.ok)throw Error();
+      const sample=await response.json();
+      if(!watching||generation!==started)return;
+      if(sample.id===Number($("project").value)&&sample.seq>lastSample){
+        lastSample=sample.seq;
+        lastInput=performance.now();
+        if(sample.raw!==$("args").value){
+          compile(sample.id,sample.raw);
+          clearCountdown();
+          $("args").value=sample.raw;
+          rebuild();
+          if([3,45,53,117].includes(sample.id))begin();
+        }
+        $("inputStatus").textContent="Принят снимок № "+sample.seq+" для проекта "+sample.id+".";
+      }else if(performance.now()-lastInput>=4000){
+        haltStream();
+        $("inputStatus").textContent="Нет свежего снимка для текущего проекта. DDP остановлен.";
+      }
+    }catch{
+      if(generation===started){
+        haltStream();
+        stopInput("Ошибка чтения или неверные параметры. Проверьте порт и формат.");
+      }
+    }finally{clearTimeout(timeout);requesting=false}
+  },200);
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)stopInput()});
+}
+function rebuild(setControls=true){
+  stop();
+  const id=Number($("project").value),raw=$("args").value;
+  drafts.set(id,raw);
+  current=null;ctx.clearRect(0,0,cv.width,cv.height);
+  for(const key of ["issue","size","number","note","check"])$(key).textContent="";
+  $("print").hidden=$("geometry").hidden=true;
+  $("grid").replaceChildren();
+  try{
+    const valid=compile(id,raw);
+    current={...valid,...centers(valid)};
+    if(setControls)actions(id);
+    const {w,h,frames,note}=current;
+    $("size").textContent=w+" × "+h+" · "+w*h+" LED";
+    $("step").max=frames-1;$("step").value=0;
+    $("note").textContent=note;
+    $("check").textContent="python3 extra/pixel_movie.py check lamp-"+id+".565 --fps 10";
+    $("draftSave").onclick=()=>download("draft-"+id+".json",JSON.stringify({format:"firelamp-studio-1",id,raw},null,2),"application/json");
+    $("save").onclick=()=>download("lamp-"+id+".565",current.data,"application/octet-stream");
+    if(current.model){
+      $("geometry").hidden=false;
+      $("geometry").onclick=()=>download("lamp-"+id+".json",JSON.stringify({id,raw,w,h,...current.model},null,2),"application/json");
+    }
+    if(id===154){
+      $("print").hidden=false;
+      const title=document.createElement("p"),table=document.createElement("table");
+      title.textContent="FireLamp · "+w+" × "+h+" · логические индексы, слева направо. Без привязки к масштабу.";
+      for(let y=0;y<h;y++){
+        const row=table.insertRow();
+        for(let x=0;x<w;x++)row.insertCell().textContent=y*w+x;
+      }
+      $("grid").append(title,table);
+    }
+    render();
+  }catch(e){
+    $("issue").textContent=e.message;
+    current=null;controls.replaceChildren();
+  }
+  for(const key of ["play","next","save","step","draftSave"])$(key).disabled=!current;
+  liveState();
+}
+function choose(reset){
+  $("draftResult").textContent="";
+  clearCountdown();tapTimes=[];haltStream();stopInput();
+  const id=Number($("project").value),item=scenes.get(id);
+  $("hint").textContent=item.hint;
+  if($("category").value!=="all")$("category").value=String(id>250?10:Math.floor((id-1)/25));
+  $("assembly").textContent=item.assembly;
+  $("args").value=reset?item.sample:drafts.get(id)??item.sample;
+  rebuild();
+}
+$("project").onchange=()=>choose(false);
+$("sample").onclick=()=>choose(true);
+$("args").oninput=$("update").onclick=()=>{clearCountdown();rebuild()};
+$("step").oninput=()=>{stop();render()};
+$("next").onclick=()=>{stop();$("step").value=($("step").valueAsNumber+1)%current.frames;render()};
+$("play").onclick=()=>{
+  if(player!==null){stop();return}
+  const start=performance.now(),at=$("step").valueAsNumber;
+  player=setInterval(()=>{
+    $("step").value=(at+Math.floor((performance.now()-start)/100))%current.frames;
+    render();
+  },50);
+  $("play").textContent="Пауза";$("play").setAttribute("aria-pressed","true");
+};
+$("print").onclick=()=>window.print();
+document.addEventListener("visibilitychange",()=>{if(document.hidden){stop();haltStream()}});
+const groups=["Интерьер","Окно и балкон","Подарки","Аксессуары","Наука","Игры","Мастерская","Инсталляции","Природа","Мероприятия","Геометрия"];
+$("category").append(new Option("Все проекты","all"));
+groups.forEach((label,i)=>$("category").append(new Option(label,i)));
+function listProjects(){
+  const options=Array.from(scenes.keys()).sort((a,b)=>a-b)
+    .filter(id=>$("category").value==="all"||Number($("category").value)===(id>250?10:Math.floor((id-1)/25)));
+  $("project").replaceChildren(...options.map(id=>new Option(id+" · "+scenes.get(id).name,id)));
+  $("count").textContent="Показано "+options.length+" из "+scenes.size;
+}
+$("category").onchange=()=>{listProjects();choose(false)};
+$("draftOpen").onchange=async e=>{
+  const file=e.target.files[0];
+  if(!file)return;
+  e.target.value="";
+  haltStream();clearCountdown();
+  try{
+    demand(file.size<=100000);
+    const {format,id,raw}=JSON.parse(await file.text());
+    demand(format==="firelamp-studio-1"&&typeof raw==="string");
+    compile(id,raw);
+    $("category").value="all";listProjects();
+    $("project").value=String(id);drafts.set(id,raw);choose(false);
+    $("draftResult").textContent="Открыт проект № "+id+".";
+  }catch{
+    $("draftResult").textContent="Проверьте JSON параметров. Данные оставлены без изменений.";
+  }
+};
+listProjects();
+$("project").value="29";
+choose(true);
+</script>
+</body>
+</html>

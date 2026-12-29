@@ -85,13 +85,68 @@ def save_backup(host, directory, password):
     return name
 
 
-def deploy(hosts, image, target, apply=False, backup_dir=None):
+def expectations(file,hosts,pilot):
+    """Allow-list the exact devices and installed peripherals before any update."""
+    doc=json.loads(file.read_text(encoding='utf-8'))
+    if not isinstance(doc,dict) or set(doc)!=set(hosts) or pilot not in doc:
+        raise ValueError('pilot and host list must match saved checklist')
+    for host,options in doc.items():
+        local(host)
+        if not isinstance(options,dict) or set(options)-{'ir','mic','width','height','heapMin','modules','clock'}:
+            raise ValueError('unknown checklist item')
+        for key in ('ir','mic','clock'):
+            if key in options and type(options[key]) is not bool:
+                raise ValueError('expected boolean')
+        for key in ('width','height','heapMin'):
+            if key in options and (type(options[key]) is not int or options[key]<1):
+                raise ValueError('invalid limit')
+        names=options.get('modules',[])
+        if type(names) is not list or not all(isinstance(n,str) and n for n in names):
+            raise ValueError('invalid module list')
+    return doc
+
+
+def postflight(host,s,requirements):
+    problems=[]
+    if not s.get('uiMatch') or s.get('recovering'):
+        problems.append('ui/boot')
+    for field in ('width','height'):
+        if field in requirements and s.get(field)!=requirements[field]:
+            problems.append(field)
+    if s.get('heap_min',0)<requirements.get('heapMin',0):
+        problems.append('heap')
+    if requirements.get('clock') and s.get('clockOrigin') not in ('NTP','RTC'):
+        problems.append('clock')
+    if requirements.get('mic') and not (s.get('mic') is True and s.get('bands')):
+        problems.append('mic')
+    for name in requirements.get('modules',[]):
+        if s.get('modules',{}).get(name,{}).get('started') is not True:
+            problems.append('module '+name)
+    if not problems and requirements.get('ir'):
+        answer=json.loads(request(host,'/api/ir?live=1'))
+        if answer.get('online') is not True or answer.get('stuck') is not False:
+            problems.append('ir')
+    if problems:
+        raise RuntimeError(host+' postflight failed: '+', '.join(problems))
+
+
+def deploy(hosts, image, target, apply=False, backup_dir=None, pilot=None, checklist=None):
+    if (pilot is None)!=(checklist is None):
+        raise ValueError('provide --pilot and --checklist together')
+    if pilot is not None:
+        checklist=expectations(checklist,hosts,pilot)
+        hosts=[pilot,*hosts]
     plan = []
     for host in dict.fromkeys(hosts):
         before = state(host)
         if before['elf'] != target:
             ready(host,before)
             plan.append(host)
+        elif pilot==host:
+            ready(host,before)
+            if before.get('uptime_s',0)<65:
+                raise RuntimeError('pilot not yet stable')
+            postflight(host,before,checklist[host])
     print('Planned:', plan, 'ELF:', target)
     if not apply:
         return
@@ -102,6 +157,10 @@ def deploy(hosts, image, target, apply=False, backup_dir=None):
         before=state(host)
         ready(host,before)
         if before['elf']==target:
+            if checklist:
+                if before.get('uptime_s',0)<65:
+                    raise RuntimeError('not yet stable')
+                postflight(host,before,checklist[host])
             continue
         if backup_dir is not None:
             save_backup(host,backup_dir,secret)
@@ -118,6 +177,8 @@ def deploy(hosts, image, target, apply=False, backup_dir=None):
             if s['elf'] == target and s['uptime_s'] >= 65:
                 if s.get('uiMatch') is False:
                     raise RuntimeError(f'{host} requires matching UI files, stopping')
+                if checklist:
+                    postflight(host,s,checklist[host])
                 print(host, 'OK')
                 break
         else:
@@ -131,7 +192,9 @@ if __name__ == '__main__':
     p.add_argument('hosts', nargs='+', type=local)
     p.add_argument('--apply', action='store_true')
     p.add_argument('--backup-dir',type=Path,help='Save and verify encrypted private settings before each upload')
+    p.add_argument('--pilot',type=local,help='First lamp to verify before the rest of the group')
+    p.add_argument('--checklist',type=Path,help='Saved per-lamp capabilities and limits for --pilot')
     a = p.parse_args()
     image = a.firmware.read_bytes()
     target = verify(image, a.signature.read_bytes(), a.public_key.read_bytes())
-    deploy(a.hosts, image, target, a.apply, a.backup_dir)
+    deploy(a.hosts, image, target, a.apply, a.backup_dir, a.pilot, a.checklist)

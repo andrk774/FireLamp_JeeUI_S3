@@ -1,0 +1,7 @@
+{
+  "zone":"Asia/Yekaterinburg", "pixels":60,
+  "alarms":[
+    {"from":0,"count":30,"at":"06:45","days":[1,2,3,4,5],"seconds":900,"peak":24},
+    {"from":30,"count":30,"at":"07:30","days":[1,2,3,4,5],"seconds":1200,"peak":28}
+  ]
+}

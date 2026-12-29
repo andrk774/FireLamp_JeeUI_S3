@@ -1,0 +1,4 @@
+{
+  "192.168.1.51": {"ir":true, "mic":false, "width":16, "height":16, "heapMin":20000},
+  "192.168.1.52": {"ir":false, "mic":true, "clock":true}
+}

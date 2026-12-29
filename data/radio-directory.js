@@ -48,7 +48,8 @@ function row(x,validate){
   try{
    const station=validate({name,url,favorite:false,uuid:x.stationuuid.toLowerCase()});
    const code=/^[A-Z]{2}$/.test(x.countrycode)?x.countrycode:'';
-   return {station,codec,bitrate:Number(x.bitrate)>0?Math.min(9999,Math.round(+x.bitrate)):0,
+   return {station,codec,lat:typeof x.geo_lat==='number'&&Math.abs(x.geo_lat)<=90?x.geo_lat:null,
+    lon:typeof x.geo_long==='number'&&Math.abs(x.geo_long)<=180?x.geo_long:null,bitrate:Number(x.bitrate)>0?Math.min(9999,Math.round(+x.bitrate)):0,
     code,region:clean(x.state,35),logo:address(x.favicon,true),title:clean(x.name,150),
     last:clean(x.lastchecktime_iso8601,30),rank:Number(x.clickcount)||0};
   }catch(e){/* The lamp has a stricter DNS and URL length limit. */}
@@ -174,7 +175,10 @@ function queries(filters,offset){
          {...base,state:place.name},...(english?[{...base,state:english}]:[])];
 }
 async function search(filters,offset,validate){
- const jobs=queries(filters,offset);
+ const jobs=queries(filters,offset).flatMap(q=>{
+  if(filters.format==='MP3')q.codec='MP3';
+  return filters.languages?.length?filters.languages.map(language=>({...q,language,languageExact:'true'})):[q];
+ });
  const replies=await Promise.all(jobs.map(params=>request('stations/search?'+new URLSearchParams(params))
    .then(data=>({data})).catch(error=>({error}))));
  const ok=replies.filter(x=>x.data);
@@ -182,6 +186,7 @@ async function search(filters,offset,validate){
  const found=[],seen=new Set();
  for(const x of ok.flatMap(r=>r.data)){
   const item=row(x,validate);
+  if(item&&filters.format&&(item.codec==='MP3'?'MP3':'AAC')!==filters.format)continue;
   if(!item||seen.has(item.station.uuid)||seen.has(item.station.url))continue;
   seen.add(item.station.uuid);seen.add(item.station.url);found.push(item);
  }
@@ -222,5 +227,5 @@ function logo(img,raw){
   img.loading='eager';img.crossOrigin='anonymous';img.src=src;
  }
 }
-window.RadioDirectory={uuid,row,verify,search,clicked,logo,country,countries,fallback,ttl,batch};
+window.RadioDirectory={uuid,address,row,verify,search,clicked,logo,country,countries,fallback,ttl,batch};
 })();

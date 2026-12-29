@@ -76,6 +76,11 @@ struct Trial {
   void command(JsonObjectConst o){
     const char *op=o["fl"]|"";
 #ifdef FIRELAMP_PRO
+    if(!strncmp(op,"ui-",3)){
+      const bool ok=!testing && panel::command(op,o);
+      Serial.printf("FLUI %u %s\n",unsigned(o["id"]|0u),ok?"OK":"NO");
+      return;
+    }
     if(!strcmp(op,"owner-arm")){
       owner::presence.arm(millis());
       Serial.println("FL: press button");

@@ -105,6 +105,14 @@ struct Session {
         unsigned failures=0;
         bool sync=false;
         uint32_t lastSound=millis();
+        // The alarm may open the network early. Keep I2S and the decoder closed
+        // until the control task has persisted the firing date. Never unmute on a timeout.
+        while(!stop()&&prebufferOnly.load()){
+            if(millis()-lastSound>=8000)return "Истекло ожидание будильника";
+            vTaskDelay(5);
+        }
+        if(stop())return nullptr;
+        lastSound=millis();
         // Short prebuffer. Receiver and decoder have independent lifetimes.
         while(!stop()&&!eof.load()&&fifo.available()<6144&&millis()-lastSound<1500)vTaskDelay(2);
         while(!stop()){

@@ -37,6 +37,11 @@ public final class LocalHttpTest {
     }
 
     private static void validateTargets() throws Exception {
+        check("https://10.1.0.1:8443".equals(LocalHttp.copiedAddress("HTTPS://10.1.0.1:8443/owner?key=hidden#setup")));
+        check("http://192.168.1.2".equals(LocalHttp.copiedAddress(" 192.168.1.2?token=hidden ")));
+        for(String bad:new String[]{"not a link","https://user:pass@192.168.1.2","https://10.1.1.1@host",
+                "https://10.1.1.1.example.com/","192.168.1.256", "8.8.8.8","https://10.1.1.1:65536"})
+            check(LocalHttp.copiedAddress(bad).isEmpty());
         for (String host : new String[]{"10.0.0.1", "172.16.0.1", "172.31.255.254",
                 "192.168.4.1", "127.0.0.1"}) {
             check(LocalHttp.base("https://" + host + ":65535/").getHost().equals(host));

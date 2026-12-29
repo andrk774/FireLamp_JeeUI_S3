@@ -96,3 +96,10 @@ def embed_resources():
 
 
 embed_resources()
+
+# ESPAsyncWebServer transparently serves *.js.gz for requests to *.js.
+if any(target in ("buildfs", "uploadfs", "uploadfsota") for target in COMMAND_LINE_TARGETS):
+    import sys
+    sys.path.insert(0, str(Path("extra").resolve()))
+    from fs_assets import stage
+    stage(env)

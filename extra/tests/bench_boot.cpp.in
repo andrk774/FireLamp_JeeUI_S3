@@ -17,7 +17,7 @@ struct {
 }ESP;
 struct AsyncWebServerRequest {void send(int,const char*,const char*){}};
 bool network,controller,recoveryUrl,displayAttempt,initialized,handlers,loopRan,confirmed;
-namespace owner{void begin(){} void poll(){}}
+namespace owner{bool installed=false; void begin(){installed=true;} void poll(){}}
 namespace health{
   void checkUi(){}
   bool recovery;
@@ -33,11 +33,15 @@ namespace plus50{
   void confirm(){confirmed=true;}
 }
 namespace evt{void start(){}}
-namespace gear{void restore(){} void registerApi(){}}
+namespace gear{
+  unsigned registrations=0;
+  void restore(){}
+  void registerApi(){assert(!network && owner::installed); ++registrations;}
+}
 #ifdef FIRELAMP_PRO
 namespace handset {
   unsigned registrations=0;
-  void setupApi(){assert(network);++registrations;}
+  void setupApi(){assert(!network && owner::installed);++registrations;}
 }
 #endif
 struct {
@@ -75,7 +79,8 @@ int main(){
   plus50::recovering=true;
   setup();loop();
   assert(network&&loopRan&&recoveryUrl);
-  assert(handset::registrations==0);
+  assert(handset::registrations==0 && gear::registrations==0);
+  owner::installed=false;
   assert(!controller&&!displayAttempt&&!initialized&&!handlers&&!confirmed);
   network=loopRan=false;
   plus50::recovering=false;health::phases.clear();
@@ -83,7 +88,7 @@ int main(){
   setup();loop();
   assert(network&&controller&&displayAttempt&&initialized&&handlers&&loopRan);
 #ifdef FIRELAMP_PRO
-  assert(handset::registrations==1);
+  assert(handset::registrations==1 && gear::registrations==1);
   assert(confirmed&&health::phases.size()==10);
   for(int i=0;i<10;++i)assert(health::phases[i]==i+1);
 #endif

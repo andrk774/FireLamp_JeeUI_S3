@@ -33,13 +33,17 @@ class Signals:
     def feed(self, data):
         if not 0 < len(data) <= 256 or not data.endswith(b'\n'):
             return False
-        match = re.fullmatch(rb'([1-9][0-9]{0,2}) +([0-9a-zA-Z .,:/-]+)', data.rstrip(b'\r\n'))
+        try:
+            line = data.decode('utf-8')
+        except UnicodeDecodeError:
+            return False
+        match = re.fullmatch(r'([1-9][0-9]{0,2}) +([0-9a-zA-ZА-Яа-яЁё !.,:/-]+)\r?\n', line)
         if not match or not match[2].strip():
             return False
         with self.lock:
             self.time = time.monotonic()
             self.sequence += 1
-            self.sample = dict(id=int(match[1]), raw=match[2].decode().strip(), seq=self.sequence)
+            self.sample = dict(id=int(match[1]), raw=match[2].strip(), seq=self.sequence)
         return True
 
     def read(self, source):

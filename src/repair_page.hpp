@@ -12,13 +12,13 @@ button:disabled{opacity:.5}progress{width:100%;accent-color:#38d291}output{displ
 </style><strong>FIRELAMP PRO · S3 N16R8</strong><h1>Восстановление панели</h1>
 <p id="network">Сохраните <a href="/repair" download="FireLamp-repair.html">эту страницу</a> и откройте файл на компьютере в Chrome или Edge. Для работы нужен системный USB-порт S3 и кнопка энкодера.</p>
 <p>Закройте монитор порта. Создайте резервную копию настроек. Распакуйте проверенный архив своей версии и выберите все файлы из папки <b>ui</b>. Выбранные файлы будут записаны во второй каталог. Не отключайте питание.</p>
-<label>Комплект панели 11<input type="file" id="files" multiple></label>
+<label>Комплект панели 12<input type="file" id="files" multiple></label>
 <button id="send" disabled>Установить через USB</button>
 <button id="reset" disabled>Вернуться к корневому каталогу</button>
 <progress id="progress" value="0" max="1"></progress><output id="message" role="status"></output>
 <script>
 'use strict';
-const names='bridge.html bridge.js center.html center.js.gz chroma.js.gz command-confirmation.js framebook.js.gz gear-layout.js gear.html gear.js.gz ir.html ir.js.gz lab.html lab.js.gz lamp-sw.js lamp.svg lamp.webmanifest motion.js.gz pixel-games.js.gz pocket.html pocket.js.gz pro.html pro.js.gz qr.js.gz radio-cities.js.gz radio-directory.js.gz radio.css radio.html radio.js.gz signage.js.gz stage-editor.js.gz stage-font.js stage-fx.js.gz stage-media.js.gz stage-scenes.js.gz stage.html stage.js.gz ui-version.txt workshop.html workshop.js.gz'.split(' ');
+const names='bridge.html bridge.js center.html center.js.gz chroma.js.gz command-confirmation.js framebook.js.gz gear-layout.js gear.html gear.js.gz guide.js.gz ir.html ir.js.gz lab.html lab.js.gz lamp-sw.js lamp.svg lamp.webmanifest motion.js.gz pixel-games.js.gz pocket.html pocket.js.gz pro.html pro.js.gz qr.js.gz radio-cities.js.gz radio-directory.js.gz radio.css radio.html radio.js.gz signage.js.gz stage-editor.js.gz stage-font.js stage-fx.js.gz stage-media.js.gz stage-scenes.js.gz stage.html stage.js.gz ui-version.txt workshop.html workshop.js.gz'.split(' ');
 const $=id=>document.getElementById(id), say=t=>$('message').textContent=t;
 const disable=b=>{$('send').disabled=$('reset').disabled=$('files').disabled=b};
 const local=window.isSecureContext&&(location.protocol==='file:'||location.hostname==='127.0.0.1');
@@ -39,7 +39,7 @@ async function prepare(list){
   const f=files.get(name);
   if(!f||!f.size||f.size>131072)throw Error('Проверьте файл '+name);
   const bytes=new Uint8Array(await f.arrayBuffer());
-  if(name==='ui-version.txt'&&new TextDecoder().decode(bytes)!=='11\n')throw Error('Нужна версия 11.');
+  if(name==='ui-version.txt'&&new TextDecoder().decode(bytes)!=='12\n')throw Error('Нужна версия 12.');
   if(name.endsWith('.gz')&&(bytes[0]!==31||bytes[1]!==139))throw Error('Повреждён файл '+name);
   result.push(bytes);
  }

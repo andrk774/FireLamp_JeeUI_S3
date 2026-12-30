@@ -35,7 +35,9 @@ struct Pair {
             if(!a.down&&!b.down) waitRelease=false;
             return 0;
         }
-        if(a.down&&b.down && (pending|| (x&&y)) && (!pending || t-at<=90)) {
+        // Only a fresh edge of the other key can complete a pending chord.
+        const bool second=(pending==1 && y) || (pending==2 && x);
+        if(a.down && b.down && ((x && y) || (second && t-at<=90))) {
             pending=0;
             waitRelease=true;
             return 3;

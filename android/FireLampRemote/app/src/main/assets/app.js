@@ -135,6 +135,8 @@ const destinations=[
  ['magic','tools:photo','Ориентация на снимке','фото матрица верх'],
  ['sun','tools:check','Проверка регуляторов','проверить яркость скорость масштаб восстановить'],
  ['projects','nav:projects','Мои проекты','комната устройство лампа выбрать переключить'],
+ ['bulb','welcome:guide','Питание и проверка','ток лента проводка модули оборудование монтаж ws2812b'],
+ ['projects','welcome:transfer','Копия и перенос','телефон восстановление резервная копия экспорт импорт'],
  ['plus','new','Добавить устройство','новая лампа подключить проект создать'],
  ['config','project','Адрес и пароль проекта','ip wi-fi сеть токен сервер переименовать'],
  ['clock','interval','Обновление данных','частота опрос интервал вручную'],
@@ -222,6 +224,7 @@ function toast(msg){
 }
 let returnFocus;
 function close(){
+ window.FireDiscovery?.stop();
  Launcher.stopVoice();Comfort.cancel();Routines.cancel();
  if(overlay.hidden)return;
  overlay.hidden=true;overlay.innerHTML='';document.body.classList.remove('locked');
@@ -230,6 +233,7 @@ function close(){
  returnFocus=null;
 }
 function sheet(title,html){
+ window.FireDiscovery?.stop();
  Launcher.stopVoice();
  if(overlay.hidden)returnFocus=document.activeElement;
  Comfort.cancel();overlay.hidden=false;overlay.classList.toggle('expanded',!!db.tall);document.body.classList.add('locked');app.inert=true;
@@ -267,7 +271,18 @@ function nav(name){
  editing=false;page=name;close();render();window.scrollTo(0,0);
  if(name==='home'&&!connected)refresh();
 }
-function blocked(){return touching||!overlay.hidden||editing||document.hidden||page!=='home'}
+function blocked(){return Household.active()||touching||!overlay.hidden||editing||document.hidden||page!=='home'}
+// A first switch-on can send both power and brightness in one request.
+// Keep the first-use setting for retry until the lamp confirms both fields.
+function confirmed(p,key,value,state,firstLevel){
+ if(key==='bri'&&p.kind==='fire')return Device.sameBrightness(p,value,state.bri);
+ if(state[key]!==value)return false;
+ if(firstLevel!==undefined){
+  if(!Device.sameBrightness(p,firstLevel,state.bri))return false;
+  delete p.firstLimit;save();
+ }
+ return true;
+}
 async function sync(key,value,manual=false){
  const p=current,rev=revision;
  if(busy||p.kind==='demo')return;
@@ -275,13 +290,12 @@ async function sync(key,value,manual=false){
  if(key==='on')entry.title=value?'Включить свет':'Выключить свет';
  if(key==='bri')entry.title+=' · '+Math.round(value*100/255)+'%';
  if(key==='sleep')entry.title+=value?' · '+value+' мин':' · отменить';
- let accepted=false;
+ let accepted=false,firstLevel;
  busy=true;
  if(!connected||manual||key)render();
  try{
   if(key){
-   await Device.write(p,key,value,request);
-   if(key==='on'&&value&&p.firstLimit&&p.kind==='fire'){delete p.firstLimit;save()}
+   firstLevel=await Device.write(p,key,value,request);
    Routines.captureCommand(p,key,value);
    accepted=true;
    entry.result='Команда принята. Проверяем состояние';
@@ -291,14 +305,15 @@ async function sync(key,value,manual=false){
   const state=await Device.read(p,request);
   if(rev!==revision){if(entry)entry.result='Проект изменён во время запроса';return}
   data=state;connected=true;latestError='';issue='';Routines.addReading(p,state.bri);
+  const matched=key&&confirmed(p,key,value,state,firstLevel);
   if(p.kind==='fire'){
    if(window.Native?.widgetStatus)Native.widgetStatus(p.id,p.name,state.on,state.bri,state.sleep);
    else window.Native?.reportRoom?.(p.id,p.name,state.on,state.bri);
-   if(key&&p.launcher?.recent&&state[key]===value)Launcher.recent(p,key,value);
+   if(matched&&p.launcher?.recent)Launcher.recent(p,key,value);
   }
   if(entry){
    entry.result=!key?'Получено состояние':!(key in state)||state[key]==null?'Команда принята без проверки значения':
-     state[key]===value?'Изменение подтверждено':'Ответ получен, значение отличается';
+     matched?'Изменение подтверждено':'Ответ получен, значение отличается';
   }
   if(p.kind==='fire'&&(!effects.length||manual)){
    try{const items=await Device.effects(p,request);if(rev===revision)effects=items}
@@ -373,6 +388,7 @@ function render(){
  const visible=links.filter(([key])=>!['tv','radio'].includes(key)||!db.hidden?.includes(key));
  const body=page==='home'?dashboard():page==='tv'?lights():page==='radio'?'<div id="radio-panel"></div>':page==='projects'?projects():settings();
  const active=page==='home'?(editing?btn('edit',icon('play')+'Готово','edit ready'):btn('edit',icon('edit')+'Изменить','edit')):'';
+ app.classList.toggle('simpleView',db.simple===true&&!editing&&page==='home');
  app.innerHTML=`${Comfort.side()}<div class="shell"><header class="row"><div class="logo">${mark}FireLamp <span>Remote</span></div><div class="menuTools">${btn('searchMenu','<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="M15 15l6 6"/></svg>','square','Поиск по меню')}${active}</div></header><main>${body}</main></div>
  <nav class="${visible.length<links.length?'short':''}">${visible.map(([dest,label,img])=>btn('nav:'+dest,img+`<span>${label}</span>`,page===dest?'active':'')).join('')}</nav>`;
  Comfort.apply();
@@ -400,8 +416,8 @@ function dashboard(){
  }).join('')+Array.from(folders,([name,tiles])=>'<details class="widgetFolder" '+(SetupTools.isOpen(p,name)?'open':'')+'><summary>'+esc(name)+'</summary><div class="grid">'+tiles.join('')+'</div></details>').join('');
  const roomInfo=p.kind==='fire'&&Groups.context(p);
  const pending=p.layoutDraft?'<div class="panel">Есть черновик раскладки '+btn('comfort:resume','Продолжить','link')+btn('comfort:discard','Удалить черновик','link')+'</div>':'';
- return head+error+pending+Spaces.favorites()+SetupTools.kit(p)+(roomInfo?'<p class="help">'+roomInfo+'</p>':'')+(p.kind==='legacy'?'':'<div class="toolsGrid">'+btn('ir','ИК-пульты','outline')+btn('pocket','Пиксельный экран','outline')+'</div>'+'<div class="toolsGrid">'+btn('workshop','Мастерская света','outline')+btn(Routines.recording()?'routine:finish':'routines',Routines.recording()?'Завершить запись':'Сценарии','outline')+'</div>')+`<div class="grid">${content}</div>`+(content?'':primary('add','Добавить виджет'))+
- (p.kind==='demo'?btn('new',icon('plus')+'Подключить устройство','outline add')+btn('copyDemo','Перенести демопульт','outline add'): '');
+ return Welcome.banner(p)+Personas.bar()+head+error+pending+Spaces.favorites()+SetupTools.kit(p)+(roomInfo?'<p class="help">'+roomInfo+'</p>':'')+(p.kind==='legacy'?'':'<div class="toolsGrid">'+btn('ir','ИК-пульты','outline')+btn('pocket','Пиксельный экран','outline')+'</div>'+'<div class="toolsGrid">'+btn('workshop','Мастерская света','outline')+btn(Routines.recording()?'routine:finish':'routines',Routines.recording()?'Завершить запись':'Сценарии','outline')+'</div>')+`<div class="grid">${content}</div>`+(content?'':primary('add','Добавить виджет'))+
+ (p.kind==='demo'?(Welcome.visible(p)?'':btn('new',icon('plus')+'Подключить устройство','outline add'))+btn('copyDemo','Перенести демопульт','outline add'): '');
 }
 function symbol(w){return library[w.key]?library[w.key][1]:templates[w.type][1]}
 function desc(w){return library[w.key]?library[w.key][0]:'Канал '+w.key+' · '+templates[w.type][0]}
@@ -478,10 +494,11 @@ function projectRoute(){
   primary('nav:projects','К проектам','check'));
 }
 function settings(){
- return `<h1>Настройки</h1><div class="panel">${pick('cfg:'+current.id,'config',current.name,'Настройки проекта')}${pick('interval','refresh','Обновление данных',db.interval?`Каждые ${db.interval} с`:'Вручную')}${pick('reset','home','Вернуть исходные виджеты','Только для текущего проекта')}</div>
+ return `<h1>Настройки</h1>${Welcome.settings()}<div class="panel">${pick('cfg:'+current.id,'config',current.name,'Настройки проекта')}${pick('interval','refresh','Обновление данных',db.interval?`Каждые ${db.interval} с`:'Вручную')}${pick('reset','home','Вернуть исходные виджеты','Только для текущего проекта')}</div>
+ <h3>Семья</h3><div class="panel">${pick('persona:open','projects','Профили телефона','Имя, цвет и свой пульт')}${pick('household','home','Семейный дом','Войти по личной ссылке')}</div>
  <h3>Быстрый доступ</h3><div class="panel">${pick('comfort:settings','sun','Удобство управления','Размер, контраст, шаг и управление одной рукой')}${pick('layout','home','Вид меню','Вкладки и высота окна')}${pick('roomWidgets','projects','Виджеты Android','Пульты и ярлыки на рабочем столе')}${pick('tileSettings','power','Плитка Android','Свет из шторки телефона')}${pick('wiring','bulb','Схемы подключения','Плата, контакты и провода')}${pick('history','graph','Журнал сеанса','Команды и ответы пульта')}</div>
  <h3>Помощь</h3><div class="panel">${pick('tools:path','graph','Маршрут по экранам','Запись только по вашему выбору')}${pick('tools:version','info','Руководство для моей версии')}${pick('tools:check','sun','Проверка регуляторов','Проба с восстановлением')}${pick('support','config','Помощник мастера','Сборка, обслуживание, печать')}${pick('helpIndex','info','Справка без интернета','Платы, разъёмы, обновление APK')}${pick('diagnose','wifi','Нет связи с лампой','Пошаговая проверка сети')}</div>
- <h3>Подключение</h3><div class="panel">${pick('manual','wifi','Лампа по Wi-Fi','FireLamp Pro, ESP32 и Lite')}${pick('familyEdit','projects','Семейные сцены','Правка по временной ссылке')}${pick('aboutLegacy','projects','Сервер Blynk Legacy','Виртуальные каналы и HTTP API')}${pick('privacy','info','Данные и камера','Хранение и разрешения')}</div><p class="help">FireLamp Remote · 1.6<br>Локальное управление и интернет-радио.</p>`;
+ <h3>Подключение</h3><div class="panel">${pick('manual','wifi','Лампа по Wi-Fi','FireLamp Pro, ESP32 и Lite')}${pick('familyEdit','projects','Семейные сцены','Правка по временной ссылке')}${pick('aboutLegacy','projects','Сервер Blynk Legacy','Виртуальные каналы и HTTP API')}${pick('privacy','info','Данные и камера','Хранение и разрешения')}</div><p class="help">FireLamp Remote · 1.8<br>Локальное управление и интернет-радио.</p>`;
 }
 
 let modeTab='tv';
@@ -663,7 +680,7 @@ function projectForm(kind,p,source=null){
  const has=!!(p&&window.Native&&Native.hasSecret(p.id));
  const legacy=kind==='legacy';
  const title=legacy?'Blynk Legacy':'FireLamp';
- const form=kind==='demo'?'':`<small id="shortcutPreview" aria-live="polite"></small>${input('ip',legacy?'Адрес сервера с портом':'IP-адрес лампы',p?p.base:'',48)}
+ const form=kind==='demo'?'':`${legacy?'':'<div id="lampDiscovery" class="discovery"></div>'}<small id="shortcutPreview" aria-live="polite"></small>${input('ip',legacy?'Адрес сервера с портом':'IP-адрес лампы',p?p.base:'',48)}
  <small>${legacy?'Например, http://192.168.1.10:8080':'Например, 192.168.1.50'}</small>
  <div class="addressTools">${window.Native?.pastedAddress?btn('pasteIp','Вставить адрес','link'):''}${btn('octets','По частям','link')}</div>
  ${SetupTools.router()}
@@ -681,6 +698,7 @@ function projectForm(kind,p,source=null){
  (kind==='fire'?Groups.fields(p):'')+
  primary('saveProject',p?'Сохранить':'Создать проект','check')+(p&&kind!=='demo'?btn('copyPanel:'+p.id,'Скопировать пульт','outline')+btn('remove:'+p.id,'Удалить проект','outline red'):''));
  if(kind!=='demo'){Assistance.previewShortcut();SetupTools.bindForm()}
+ if(kind==='fire')window.FireDiscovery?.mount($('#lampDiscovery'),()=>probe());
 }
 function addressParts(){
  return /^(https?:\/\/)?(\d{1,3}(?:\.\d{1,3}){3})(:\d{1,5})?\/?$/.exec($('#ip').value.trim().toLowerCase());
@@ -748,9 +766,15 @@ async function probe(){
   msg=old&&old!==base?'Прежний адрес · '+(before||'нет ответа')+'. Новый адрес · '+after+
    '. '+(before&&before!==after?'Параметры различаются. ':'')+'Сверьте плату перед сохранением. Профиль не идентифицирует устройство.':
    'На связи · '+after+'. Пароль не проверялся.';
- }catch(e){msg=e.status!=null?'Без пароля не удалось прочитать модель. '+e.message:'Профиль FireLamp не распознан'}
+ }catch(e){
+  if(e.status===401){
+   msg='Лампа ответила и требует входа. Пароль пока не проверялся. Сверьте IP, укажите пароль owner и сохраните проект для проверки входа.';
+   if(result.isConnected&&result.textContent)$('#secret')?.scrollIntoView({block:'center'});
+  }else if(e.status===0)msg='Нет ответа. Подключитесь к той же сети Wi-Fi и проверьте адрес.';
+  else msg=e.status!=null?'Без пароля не удалось прочитать модель. '+e.message:'Профиль FireLamp не распознан';
+ }
  button.disabled=false;
- if(result.isConnected&&result.textContent){
+ if(result.isConnected&&result.textContent&&localAddress()===base){
   result.textContent=msg;
   SetupTools.progress(msg.startsWith('На связи')||msg.startsWith('Прежний')?'done':msg.includes('не распознан')?'format':'error');
  }
@@ -785,6 +809,7 @@ function saveProject(){
   if(p.fromWizard)p.parts={mic:!!db.setup?.mic,ir:!!db.setup?.ir,screen:!!db.setup?.screen};
  }
  if(p.fromWizard){delete p.fromWizard;delete db.setup}
+ if(p.kind==='fire')db.welcomed=true;
  p.base=base;p.name=name;
  if(!db.projects.includes(p))db.projects.push(p);
  loadProject(p);
@@ -945,7 +970,7 @@ function diagnose(step='start'){
 }
 const manuals={
  pinNames:['Обозначения контактов','На приёмнике HX1838 метки S и OUT обозначают выход сигнала. Его соединяют с выбранным входом GPIO. GND, G и − обычно обозначают общую землю.','VCC и + обозначают питание. Напряжение уточните по документации модуля. Уровень сигнала на ESP32 не должен превышать 3,3 В.','На ленте DI или DIN обозначает вход данных. DO или DOUT ведёт к следующему участку. Для I²C метка SDA означает данные, SCL означает тактовую линию.'],
- transferHelp:['Смена телефона','Соединения. На новом телефоне укажите адреса и отдельно введите пароли owner и токены Legacy. Ключ Android Keystore остаётся на старом устройстве.','Локальные файлы. Сохраните нужные изображения, проекты мастерской и плейлисты. Отдельно запишите расположение виджетов, сценарии, заметки, параметры матриц и план помещения.','Проверка. Сначала проверьте состояние ламп с нового телефона. Затем привяжите системные виджеты и заново выдайте нужные разрешения. Не очищайте старое устройство до сверки.'],
+ transferHelp:['Смена телефона','Соединения. На новом телефоне укажите адреса и отдельно введите пароли owner и токены Legacy. Ключ Android Keystore остаётся на старом устройстве.','Локальные файлы. Сохраните нужные изображения, проекты мастерской и плейлисты. Для переноса проектов, виджетов и сценариев используйте копию. Фотографии и план помещения сохраните отдельно.','Проверка. Сначала проверьте состояние ламп с нового телефона. Затем привяжите системные виджеты и заново выдайте нужные разрешения. Не очищайте старое устройство до сверки.'],
  upgradeHelp:['Обновление APK','Android проверяет подпись приложения. Если ключ отличается, установка поверх предыдущей версии может завершиться ошибкой. Проверьте источник, версию и подпись APK. Найдите обновление от того же издателя.','Удаление приложения приводит к потере локальных данных. Перед удалением сохраните важные настройки и материалы.'],
  manual:['Подключение FireLamp','Подключите телефон к сети лампы. В разделе «Проекты» выберите FireLamp, укажите локальный IP-адрес контроллера и пароль owner, если он задан.','Питание, яркость, эффект и таймер доступны через HTTP. Цвет требует Pro. Регуляторы скорости и масштаба видны только у совместимых эффектов.'],
  aboutLegacy:['Blynk Legacy','Укажите IP-адрес локального сервера Legacy с портом HTTP API и токен существующего устройства. Создайте свой набор виджетов и укажите каналы из прошивки.','Этот пульт читает и записывает виртуальные каналы V0–V255. Проекты официального приложения не импортируются. Современный Blynk IoT использует другой сервис.'],
@@ -967,6 +992,9 @@ function pocketPanel(ir=false){
 }
 function act(action){
  const [op,arg,extra]=action.split(':'),i=Number(arg),w=current.widgets[i],p=db.projects.find(x=>x.id===arg);
+ if(op==='persona')return Personas.act(arg,extra);
+ if(op==='household')return Household.open();
+ if(op==='welcome')return Welcome.act(arg);
  if(op==='space')return Spaces.act(arg,extra);
  if(op==='launcher')return Launcher.act(arg,extra);
  if(op==='tools')return SetupTools.act(arg,extra);
@@ -979,7 +1007,8 @@ function act(action){
  if(op==='assist')return Assistance.act(arg,extra);
  if(manuals[op]){
   const [title,...texts]=manuals[op];
-  const next=op==='upgradeHelp'?pick('cleanupHelp','trash','Перед очисткой данных'):
+  const next=op==='transferHelp'?pick('welcome:transfer','projects','Копия и перенос'):
+   op==='upgradeHelp'?pick('cleanupHelp','trash','Перед очисткой данных'):
    op==='manual'?'<h3>Пульт показывает «На связи»?</h3><div class="two">'+btn('diagnose:done','Да','outline')+btn('diagnose','Нет','outline')+'</div>':
    op==='pinNames'?pick('wiring','bulb','Схемы подключения'):'';
   return sheet(title,texts.map(t=>'<p>'+t+'</p>').join('')+next);
@@ -1043,7 +1072,7 @@ function act(action){
   case 'open':loadProject(p);break;
   case 'close':if(!SetupTools.dirty())close();break;
   case 'cfg':projectForm(p.kind,p);break;
-  case 'new':sheet('Новый проект',pick('wizard:start','magic',db.setup?'Продолжить черновик':'Настроить пошагово','Составить пульт без подключения')+pick('make:fire','bulb','FireLamp','Прямое управление по Wi-Fi')+pick('make:legacy','projects','Blynk Legacy','Через локальный сервер'));break;
+  case 'new':sheet('Новый проект',pick('wizard:start','magic',db.setup?'Продолжить черновик':'Настроить пошагово','Составить пульт без подключения')+pick('make:fire','bulb','FireLamp','Прямое управление по Wi-Fi')+pick('make:legacy','projects','Blynk Legacy','Через локальный сервер')+pick('welcome:transfer','projects','Перенести с другого телефона','Открыть копию настроек'));break;
   case 'make':projectForm(arg);break;
   case 'remove':Assistance.removing(p);break;
   case 'delete':
@@ -1163,6 +1192,7 @@ document.addEventListener('change',e=>{
 document.addEventListener('pointerdown',e=>{touching=e.target.type==='range'});
 ['pointerup','pointercancel'].forEach(name=>document.addEventListener(name,()=>touching=false));
 window.onAppBack=()=>{
+ if(Household.back())return true;
  if(closePocket){closePocket();closePocket=null;app.inert=false;return true}
  if(!overlay.hidden){if(!SetupTools.dirty())close();return true}
  if(radioView&&radioView.back())return true;
@@ -1173,6 +1203,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')window.onAppBack()})
 window.openRequestedRoom=()=>{
  const id=window.Native?.takeRoom?.();
  if(!id)return false;
+ Household.stop();
  if(closePocket){closePocket();closePocket=null;app.inert=false}
  if(id.startsWith('review:')||id.startsWith('text:')||id.startsWith('find:')||id==='invalid'){
   if(!app.hasChildNodes()){

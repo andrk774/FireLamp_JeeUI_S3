@@ -34,6 +34,19 @@ static void controls() {
         if(action) {assert(action==1);++outcome;}
     }
     assert(outcome==2);
+    // Holding the first key past the chord window must not turn a later
+    // second press into an additional favourite-mode command.
+    for(bool reverse:{false,true})for(int gap:{0,60,90,91,300}) {
+        deck::Pair pair;
+        int seen=0;
+        for(int t=0;t<620;++t) {
+            const bool first=t>=50 && t<550;
+            const bool second=t>=50+gap && t<500;
+            const int action=reverse?pair.poll(second,first,t):pair.poll(first,second,t);
+            if(action)seen=10*seen+action;
+        }
+        assert(seen==(gap<=90?3:reverse?21:12));
+    }
     deck::Controls model;
     model.press(2);model.turn(3);model.press(1);
     assert(model.selected[model.mode]==0);

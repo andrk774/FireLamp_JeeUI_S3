@@ -180,7 +180,8 @@ const Groups=(()=>{
  function planned(row){
   const {p,state:s}=row;
   if(!s||!enabled(p))return {...row,note:row.note||skip(p)||'Нет данных'};
-  const cap=Math.floor(limit*255/100);
+  const cap=Device.ceiling(p,limit);
+  const aboveCap=s.bri>cap&&!Device.sameBrightness(p,cap,s.bri);
   let key='bri',value,amount=Number($('#amount')?.value);
   switch(op){
    case 'relative':value=Math.round(s.bri*amount/100);break;
@@ -189,10 +190,11 @@ const Groups=(()=>{
    case 'sleep':key='sleep';value=amount;break;
    case 'on':case 'off':
     key='on';value=op==='on';
-    if(value&&s.bri>cap)return {...row,note:'Сначала снизьте яркость до предела'};
+    if(value&&aboveCap)return {...row,note:'Сначала снизьте яркость до предела'};
+    if(value&&Device.firstLevel(p,limit)===0)return {...row,note:'Предел ниже первого шага яркости лампы'};
     break;
    case 'color':
-    if(!('color' in s)||!s.on||s.bri>cap)return {...row,note:'Нужны Studio, питание и допустимая яркость'};
+    if(!('color' in s)||!s.on||aboveCap)return {...row,note:'Нужны Studio, питание и допустимая яркость'};
     key='color';value=$('#groupColor').value;break;
    case 'copy':{
     const from=ready().find(r=>r.p.id===$('#source').value);
@@ -211,7 +213,10 @@ const Groups=(()=>{
  function label(r){
   if(!r.key)return 'Пропуск · '+r.note;
   if(r.key==='bri')return 'Яркость · '+pct(r.state.bri)+'% → '+pct(r.value)+'%';
-  if(r.key==='on')return r.value?'Включить свет':'Выключить свет';
+  if(r.key==='on'){
+   const level=Device.firstLevel(r.p,limit);
+   return !r.value?'Выключить свет':level===undefined?'Включить свет':'Включить свет · '+pct(level)+'%';
+  }
   if(r.key==='sleep')return 'Таймер · '+r.value+' мин';
   return 'Studio · '+r.value;
  }
@@ -250,10 +255,10 @@ const Groups=(()=>{
    const entry=record(p,r.key);
    let accepted=false;
    try{
-    await Device.write(p,r.key,r.value,request);accepted=true;
+    const firstLevel=await Device.write(p,r.key,r.value,request,limit);accepted=true;
     await new Promise(resolve=>setTimeout(resolve,260));
     const s=await Device.read(p,request);
-    r.ok=s[r.key]===r.value;r.report=r.ok?'Подтверждено':'Значение отличается';
+    r.ok=confirmed(p,r.key,r.value,s,firstLevel);r.report=r.ok?'Подтверждено':'Значение отличается';
     window.Native?.reportRoom?.(p.id,p.name,s.on,s.bri);
     if(current===p&&p.base===r.base){data=s;connected=true;latestError=''}
    }catch(e){r.report=(accepted?'Нет подтверждения · ':'')+reason(e)}

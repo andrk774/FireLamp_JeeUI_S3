@@ -55,11 +55,36 @@ class Pair:
         self.file = directory / 'active.json'
         self.lock = threading.Lock()
         self.active = primary
+        self.pending_off = False
         if self.file.exists():
             saved = json.loads(self.file.read_text())
             if saved['hosts'] != self.hosts or saved['active'] not in self.hosts:
                 raise ValueError('different device pair in this directory')
             self.active = saved['active']
+            self.pending_off = saved.get('pending_off', False)
+            if type(self.pending_off) is not bool or (self.pending_off and self.active != primary):
+                raise ValueError('invalid standby shutdown record')
+
+    def _save(self, active, pending_off):
+        # Commit both facts together before changing the routing of live commands.
+        pending = self.file.with_suffix('.tmp')
+        pending.write_text(json.dumps(dict(hosts=self.hosts, active=active, pending_off=pending_off)))
+        pending.replace(self.file)
+        self.active, self.pending_off = active, pending_off
+
+    def _finish_return(self):
+        if not self.pending_off:
+            return
+        spare = self.hosts[1]
+        if available(spare)['pwr'] is not False:
+            fleet.request(spare, '/cmd?off')
+            for _ in range(5):
+                time.sleep(0.4)
+                if available(spare)['pwr'] is False:
+                    break
+            else:
+                raise RuntimeError('standby did not confirm power off, retry the same rollout')
+        self._save(self.active, False)
 
     def send(self, host, path):
         with self.lock:
@@ -73,15 +98,17 @@ class Pair:
                 raise ValueError('unknown destination')
             if self.active == dest:
                 available(dest)
+                self._finish_return()
                 return
+            if self.pending_off:
+                available(self.active)
+                self._finish_return()
             spare = self.hosts[1]
             if dest == spare and available(spare)['pwr']:
                 raise RuntimeError('spare already in use')
             try:
                 copy_scene(self.active, dest)
-                pending = self.file.with_suffix('.tmp')
-                pending.write_text(json.dumps(dict(hosts=self.hosts, active=dest)))
-                pending.replace(self.file)
+                self._save(dest, dest != spare)
             except Exception:
                 if dest == spare:
                     # We only promote an idle, dark spare. Drop its copied scene
@@ -91,10 +118,8 @@ class Pair:
                     except Exception:
                         print('Check power on spare', spare, flush=True)
                 raise
-            self.active = dest
             print('Schedule active on', dest, flush=True)
-            if dest != spare:
-                fleet.request(spare, '/cmd?off')
+            self._finish_return()
 
     def rollout(self, image, target):
         primary, spare = self.hosts

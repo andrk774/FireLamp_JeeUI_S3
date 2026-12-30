@@ -23,11 +23,15 @@ def reminders(content, month, limit=100):
     event=None
     cancelled=set()
     for row in rows:
-        if row=='BEGIN:VEVENT':
+        # iCalendar names and enum tokens are case insensitive. Keep UID and text intact.
+        field,_,value=row.partition(':')
+        fields=field.split(';')
+        key=fields[0].upper()
+        if key=='BEGIN' and value.upper()=='VEVENT':
             if event is not None or len(events)>=500:
                 raise ValueError('bad VEVENT count or nesting')
             event={'except':set()}
-        elif row=='END:VEVENT':
+        elif key=='END' and value.upper()=='VEVENT':
             if event is None:
                 raise ValueError('unexpected END')
             if 'RECURRENCE-ID' in event:
@@ -38,16 +42,15 @@ def reminders(content, month, limit=100):
                 events.append(event)
             event=None
         elif event is not None:
-            field,_,value=row.partition(':')
-            key=field.split(';')[0]
-            if key in ('BEGIN','END','RDATE','EXRULE') or 'TZID' in field:
+            if key in ('BEGIN','END','RDATE','EXRULE') or any(
+                    item.partition('=')[0].upper()=='TZID' for item in fields[1:]):
                 raise ValueError('unsupported calendar feature '+field)
             if key=='EXDATE':
                 event['except'].update(map(stamp,value.split(',')))
             elif key in ('DTSTART','RRULE','STATUS','SUMMARY','UID','RECURRENCE-ID'):
                 if key in event:
                     raise ValueError('duplicate '+key)
-                event[key]=value
+                event[key]=value.upper() if key in ('STATUS','RRULE') else value
     if event is not None:
         raise ValueError('incomplete VEVENT')
     result=[]

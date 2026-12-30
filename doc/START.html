@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>FireLamp · Начало работы</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:880px;padding:24px clamp(14px,4vw,36px) 50px;background:#0e151e;color:#f4f7f9;font:16px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
+header,nav,.fields{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{font-size:18px;font-weight:750}
+header small{font-size:13px;font-weight:500;color:#aebccc;margin-left:auto}header svg{width:27px;height:34px}
+h1{font-size:clamp(28px,5vw,43px);line-height:1.16;letter-spacing:-.04em;margin:32px 0 21px}
+nav button{background:#1b2632;color:#eff6f9;border:1px solid #344454;border-radius:16px;padding:15px 10px;font:inherit;cursor:pointer;flex:1 1 165px;min-height:54px;font-weight:650}
+nav button[aria-pressed=true],a.go{background:#71e7c1;color:#102f29;border-color:transparent}
+section{margin-top:16px;background:#1a2430;border:1px solid #304253;border-radius:22px;padding:clamp(14px,3vw,26px)}
+h2{font-size:20px;line-height:1.4;margin:0 0 14px}ol{padding-left:23px}li{padding:2px 0 7px}li::marker,b,a{color:#7de9c7}
+select,pre,code{background:#101921;color:#f6f7f8;border:1px solid #334453;border-radius:10px}
+select{display:block;width:100%;min-height:48px;padding:8px 12px;font:inherit;margin-top:5px}
+.fields label{flex:1 1 240px;min-width:0;color:#cedbea;font-size:15px}
+pre{white-space:pre-wrap;word-break:break-word;font:14px/1.7 ui-monospace,monospace;padding:15px;user-select:all}code{font-size:.92em;padding:2px 4px}
+a.go{display:inline-block;border-radius:14px;text-decoration:none;min-height:48px;padding:12px 20px;font-weight:700}
+p{color:#ced8e4;margin:12px 0}section p:last-child{margin-bottom:0}
+.warn{color:#ffcc9c;border-left:3px solid #ffaf70;padding:8px 12px;background:#342d2b;border-radius:7px}
+summary{cursor:pointer;font-weight:600;padding:14px 0}details{border-top:1px solid #344352}details p{margin-top:0}
+button:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #ffc68f;outline-offset:2px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><svg viewBox="0 0 32 40" aria-hidden="true"><path fill="#74e7bf" d="M14 1c3 12-10 14-6 24C3 22 4 16 4 16-6 32 8 39 13 39c-6-10 5-11 4-19 9 9 7 15 3 19C39 33 31 12 14 1Z"/></svg>FireLamp<small>Пульт 1.8 · Прошивка 4.3.1</small></header>
+<h1>С чего начнём?</h1>
+<nav aria-label="Задача"><button id="phone" aria-pressed="true">Подключить телефон</button><button id="install" aria-pressed="false">Новая плата</button><button id="update" aria-pressed="false">Обновить лампу</button></nav>
+<main>
+<article id="mobile">
+<section><h2>Лампа уже прошита?</h2>
+<p>Если плата пустая, сначала выберите «Новая плата». Для готовой лампы понадобится Android 8 или новее.</p>
+<ol>
+<li>Установите <b>FireLamp-Remote-1.8.apk</b> из полного комплекта. Версию 1.7 с той же подписью можно обновить поверх установленной.</li>
+<li>Подключите телефон и лампу к общей сети Wi-Fi. Для платы нужна сеть 2,4 ГГц.</li>
+<li>В приложении нажмите <b>Подключить лампу → Найти лампу в сети</b>. Выберите адрес, сверьте устройство и укажите пароль владельца, если он задан.</li>
+<li>Выберите небольшую яркость первого включения. Нажмите <b>Создать проект</b> и дождитесь «На связи». Проверка адреса без пароля подтверждает только доступность устройства.</li>
+</ol></section>
+<section><h2>Если возникли вопросы</h2>
+<details><summary>Лампа ещё не знает домашнюю сеть</summary><p>Подключитесь к Wi-Fi «FireLamp-…» и останьтесь в сети без интернета. Откройте адрес шлюза из настроек Wi-Fi, обычно <code>http://192.168.4.1/</code>. Сохраните параметры домашней сети, затем верните телефон в неё.</p></details>
+<details><summary>Поиск ничего не нашёл</summary><p>Проверьте, что устройства не разделены гостевой сетью. Поиск рассчитан на новую прошивку и домашний Wi-Fi. Введите локальный IP из списка клиентов роутера. В точке доступа лампы укажите адрес шлюза вручную.</p></details>
+<details><summary>Как пользоваться лампой вместе</summary>
+<p>На одном телефоне откройте <b>Мой профиль → Добавить профиль</b>. У каждого будет свой цвет, пульт и вид экрана. Все профили телефона имеют общий доступ к подключённым лампам.</p>
+<p>Для нескольких телефонов откройте <b>Дом</b> на каждом из них. Понадобятся сервер FireLamp Дом на компьютере и отдельная ссылка для каждого человека. В полном комплекте инструкция лежит в <b>extra/family/README.md</b>. Для знакомства без лампы нажмите <b>Дом → Попробовать демо с четырьмя профилями</b> или откройте <b>FireLamp-Home-1.8-demo.html</b>.</p></details>
+<details><summary>Как перенести настройки</summary><p>На старом телефоне откройте «Настройки → Копия и перенос → Сохранить копию». Передайте JSON напрямую новому телефону. Выберите его через «Выбрать копию», проверьте адреса, подтвердите импорт и выберите добавленный дом в «Проектах». Введите пароли и токены заново. Копия не зашифрована.</p></details>
+<details><summary>Как проверить ленту и пульт</summary><p>Откройте «Настройки → Первое включение». Укажите ток блока питания, проверьте монтаж по схеме и выполните опрос устройств. Для Pro выберите «Все функции → ИК-пульты → Настроить первую кнопку».</p></details>
+</section></article>
+<article id="computer" hidden>
+<section><h2>1. Выберите свою плату</h2>
+<div class="fields"><label>Контроллер<select id="board"><option value="esp32S3_16MiB">ESP32-S3 N16R8 · Pro</option><option value="esp32_lite">ESP32 4 МБ · Lite</option><option value="esp32">ESP32 4 МБ · полная</option></select></label><label>Система компьютера<select id="os"><option value="windows">Windows</option><option value="linux">Linux или macOS</option></select></label></div>
+<p id="profile" role="status"></p><p id="caution" class="warn"></p>
+</section>
+<section><h2>2. Запустите мастер на компьютере</h2>
+<p>Распакуйте архив целиком. Отключите питание ленты и другие платы. Подключите контроллер USB-кабелем с передачей данных. Закройте монитор порта.</p>
+<p id="start"></p><pre id="commands" tabindex="0"></pre>
+<p>Дождитесь адреса в терминале. Оставьте окно открытым и перейдите по ссылке в настольном Chrome или Edge.</p>
+<a class="go" href="http://127.0.0.1:8791/" target="_blank" rel="noopener noreferrer">Открыть локальный мастер ↗</a>
+<p id="last"></p>
+<details><summary>Что делать, если мастер не открылся</summary><p>Убедитесь, что в текущем каталоге рядом находятся папки <code>usb</code> и <code>ui</code>. Проверьте версию Python и сообщения в терминале. Подробности есть в файле <code>usb/README.md</code>. Скрипт из архива исходников требует предварительной сборки комплекта.</p></details>
+</section>
+<section><h2>3. После записи</h2><p>Не отключайте питание до сообщения об окончании. Закройте мастер и остановите локальный сервер сочетанием Ctrl+C. Перезагрузите лампу и выберите «Подключить телефон» вверху этой страницы.</p>
+<p>Для управления из браузера откройте <code>/pro.html</code> по адресу лампы. В разделе «Первый запуск → Проверка» проверьте связь и версию панели 12.</p></section>
+</article>
+</main>
+<script>
+const by=id=>document.getElementById(id);
+let task='phone';
+function render(){
+ const mobile=task==='phone',up=task==='update',win=by('os').value==='windows';
+ for(const button of document.querySelectorAll('nav button'))button.setAttribute('aria-pressed',String(task===button.id));
+ by('mobile').hidden=!mobile;by('computer').hidden=mobile;
+ by('profile').textContent='Папка '+by('board').value+'. '+(by('board').value==='esp32S3_16MiB'?'На модуле должна быть маркировка N16R8. Тип памяти PSRAM нужно сверить самостоятельно.':'Для новой платы на 4 МБ у Lite больше места под будущие обновления.');
+ by('caution').textContent=up?'Требуется тот же профиль, разметка и загрузчик. Мастер сохранит снимок памяти на компьютере. В нём могут быть пароли. Не прерывайте запись.':'Первая установка полностью перезапишет память платы. Если лампу уже использовали, сохраните настройки и выберите «Обновить лампу».';
+ by('start').textContent='Нужен Python 3.10–3.13. Откройте '+(win?'PowerShell':'терминал')+' в папке с каталогом usb и выполните '+(up?'команды по очереди. Для загрузки littlefs-python понадобится интернет.':'команду ниже.');
+ by('commands').textContent=win?(up?'py -m pip install littlefs-python==0.19.2\n':'')+'py usb/start.py':up?'python3 -m venv .venv\n.venv/bin/python -m pip install littlefs-python==0.19.2\n.venv/bin/python usb/start.py':'python3 usb/start.py';
+ by('last').textContent='В мастере выберите «'+(up?'Обновить':'Установить')+'» и профиль '+by('board').selectedOptions[0].textContent+'. Подтвердите порт и сверьте плату перед записью. Платы с защищённой загрузкой или шифрованием Flash не поддерживаются.';
+}
+for(const button of document.querySelectorAll('nav button'))button.onclick=()=>{task=button.id;render()};
+by('board').onchange=by('os').onchange=render;render();
+</script></body></html>

@@ -23,6 +23,7 @@ from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 import start
 class Socket:
+    def settimeout(self, timeout): pass
     def __init__(self, data):
         self.data=io.BytesIO(data)
         self.reply=io.BytesIO()
@@ -61,19 +62,22 @@ with tempfile.TemporaryDirectory() as folder:
         image.write_bytes(target.encode())
         assert request(url)[1].decode()==target
     request("/",host="localhost:8791",status=404)
-    request("/",method="POST",status=501)
+    request("/",method="POST",status=404)
+    request("/prepare",method="POST",status=403)
+    assert request("/ready")[0]["Content-Type"]=="application/json"
     for bad in ["/start.py","/../","/usb.js?1","/images.json/","/ESP32.bin"]:
         request(bad,status=404)
 `,usb],{encoding:'utf8'}).trim();
 
 if(process.env.USB_RELEASE){
  const base=path.resolve(process.env.USB_RELEASE);
- for(const name of ['index.html','usb.js','start.py'])assert.deepEqual(fs.readFileSync(path.join(base,'usb',name)),fs.readFileSync(path.join(usb,name)));
+ for(const name of ['index.html','usb.js','start.py','preserve.py','README.md'])assert.deepEqual(fs.readFileSync(path.join(base,'usb',name)),fs.readFileSync(path.join(usb,name)));
  assert.deepEqual(fs.readFileSync(path.join(base,'usb/bundle.js')),fs.readFileSync(bundle));
  const manifest=JSON.parse(fs.readFileSync(path.join(base,'usb/images.json'),'utf8'));
  for(const target of targets){
    const data=fs.readFileSync(path.join(base,target,'factory.bin'));
    assert.equal(createHash('sha256').update(data).digest('hex'),manifest[target]);
+   assert.equal(createHash('md5').update(data).digest('hex'),manifest.flashMD5[target]);
    assert.equal(data.length,(target===targets[0]?16:4)*1048576);
    assert.equal(data[65536],233);
    assert.equal(data.readUInt16LE(65548),target===targets[0]?9:0);
@@ -125,7 +129,7 @@ if(process.env.USB_RELEASE){
          // WebCrypto real digest, then one-bit mutation for the negative case.
          const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),b=>b.toString(16).padStart(2,'0')).join('');
          if(mock.fail==='sha')data[42]^=1;
-         return Response.json({[target]:hash});
+         return Response.json({[target]:hash,revision:12,flashMD5:{[target]:'a'.repeat(32)},firmware:{[target]:1024}});
        }
        if(name==='/'+target+'.bin'){event('image');return new Response(mock.bytes)}
        throw Error('Unexpected URL')
@@ -133,6 +137,8 @@ if(process.env.USB_RELEASE){
    });
    await p.goto(origin+'/');
    await p.waitForFunction(()=>document.getElementById('info').textContent.includes('недоступен'));
+   assert.ok(await p.isChecked('#update'));
+   await p.check('#fresh');
    await p.check('#backup');
    assert.ok(await p.isDisabled('#connect'));
    const wide=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
@@ -144,6 +150,33 @@ if(process.env.USB_RELEASE){
      for(const method of ['main','writeFlash','after','readFlashId','getFlashSize']){
        if(typeof proto[method]!=='function')throw Error('Missing '+method)
      }
+     // Real 0.5.7 readFlash on a virtual stub. Check the last sector on S3
+     // and that no terminal MD5 packets leak into the next command.
+     const {readBackup}=await import('./usb.js');
+     let index=0,packets=0,tailPending=false;
+     const loader=Object.create(proto);
+     loader.transport={
+       async *read(){
+         if(packets>0){packets--;yield new Uint8Array(4096).fill(index);return}
+         if(!tailPending)throw Error('Unexpected read');
+         tailPending=false;
+         yield new Uint8Array(16);
+       },
+       async write(data){
+         if(new DataView(data.buffer).getUint32(0,true)!==(64-packets)*4096)throw Error('Bad read ACK');
+       }
+     };
+     loader.checkCommand=async (name,code,data)=>{
+       const request=new DataView(data.buffer,data.byteOffset);
+       if(tailPending||packets||request.getUint32(0,true)!==index*262144||
+          request.getUint32(4,true)!==262144||request.getUint32(8,true)!==4096)throw Error('Bad read command');
+       index++;
+       tailPending=true;
+       packets=64;
+       return 0;
+     };
+     const snapshot=await readBackup(loader,16777216);
+     if(index!==64||snapshot[0]!==1||snapshot[0xffffff]!==64||tailPending)throw Error('Bad 16 MiB read');
      mock.enabled=true;
      proto.main=async function(){
        mock.events.push('identify');
@@ -152,9 +185,11 @@ if(process.env.USB_RELEASE){
      };
      // Keep getFlashSize from esptool-js, exercise its actual JEDEC-to-KiB mapping.
      proto.readFlashId=async()=>{mock.events.push('capacity');return (mock.fail==='unknown'?0:mock.fail==='size'?0x17:mock.pro?0x18:0x16)<<16};
+     proto.readReg=async address=>mock.fail==='protected' ? 0xffffffff : 0;
      proto.writeFlash=async options=>{
        mock.events.push('write');
        if(mock.fail==='write')throw Error('Ошибка записи');
+       if(options.calculateMD5Hash()!=='a'.repeat(32))throw Error('missing checksum');
        const file=options.fileArray[0];
        mock.write=[file.address,file.data.length,file.data.charCodeAt(65536),file.data.charCodeAt(file.data.length-1),
                    options.fileArray.length,options.eraseAll,options.compress,options.flashSize];
@@ -195,6 +230,7 @@ if(process.env.USB_RELEASE){
      assert.deepEqual(r.events,['request','manifest','image','identify','capacity','close']);
    }
    assert.deepEqual((await run('identify',/открыть порт/)).events.slice(-2),['identify','close']);
+   await run('protected',/Secure Boot/);
    await run('hold',/Отменено/);
    const stop=await run('cancelWrite',/Отменено/);
    assert.deepEqual(stop.events.slice(-2),['confirm','close']);

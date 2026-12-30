@@ -68,6 +68,41 @@ with patch.object(fleet, 'request', side_effect=request), \
                 service.send(a, '/cmd?off')
                 assert sent[-1] == (a, '/cmd?off')
     assert transfer.call_count == 2
+    # A 200 response from /cmd is not a power readback. If the spare stays on,
+    # restart on the primary and retry only the outstanding shutdown.
+    with TemporaryDirectory() as folder:
+        root = Path(folder)
+        sent, ignore = [], True
+        state = {a: dict(base, elf='new'), b: base.copy()}
+        (root / 'active.json').write_text(json.dumps(dict(hosts=[a,b], active=b)))
+        service = pair.Pair(a, b, root)
+        expect_failure(lambda: service.rollout(b'bin', 'new'))
+        assert state[b]['pwr'] and service.active == a and sent[-1] == (b, '/cmd?off')
+        service.send(a, '/cmd?brtpct=45')
+        assert state[a]['brtpct'] == 45
+        sent, ignore = [], False
+        pair.Pair(a, b, root).rollout(b'bin', 'new')
+        assert sent == [(b, '/cmd?off')] and not state[b]['pwr']
+        # A later independent use of the spare must not be interrupted.
+        sent.clear()
+        state[b]['pwr'] = True
+        pair.Pair(a, b, root).rollout(b'bin', 'new')
+        assert not sent and state[b]['pwr'] and transfer.call_count == 2
+    with TemporaryDirectory() as folder:
+        root = Path(folder)
+        state = {a: dict(base, elf='new'), b: base.copy()}
+        (root / 'active.json').write_text(json.dumps(dict(hosts=[a,b], active=b)))
+        def lost_ack(host, path, **kwargs):
+            result = request(host, path, **kwargs)
+            if host == b and path == '/cmd?off':
+                raise TimeoutError('lost ack')
+            return result
+        with patch.object(fleet,'request',side_effect=lost_ack):
+            expect_failure(lambda: pair.Pair(a, b, root).rollout(b'bin', 'new'))
+        assert not state[b]['pwr']
+        sent.clear()
+        pair.Pair(a, b, root).rollout(b'bin', 'new')
+        assert not sent and transfer.call_count == 2
     for trouble in ({'stream': True}, {'pwr': True}, {'syncActive': True},
                     {'width': 8}, {'uptime_s': 4}, {'uiMatch': False}, {}):
         with TemporaryDirectory() as folder:

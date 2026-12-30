@@ -78,6 +78,23 @@ async function main() {
   await assert.rejects(d.tvInfo(fire, request), /401/);
   table['/bridge/info'] = fixtures.fire['/bridge/info'];
   await command(fire,'on',false,'POST','/json/state',{v:false,on:false});
+  // A 20-step controller echoes 1/20 as 13/255. A ceiling of 8% cannot
+  // request two steps, and a ceiling below 5% cannot switch on at all.
+  const first={...fire,firstLimit:25};
+  table['/state'].brtscale=20;
+  await d.read(first,request);
+  const sent=await d.write(first,'on',true,request,8);
+  assert.deepEqual(calls.at(-1)[2],{v:false,on:true,bri:13});
+  assert.ok(d.sameBrightness(first,sent,13));
+  assert.ok(!d.sameBrightness(first,sent,26));
+  const count=calls.length;
+  await assert.rejects(d.write(first,'on',true,request,4),/Предел/);
+  assert.equal(calls.length,count);
+  first.firstLimit=5;
+  const smaller=await d.write(first,'on',true,request,25);
+  assert.equal(smaller,12);
+  assert.ok(d.sameBrightness(first,smaller,13));
+  table['/state'].brtscale=100;
   await command(fire,'bri',0,'POST','/json/state',{v:false,bri:0});
   await command(fire,'fx',2,'POST','/json/state',{v:false,seg:[{fx:2}]});
   await command(fire,'sleep',1440,'POST','/json/state',{v:false,nl:{on:true,dur:1440}});

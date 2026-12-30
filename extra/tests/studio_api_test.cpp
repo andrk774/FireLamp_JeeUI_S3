@@ -162,6 +162,13 @@ int main(){
   nowMs+=1999;tick();assert(lastBri==35);
   nowMs++;tick();assert(lastBri==88);
   nowMs+=3000;tick();assert(!studio::count);
+  // A disconnected sender may never explicitly release its last frame.
+  assert(request(R"({"op":"live","w":1,"h":1,"rgb":"ffffff"})")==200);
+  assert(request(R"({"op":"queue","steps":[{"id":2,"sec":2,"bri":35}]})")==200);
+  tick();nowMs+=30000;tick();
+  JsonDocument afterQueue;
+  status(afterQueue.to<JsonObject>());
+  assert(afterQueue["source"]=="effect" && !live);
   assert(request(R"({"op":"alarm","minute":1440,"target":20,"days":1,"duration":5})")==422);
   assert(request(R"({"op":"alarm","minute":420,"target":75,"days":2,"duration":20})")==200);
   assert(alarmConfig.matches(1,420)&&!alarmConfig.matches(0,420));

@@ -39,7 +39,7 @@ static std::unique_ptr<AsyncCallbackJsonWebHandler> api;
 struct Step { uint32_t effect; uint16_t seconds; uint8_t level; };
 static Step steps[32];
 static unsigned count=0,indexNext=0;
-static uint32_t deadline=0,riseStart=0;
+static uint32_t deadline=0,riseStart=0,wakeRequestedAt=0;
 static bool rising=false;
 static Alarm alarmConfig;
 static int lastDay=-1;
@@ -287,14 +287,18 @@ static void tick(){
     }
     retry=false;
     const unsigned late=(minute-alarmConfig.minute)*60000u+t.tm_sec*1000u;
-    riseStart=now-std::min(late,alarmConfig.duration*60000u);rising=true;count=indexNext=0;painted=false;
+    riseStart=now-std::min(late,alarmConfig.duration*60000u);
+    rising=true;count=indexNext=0;painted=live=false;
     lastLevel=alarmConfig.brightness(now-riseStart);
     post_cmd(evt::lamp_t::demo,uint32_t(0));
     post_cmd(evt::lamp_t::effSwitchTo,uint32_t(effect_t::dawn));
-    level(lastLevel);post_cmd(evt::lamp_t::pwron);
+    level(lastLevel);
+    // Catch-up advances the brightness ramp, not the queued power-on timeout.
+    wakeRequestedAt=now;
+    post_cmd(evt::lamp_t::pwron);
   }
   if(rising){
-    if(now-riseStart>3000 && !myLamp.getPwr()){rising=false;return;}
+    if(now-wakeRequestedAt>3000 && !myLamp.getPwr()){rising=false;return;}
     auto next=alarmConfig.brightness(now-riseStart);
     if(next!=lastLevel){level(next);lastLevel=next;}
     if(next>=alarmConfig.target)rising=false;
@@ -518,7 +522,7 @@ static void command(AsyncWebServerRequest *r,JsonVariant &json){
       plan[n++]={v["id"].as<unsigned>(),v["sec"].as<uint16_t>(),v["bri"].as<uint8_t>()};
     }
     std::lock_guard<std::mutex> lock(scheduleMutex);
-    std::copy_n(plan,n,steps);count=n;indexNext=0;rising=false;painted=false;
+    std::copy_n(plan,n,steps);count=n;indexNext=0;rising=false;painted=live=false;
   }else if(!strcmp(op,"calendar")||!strcmp(op,"alarm")||!strcmp(op,"schedule")){
     const bool both=!strcmp(op,"schedule");
     std::lock_guard<std::mutex> lock(scheduleMutex);

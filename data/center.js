@@ -392,4 +392,12 @@ action('inspect',async()=>{
  const version=new TextDecoder().decode(bytes.slice(48,80)).replace(/\0.*$/s,'');
  text('image','Версия на плате · '+(state?.fw||'неизвестно')+'\nВерсия файла · '+version+'\nРазмер · '+bytes.length+' байт\nОстанется в типовом слоте · '+room+' байт\nДата проверки · '+new Date().toLocaleString('ru'));
 });
-section('setup');go(saved?.step||0);clock();setInterval(clock,1000);sample();
+go(saved?.step||0);
+LampGuide.mount($('hardwareGuide'),{
+ read:path=>api(path),leds:Number($('w').value)*Number($('h').value),
+ open:target=>{
+  if(target==='wiring'){section('setup');go(1);window.scrollTo(0,0)}
+  else location.href='/ir.html';
+ }
+});
+section(location.hash==='#guide'?'guide':'setup');clock();setInterval(clock,1000);sample();

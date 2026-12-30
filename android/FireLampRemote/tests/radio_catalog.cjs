@@ -64,7 +64,7 @@ async function run(browser,phone){
    }
    return route.fulfill({json:{ok:true}});
   }
-  if(!['style.css','device.js','index.html','pocket.js','ir.js','wiring.js','radio-spectrum.js','assistance.js','groups.js','routines.js','radio-phone.js','motion.js','chroma.js','framebook.js','signage.js','pixel-games.js','workshop.js','app.js','visuals.js','radio.html',...radioAssets].includes(key))return route.abort();
+  if(!['style.css','device.js','index.html','pocket.js','ir.js','wiring.js','radio-spectrum.js','assistance.js','groups.js','routines.js','radio-phone.js','motion.js','chroma.js','framebook.js','signage.js','pixel-games.js','workshop.js','discovery.js','guide.js','transfer.js','welcome.js','personas.js','house-view.js','household.js','app.js','visuals.js','radio.html',...radioAssets].includes(key))return route.abort();
   const csp="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://icons.invalid; connect-src "+(phone?"'none'":"'self' https://*.api.radio-browser.info");
   return route.fulfill({path:path.join(phone?assets:web,key),headers:{'Content-Security-Policy':csp}});
  });

@@ -39,8 +39,14 @@ def number(value, low, high):
         raise ValueError(f'expected integer {low}..{high}')
     return value
 
+def is_off(rule):
+    value = rule.get('off', False)
+    if type(value) is not bool:
+        raise ValueError('off must be a JSON boolean')
+    return value
+
 def commands(rule):
-    if rule.get('off') is True:
+    if is_off(rule):
         return [(0,'off')]
     effect=number(rule['effect'],0,65535)
     level=number(rule['level'],1,100)
@@ -155,6 +161,11 @@ def timeline(config, day, days=1, issues=None):
     end=start+dt.timedelta(days=number(days,1,366))
     rules=config['rules']
     number(len(rules),0,100)
+    # Reject unsafe types even in replacement rules outside the current preview.
+    for base in rules:
+        is_off(base)
+        if 'replace' in base:
+            is_off(base['replace']['rule'])
     # Recompute the entire ISO week so the result does not depend on preview length.
     # Include the preceding Sunday for fades after midnight and positive offsets.
     pending=[]
@@ -179,7 +190,7 @@ def timeline(config, day, days=1, issues=None):
                 continue
             at=int(when.timestamp())//60+number(rule.get('offset',0),-720,720)
             windows=rule.get('allowed',[])
-            if windows and not rule.get('off'):
+            if windows and not is_off(rule):
                 latest=at+number(rule.get('maxWait',0),0,720)
                 while at<=latest and not permitted(dt.datetime.fromtimestamp(at*60,UTC),windows):
                     at+=1

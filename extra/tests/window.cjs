@@ -353,7 +353,7 @@ async function studio(page){
    const a=clip.data;
    let s="";
    for(let i=0;i<a.length;i+=4096)s+=String.fromCharCode(...a.slice(i,i+4096));
-   clips[id]=btoa(s);
+   clips[id]=[item.sample,btoa(s)];
   }
   return clips;
  });
@@ -362,7 +362,12 @@ async function studio(page){
  execFileSync('python3',['-c',`
 import base64,json,sys
 from pixel_movie import inspect,unpack,pack
-for id,clip in json.load(sys.stdin).items():
+from studio import Signals
+signals=Signals()
+for id,(sample,clip) in json.load(sys.stdin).items():
+    assert signals.feed(f'{id} {sample}\\n'.encode('utf-8')),id
+    event=json.loads(signals.snapshot())
+    assert event['id']==int(id) and event['raw']==sample,id
     data=base64.b64decode(clip)
     w,h,n,stride=inspect(data,'565')
     assert w*h<=480 and (id=='22' or any(data[3:])),id

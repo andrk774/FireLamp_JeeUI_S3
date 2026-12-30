@@ -15,6 +15,12 @@ python3 tools/demo.py
 if [ -d ../../doc/wiring ]; then python3 tools/wiring.py --check; fi
 node tests/ui.cjs
 node tests/mobile.cjs
+node tests/discovery.cjs
+python3 -B tests/discovery_test.py
+node tests/welcome.cjs
+node tests/personas.cjs
+if [ -f ../../extra/family/panel.js ]; then python3 -B tools/household.py --check; fi
+node tests/transfer.cjs
 node tests/setup.cjs
 node tests/groups.cjs
 node tests/radio_sound.cjs

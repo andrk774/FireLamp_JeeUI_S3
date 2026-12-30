@@ -34,6 +34,7 @@ button,label,.flex>*,.grid>*{max-width:100%;min-width:0;white-space:normal}
 <h1>Центр управления</h1><p role="alert" id="uiMismatch" hidden style="color:var(--fire)"></p>
 <input type="search" id="search" placeholder="Найти раздел или GPIO…" aria-label="Поиск разделов и выводов">
 <nav></nav><div id="matches" aria-live="polite"></div>
+<main id="guide" data-name="Первый запуск" hidden><section><h2>Первое включение</h2><div id="hardwareGuide"></div></section></main>
 <main id="setup" data-name="Подключение">
 <div class="flex"><b id="phase"></b><button id="prev">Назад</button><button class="hot" id="next">Далее</button></div>
 <div id="progress"><div></div></div>
@@ -101,4 +102,4 @@ button,label,.flex>*,.grid>*{max-width:100%;min-width:0;white-space:normal}
 <a href="/">Настройки и обновление лампы</a></section>
 </main>
 <pre id="print"></pre><div id="status" role="status">Подключаюсь…</div>
-<script src="/qr.js"></script><script src="/center.js"></script></html>
+<script src="/qr.js"></script><script src="/guide.js"></script><script src="/center.js"></script></html>

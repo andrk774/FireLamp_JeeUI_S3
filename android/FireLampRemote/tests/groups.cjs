@@ -45,7 +45,7 @@ const {fixtures}=require('./device.cjs');
       const values=JSON.parse(body);writes.push({ip,values});
       if(ip===window.refuse)status=423;
       if(status===200){
-       for(const key of ['on','bri','nl'])if(key in values)state[key]=values[key];
+       for(const key of ['on','bri','nl'])if(key in values&&!(key==='bri'&&window.ignoreLevel))state[key]=values[key];
        if(values.op==='show'){s['/state'].show12=7;s['/state'].showRGB=parseInt(values.color,16)}
       }
       out={success:true};
@@ -186,6 +186,43 @@ const {fixtures}=require('./device.cjs');
   await r('real');await r('execute');await done();
   assert.match(await title(),/Готово/);assert.deepEqual((await recorded()).map(c=>c.values.bri),[64,64]);
   await r('editor');await r('home');await tap('close');
+  // A grouped first switch-on must respect both limits and verify both values.
+  await p.evaluate(()=>{
+   writes=[];current.firstLimit=25;save();window.ignoreLevel=true;
+   Object.assign(states[22]['/json/state'],{on:false,bri:5});
+  });
+  await tap('nav:projects');await tap('groups');await put('[data-room="'+id(2)+'"]');
+  await read();await choose('#groupOp','on');await fill('#ceiling',5);await send();
+  assert.deepEqual((await recorded())[0].values,{v:false,on:true,bri:12});
+  assert.match(await p.innerText('#groupPanel'),/Значение отличается/);
+  assert.equal(await p.evaluate(()=>current.firstLimit),25);
+  await p.evaluate(()=>window.ignoreLevel=false);
+  await put('[data-retry]');await g('retry');await g('send');await wait('[data-action="group:back"]');
+  assert.match(await p.innerText('#groupPanel'),/Подтверждено/);
+  assert.equal(await p.evaluate(()=>states[22]['/json/state'].bri),12);
+  assert.equal(await p.evaluate(()=>JSON.parse(localStorage['firelamp.v1']).projects.find(v=>v.id===current.id).firstLimit),undefined);
+  await tap('close');await tap('nav:home');await on();
+  // A second remote switches off the lamp during the delay before a child runs.
+  await p.evaluate(()=>{
+   writes=[];
+   const base={level:25,logic:'all',power:'any',dates:[],time:'',quiet:false};
+   current.programs=[
+    {...base,id:'parent',name:'Старт',yes:[{kind:'call',value:'child',delay:1}],no:[]},
+    {...base,id:'child',name:'Дочерний',power:'on',yes:[{kind:'bri',value:200}],no:[{kind:'bri',value:5}]}
+   ];
+  });
+  await tap('routines');await r('edit:parent');await r('real');await r('execute');
+  await p.waitForFunction(()=>document.querySelector('#trace')?.textContent.includes('Дочерний'));
+  await p.evaluate(()=>states[22]['/json/state'].on=false);
+  await done();
+  assert.deepEqual((await recorded()).map(c=>c.values.bri),[5]);
+  assert.match(await title(),/Дочерний · Иначе/);
+  // Adding a date must not restore an earlier, unchecked exclusion.
+  await r('editor');await r('conditions');await fill('#except','2030-01-01');
+  await put('[data-exclude="2030-01-01"]',false);await fill('#except','2030-01-02');
+  await r('apply');await r('save');
+  assert.deepEqual(await p.evaluate(()=>current.programs.find(s=>s.id==='parent').dates),['2030-01-02']);
+  await tap('close');
   await tap('nav:projects');await tap('open:demo');await tap('edit');await tap('add');await tap('pin:slider');
   await fill('#min',-15);await fill('#max',80);await choose('#accent','3');await tap('saveWidget');
   await tap('widget:0');await tap('duplicateWidget');assert.equal(await p.inputValue('#channel'),'');

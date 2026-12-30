@@ -1,21 +1,62 @@
 <!doctype html>
-<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>FireLamp · Установка по USB</title>
 <style>
-:root{color-scheme:dark;font:16px/1.55 system-ui;background:#11121d;color:#f6f6ff}
-main{margin:6vh auto;padding:24px;max-width:560px}section{background:#1e2030;border-radius:24px;padding:24px}strong{color:#ffab81}
-button,select{box-sizing:border-box;display:block;width:100%;padding:14px;background:#323349;color:inherit;font:inherit;border:0;border-radius:14px;margin:14px 0}
-button{background:#ffab81;color:#241006;font-weight:700;cursor:pointer}button:disabled{opacity:.5;cursor:default}
-progress{width:100%;accent-color:#ffab81}p{color:#c9ccdb}output{display:block;overflow-wrap:anywhere}
+:root{color-scheme:dark;background:#10131a;color:#f6f5fb;font:16px/1.5 system-ui,sans-serif;--accent:#ffb381;--muted:#c0c5d4}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 0 0,#392620,transparent 48%);min-height:100vh}
+main{max-width:680px;margin:auto;padding:clamp(24px,5vh,64px) clamp(14px,4vw,34px)}
+header{display:flex;align-items:center;gap:12px;font-size:13px;font-weight:700;letter-spacing:.12em;color:var(--accent)}
+svg{height:30px;fill:currentColor}h1{font-size:clamp(26px,5.3vw,38px);line-height:1.2;margin:18px 0 10px;letter-spacing:-.03em}
+p{color:var(--muted);margin:8px 0 16px}section{background:#1c202c;border:1px solid #343849;border-radius:22px;padding:clamp(14px,4vw,24px)}
+fieldset{border:0;padding:0;margin:0 0 17px;min-width:0}legend,label[for]{font-weight:650}
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.choices label{display:block;border-radius:12px;background:#272e3f;border:1px solid #40475a;padding:12px;cursor:pointer}
+.choices label:has(:checked){background:#382d2b;border-color:var(--accent);color:var(--accent)}
+input{accent-color:var(--accent);margin:0 6px 0 0;width:16px;height:16px;vertical-align:-2px}
+small{display:block;font-size:14px;color:var(--muted);margin-top:4px}
+button,select{display:block;width:100%;padding:14px 12px;color:inherit;font:inherit;border-radius:12px;border:1px solid #49536b;background:#272e3f;margin-top:8px}
+button{background:var(--accent);border:0;color:#27180e;font-weight:700;cursor:pointer;margin-top:16px}
+button:disabled{opacity:.55;cursor:default}button:enabled:hover{background:#ffcda9}
+:focus-visible{outline:3px solid #94ddff;outline-offset:4px}
+#note{padding:12px 15px;border-radius:10px;background:#101722;font-size:15px;margin:14px 0}
+progress{width:100%;accent-color:var(--accent);height:10px;margin:14px 0 8px}output,#copy{display:block;overflow-wrap:anywhere}
+#copy{font-size:14px;color:#94e1c0}summary{cursor:pointer;color:var(--accent);padding:12px 0}details{margin-top:6px}
+@media(max-width:430px){.choices{grid-template-columns:1fr}select{font-size:14px;padding:13px 6px}}
 </style>
-<main><strong>FIRELAMP / USB</strong><h1>Первая установка</h1>
-<section><label>Какая у вас плата?
-<select id="target"><option value="esp32S3_16MiB">Pro · ESP32-S3 N16R8 · 16 МБ</option><option value="esp32_lite">Lite · ESP32 · 4 МБ</option><option value="esp32">Обычная ESP32 · 4 МБ</option></select></label>
-<p>Отсоедините питание ленты и закройте монитор порта. Проверьте маркировку модуля. Установщик сверит чип и объём флеш-памяти. Наличие PSRAM проверяется отдельно.</p>
-<strong>Полная запись заменит настройки, пресеты и файлы.</strong>
-<p>Для обновления с сохранением данных используйте штатное меню лампы. Этот способ подходит для доверенных образов и плат без защиты Flash Encryption и Secure Boot.</p>
-<label><input type="checkbox" id="backup"> Я сохранил нужные данные и согласен на полную перезапись.</label>
-<button id="connect" disabled>Выбрать USB-порт</button>
-<progress id="progress" max="100" value="0"></progress><output role="status" id="info">Загрузка установщика…</output></section>
-<p>Приложение работает локально. Нужен Chrome или Edge на компьютере.</p></main>
-<script type="module" src="./usb.js"></script></html>
+</head>
+<body>
+<main>
+<header><svg viewBox="0 0 32 40" aria-hidden="true"><path d="M14 1c3 12-10 14-6 24C3 22 4 16 4 16-6 32 8 39 13 39c-6-10 5-11 4-19 9 9 7 15 3 19C39 33 31 12 14 1Z"/></svg>FIRELAMP / USB</header>
+<h1>Подготовка лампы</h1>
+<p>Отключите питание ленты. Подключите плату кабелем с передачей данных и закройте монитор порта.</p>
+<section aria-label="Установка">
+<fieldset id="mode">
+<legend>1. Что нужно сделать?</legend>
+<div class="choices">
+<label><input type="radio" name="mode" id="update" checked><b>Обновить</b><small>Прошивка и панель с переносом настроек</small></label>
+<label><input type="radio" name="mode" id="fresh"><b>Установить</b><small>Первая установка или полный сброс</small></label>
+</div>
+</fieldset>
+<label for="target">2. Выберите профиль</label>
+<select id="target">
+<option value="esp32S3_16MiB">Pro · ESP32-S3 N16R8 · 16 МБ</option>
+<option value="esp32_lite">Lite · ESP32 · 4 МБ</option>
+<option value="esp32">Обычная ESP32 · 4 МБ</option>
+</select>
+<small id="profile">Убедитесь, что на модуле указано N16R8. Объём PSRAM проверяется отдельно.</small>
+<div id="note">Обновление требует Python с littlefs-python. Сначала мастер проверит плату и сохранит личную копию памяти на этом компьютере. Запись потребует отдельного подтверждения.</div>
+<label><input type="checkbox" id="backup"><span id="consent">Разрешаю сохранить полную копию в домашней папке FireLamp-backups. Она может содержать пароли.</span></label>
+<button id="connect" disabled>3. Выбрать порт и проверить</button>
+<progress id="progress" aria-label="Ход операции" max="100" value="0"></progress>
+<output role="status" id="info">Загрузка установщика…</output>
+<div id="copy"></div>
+</section>
+<details><summary>Как подключить плату и проверить результат</summary>
+<p>Используйте Chrome или Edge на компьютере. В Linux проверьте доступ к последовательному порту. Если порт не появился, смените USB-кабель или установите драйвер платы. При ошибке подключения удерживайте BOOT, нажмите и отпустите RESET, затем отпустите BOOT и выберите порт ещё раз.</p>
+<p>После загрузки откройте /pro.html на лампе. В /state сравните uiExpected и uiInstalled. Если они отличаются, проверьте версию панели. На новой лампе сначала настройте Wi-Fi.</p></details>
+<small>Только для доверенного комплекта и плат без Secure Boot и Flash Encryption. Локальный сервер на этом компьютере не отправляет файлы в интернет. Инструкция находится в usb/README.md.</small>
+</main>
+<script type="module" src="./usb.js"></script>
+</body></html>

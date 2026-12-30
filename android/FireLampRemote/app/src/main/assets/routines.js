@@ -156,13 +156,11 @@ const Routines=(()=>{
    '<label>Пропустить дату<input type="date" id="except"></label><div id="excluded"></div>'+
    go('apply','Применить',true));
   const dates=s.dates.slice();
-  const draw=()=>{
-   $('#excluded').innerHTML=dates.map(v=>'<label class="check"><input type="checkbox" checked data-exclude="'+v+'"> '+v+'</label>').join('');
-  };
+  const addDate=v=>$('#excluded').insertAdjacentHTML('beforeend','<label class="check"><input type="checkbox" checked data-exclude="'+esc(v)+'"> '+esc(v)+'</label>');
   $('#except').onchange=e=>{
-   if(/^\d{4}-\d\d-\d\d$/.test(e.target.value)&&!dates.includes(e.target.value)){dates.push(e.target.value);draw()}
+   if(/^\d{4}-\d\d-\d\d$/.test(e.target.value)&&!dates.includes(e.target.value)){dates.push(e.target.value);addDate(e.target.value)}
   };
-  $('#threshold').oninput=changes;changes();draw();
+  $('#threshold').oninput=changes;changes();dates.forEach(addDate);
  }
  function validate(){
   const el=Array.from(overlay.querySelectorAll('input[type=number]')).find(el=>
@@ -286,7 +284,12 @@ const Routines=(()=>{
     const line=append((i+1+start)+'. '+text);
     let ok=true;
     if(b.kind==='delay')await pause(b.value);
-    else if(b.kind==='call'){await pause(b.delay);await run(get(b.value),depth+1)}
+    else if(b.kind==='call'){
+     await pause(b.delay);
+     // Another controller can change the lamp while the parent is waiting.
+     await read();
+     await run(get(b.value),depth+1);
+    }
     else if(b.kind==='gate')ok=await approve('Перейти к следующему шагу?');
     else if(b.kind==='wait'||b.kind==='poll'){
      const count=b.kind==='poll'?b.value:b.delay+1;
@@ -306,9 +309,9 @@ const Routines=(()=>{
       guard();
       const entry=record(p,key);
       try{
-       await Device.write(p,key,value,request);
+       const firstLevel=await Device.write(p,key,value,request);
        await pause(.4);await read();
-       if(state[key]!==value)throw Error('Лампа не подтвердила значение');
+       if(!confirmed(p,key,value,state,firstLevel))throw Error('Лампа не подтвердила значение');
        entry.result='Сценарий · подтверждено';
        data=state;connected=true;latestError='';
        window.Native?.reportRoom?.(p.id,p.name,state.on,state.bri);

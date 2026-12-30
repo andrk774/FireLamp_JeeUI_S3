@@ -73,7 +73,26 @@
     return state;
   }
 
-  async function writeFire(p, send, key, value) {
+  // /json/state rescales 0..255 to the lamp's brightness steps and back.
+  // Pick a step that cannot round above the percentage limit.
+  function scale(p) {
+    const n = profiles.get(p)?.brtscale;
+    return integer(n,255) && n > 0 ? n : 255;
+  }
+  function ceiling(p, percent) {
+    check(integer(percent,100), 'Проверьте предел яркости');
+    const n = scale(p);
+    return Math.min(Math.floor(percent*255/100), Math.round(Math.floor(percent*n/100)*255/n));
+  }
+  function sameBrightness(p, sent, received) {
+    const n = scale(p);
+    return sent === received || Math.round(Math.round(sent*n/255)*255/n) === received;
+  }
+  function firstLevel(p, limit=100) {
+    if (integer(p.firstLimit,100) && p.firstLimit > 0) return ceiling(p, Math.min(limit,p.firstLimit));
+  }
+
+  async function writeFire(p, send, key, value, limit) {
     const cached = controls.get(p);
     const meta = cached && cached.base === p.base && cached.id === p.id ? cached : null;
     const command = {v:false};
@@ -82,7 +101,11 @@
       case 'on':
         check(typeof value === 'boolean' || integer(value, 1), invalid);
         command.on = Boolean(value);
-        if(command.on && integer(p.firstLimit,100) && p.firstLimit>0)command.bri=Math.floor(p.firstLimit*255/100);
+        if (command.on) {
+          const level = firstLevel(p,limit);
+          check(level !== 0, 'Предел ниже первого шага яркости лампы');
+          if (level !== undefined) command.bri = level;
+        }
         break;
       case 'bri':
         check(integer(value, 255), invalid);
@@ -123,6 +146,7 @@
     const result = await send('/json/state', command);
     check(result && result.success === true, 'Лампа не подтвердила команду');
     if (key === 'fx' || key === 'on') controls.delete(p);
+    if (key === 'on') return command.bri;
   }
 
   function pin(key) {
@@ -202,9 +226,9 @@
     const send = transport(p, request);
     return p.kind === 'fire' ? readFire(p, send) : readLegacy(p, send);
   }
-  async function write(p, key, value, request) {
+  async function write(p, key, value, request, limit) {
     const send = transport(p, request);
-    return p.kind === 'fire' ? writeFire(p, send, key, value) : writeLegacy(p, send, key, value);
+    return p.kind === 'fire' ? writeFire(p, send, key, value, limit) : writeLegacy(p, send, key, value);
   }
   async function effects(p, request) {
     if (p.kind === 'legacy') return [];
@@ -227,5 +251,5 @@
     }
     return {count:info.leds.count, realtime};
   }
-  root.Device = Object.freeze({read, effects, write, tvInfo, profile:p=>profiles.get(p)||{}});
+  root.Device = Object.freeze({read, effects, write, tvInfo, ceiling, sameBrightness, firstLevel, profile:p=>profiles.get(p)||{}});
 })(typeof window === 'undefined' ? globalThis : window);

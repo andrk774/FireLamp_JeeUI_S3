@@ -22,7 +22,7 @@ async function check(browser,android){
    else if(c.op==='settings')Object.assign(s,c);
    return route.fulfill({json:{ok:true}});
   }
-  if(!['index.html','style.css','device.js','pocket.js','ir.js','wiring.js','radio-spectrum.js','assistance.js','groups.js','routines.js','radio-phone.js','motion.js','chroma.js','framebook.js','signage.js','pixel-games.js','workshop.js','app.js','visuals.js','radio-cities.js','radio-directory.js','radio.js','radio.css','radio.html'].includes(key))return route.abort();
+  if(!['index.html','style.css','device.js','pocket.js','ir.js','wiring.js','radio-spectrum.js','assistance.js','groups.js','routines.js','radio-phone.js','motion.js','chroma.js','framebook.js','signage.js','pixel-games.js','workshop.js','discovery.js','guide.js','transfer.js','welcome.js','personas.js','house-view.js','household.js','app.js','visuals.js','radio-cities.js','radio-directory.js','radio.js','radio.css','radio.html'].includes(key))return route.abort();
   return route.fulfill({path:path.join(android?assets:web,key),headers:{'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src "+(android?"'none'":"'self'")}});
  });
  if(android)await page.addInitScript(f=>{

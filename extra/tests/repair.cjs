@@ -4,6 +4,7 @@ const assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'../..');
 const read=f=>fs.readFileSync(path.join(root,'src',f),'utf8');
 const page=read('repair_page.hpp').split('R"FL(')[1].split(')FL"')[0];
+const readRevision=()=>fs.readFileSync(path.join(root,'data/ui-version.txt'),'utf8');
 const names=[...read('panel_transfer.hpp').matchAll(/^    "([^"]+)",/gm)].map(m=>m[1]);
 assert.equal(page.match(/const names='([^']+)'/)[1],names.join(' '));
 assert.ok(read('main.cpp').indexOf('owner::begin();')<read('main.cpp').indexOf('panel::routes();'));
@@ -39,7 +40,7 @@ assert.ok(read('main.cpp').indexOf('owner::begin();')<read('main.cpp').indexOf('
    await p.setInputFiles('#files',names.map(f=>path.resolve(real,f)));
   }else{
    const files=names.map(name=>({name,mimeType:'application/octet-stream',buffer:
-    name==='ui-version.txt'?Buffer.from('11\n'):Buffer.concat([Buffer.from([31,139]),Buffer.alloc(212)])}));
+    name==='ui-version.txt'?Buffer.from(readRevision()):Buffer.concat([Buffer.from([31,139]),Buffer.alloc(212)])}));
    await p.setInputFiles('#files',files);
   }
   await p.click('#send');

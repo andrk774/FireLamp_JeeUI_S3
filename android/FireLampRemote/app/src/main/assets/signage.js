@@ -40,12 +40,15 @@ window.LampSigns=(()=>{
   });
   let day={};
   try{day=JSON.parse(localStorage.getItem(dataKey))||{}}catch{}
+  function recordedToday(){
+   return day.when===today() && Number.isFinite(day.min) && Number.isFinite(day.max) && day.min<=day.max;
+  }
   function record(){
    if(!$('measure').value||!Number.isFinite(value('measure')))return say('Проверьте число');
    const x=value('measure');
    readings.push(x);if(readings.length>60)readings.shift();since=Date.now();
-   if(day.when!==today())day={when:today(),min:x,max:x};
-   day.min=Math.min(day.min,x);day.max=Math.max(day.max,x);
+   if(!recordedToday())day={when:today(),min:x,max:x};
+   day.min=Math.min(day.min,x);day.max=Math.max(day.max,x);day.last=x;
    try{localStorage.setItem(dataKey,JSON.stringify(day))}catch{}
   }
   $('capture').onclick=record;$('resetTime').onclick=()=>started=Date.now();
@@ -108,9 +111,10 @@ window.LampSigns=(()=>{
      try{
       let a=zone(now,$('zoneA').value),b=zone(now,$('zoneB').value),second=t%8>=4;
       const label=$(second?'zoneB':'zoneA').value.split('/').pop();
-      title=label+' '+(second?b.t:a.t)+(second&&a.d!==b.d?(b.d>a.d?' +1 день':' −1 день'):'');
+      const days=second?b.d-a.d:0,delta=(days>0?'+':'−')+Math.abs(days);
+      title=label+' '+(second?b.t:a.t)+(days?' '+delta+(Math.abs(days)===1?' день':' дня'):'');
       text(label,50,24,Math.min(15,143/label.length),blue);text(second?b.t:a.t,50,55,28,accent);
-      if(second&&a.d!==b.d)text(b.d>a.d?'+1':'−1',50,84,17,gold);
+      if(days)text(delta,50,84,17,gold);
      }catch{title='Проверьте названия часовых поясов'}break;
     }
     case 383:{
@@ -179,11 +183,13 @@ window.LampSigns=(()=>{
      for(let i=0;i<24;i++){const busy=$('occupied').value.split(',').some(s=>{let [a,b]=s.split('-').map(Number);return i>=a&&i<b});box(2+i%6*16,10+Math.floor(i/6)*20,13,17,busy?'#8d3956':accent)}
      title='Часы 0–23 · мята означает свободный час';break;
     case 400:{
-     if(day.when!==today()){day={when:today(),min:x,max:x}}
+     if(!recordedToday()){title='Нет замеров за сегодня';text('—',40,48,29);break}
      const temp=v=>Math.min(92,Math.max(5,52-v));
-     const stops=['cold','neutral','hot'].map(k=>LampColor.rgb($(k).value));
-     const c=LampColor.hex(LampColor.mix(stops[1],stops[x<0?0:2],Math.min(1,Math.abs(x)/35)));
-     text(x+'°',40,48,29,c);box(83,temp(x),7,96-temp(x),c);
+     if(Number.isFinite(day.last)){
+      const stops=['cold','neutral','hot'].map(k=>LampColor.rgb($(k).value));
+      const c=LampColor.hex(LampColor.mix(stops[1],stops[day.last<0?0:2],Math.min(1,Math.abs(day.last)/35)));
+      text(day.last+'°',40,48,29,c);box(83,temp(day.last),7,96-temp(day.last),c);
+     }else text('—',40,48,29);
      for(let t of [day.min,day.max])box(79,temp(t),16,4,gold);
      title='За день '+day.min+'…'+day.max+' °C';break;
     }

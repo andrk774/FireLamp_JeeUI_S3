@@ -46,6 +46,7 @@
 #endif
 #include "AsyncJson.h"
 #include "ESPmDNS.h"
+#include "health.hpp"
 #include "components.hpp"
 #include "modules/mod_textq.hpp"
 #include "log.h"
@@ -108,7 +109,6 @@ void labPoll(){
 #endif
 }
 #include "studio_api.hpp"
-#include "health.hpp"
 #include "pro_actions.hpp"
 #include "text_encoding.hpp"
 #endif
@@ -117,6 +117,7 @@ void labPoll(){
 
 static void fill_state(JsonObject o){
   o["profile"] = lamp_profile;
+  health::uiStatus(o);
   o["clock_s"]=time(nullptr);
 #ifdef LAMP_FEATURE_PWRLIMIT
   o["current_limited"]=display.currentLimited();
@@ -468,16 +469,15 @@ static void wled_set_state(AsyncWebServerRequest *request, JsonVariant &json){
     if(index<v.size())post_cmd(evt::lamp_t::effSwitchTo,static_cast<uint32_t>(e2int(v[index])));
   }
 
-  // nightlight is mapped to sleep timer
-  if (s["nl"]["on"].is<bool>())
-    post_cmd(evt::lamp_t::sleepTimer, static_cast<uint32_t>(s["nl"]["on"].as<bool>() ? (s["nl"]["dur"] | 60) : 0));
-
-  // power
+  // Queue power first. Lamp::setSleepTimer only arms while powered on.
   JsonVariantConst on = s["on"];
   if (on.is<bool>())
     post_cmd(on.as<bool>() ? evt::lamp_t::pwron : evt::lamp_t::pwroff);
   else if (on.is<const char*>() && on == "t")
     post_cmd(evt::lamp_t::pwrtoggle);
+
+  if (s["nl"]["on"].is<bool>())
+    post_cmd(evt::lamp_t::sleepTimer, static_cast<uint32_t>(s["nl"]["on"].as<bool>() ? (s["nl"]["dur"] | 60) : 0));
 
   // reply with a resulting state if requested (or by default as WLED does)
   if (s["v"] | true){
@@ -609,9 +609,12 @@ void http_api_register(){
   _wled_json_hndlr->setMethod(HTTP_GET | HTTP_POST);
   embui.server.addHandler(_wled_json_hndlr.get());
 
-  // let WLED apps discover the lamp, EmbUI restarts mDNS on each WiFi connection, so service is added with a delay after it
+  // EmbUI starts mDNS on each station connection. Advertise only the service
+  // and port for Remote. The app reads /state after an explicit selection.
+  if (WiFi.isConnected()) MDNS.addService("firelamp", "tcp", 80);
   WiFi.onEvent([](arduino_event_id_t event, arduino_event_info_t info){
     Task *t = new Task(5 * TASK_SECOND, TASK_ONCE, [](){
+        MDNS.addService("firelamp", "tcp", 80);
         MDNS.addService("wled", "tcp", 80);
         MDNS.addServiceTxt("wled", "tcp", "mac", WiFi.macAddress());
       }, &ts, false, nullptr, nullptr, true);

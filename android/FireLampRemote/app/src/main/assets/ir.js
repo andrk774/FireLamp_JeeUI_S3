@@ -72,10 +72,28 @@ window.Handsets=(()=>{
     background:conic-gradient(#75f3d8 var(--sweep),#324053 0);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
   #grid .learning{outline:0}#families label{padding:5px;background:#253651;border-radius:10px}
   #mergeList label{display:block;padding:7px 0}#mergeList select{display:block}
+  #irCoach{background:linear-gradient(130deg,#193533,#152538);border:1px solid #2a514a;border-radius:20px;padding:14px;margin:14px 0}
+  #irCoach button,#irCoach select{width:100%;margin-top:8px}
+  #irCoach label{display:block;margin-top:12px}
+  #irCoachState{color:#94f5da;min-height:24px;overflow-wrap:anywhere;margin:10px 0}
+  #irCoachStart{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0!important;background:transparent;color:#94f5da;padding:0;font-weight:650}
+  #irCoachStart:after{content:'＋';font-size:22px}
+  #irCoachStart[aria-expanded=true]:after{content:'−'}
   </style><section><header><h2>ИК-пульты</h2><button id="back">Закрыть</button></header>
   <p id="live">Подключение…</p>
   <nav><select aria-label="Пульт" id="remote"><option>Пульт 1</option><option>Пульт 2</option><option>Пульт 3</option></select>
   <select aria-label="Раскладка" id="layout"><option value="17">HX1838 · 17</option><option value="24">RGB · 24</option><option value="44">RGB · 44</option></select></nav>
+  <div id="irCoach"><button aria-controls="irCoachBox" aria-expanded="false" id="irCoachStart">Настроить первую кнопку</button>
+  <div id="irCoachBox" hidden>
+   <small>Выберите пульт и его размер выше. Для HX1838 обычно подходит раскладка на 17 кнопок. У разных пультов коды различаются.</small>
+   <label>1 · Кнопка на схеме<select id="irCoachKey"></select></label>
+   <p id="irCoachState" role="status"></p>
+   <button id="irCoachLearn" class="accent">2 · Принять сигнал дважды</button>
+   <button id="irCoachStop" hidden>Отменить приём</button>
+   <label>3 · Короткое нажатие<select id="irCoachAction"></select></label>
+   <small id="irCoachNote"></small>
+   <button id="irCoachSave">4 · Сохранить все изменения</button>
+  </div></div>
   <div class="row"><button id="batch">Обучить по порядку</button><label><input type="checkbox" id="verify"> Проверять дважды</label></div>
   <div class="row"><span id="progress"></span><button id="undo">Отменить правку</button></div>
   <div class="split"><div id="grid"></div><article id="edit">
@@ -142,7 +160,10 @@ window.Handsets=(()=>{
 
   <details><summary>Подключение HX1838</summary>При выключенном питании соедините − с GND, + с 3,3 В (для совместимого модуля), S со свободным GPIO, например GPIO 7 на S3. Проверьте обозначения на своей плате. Включите ИК-пульт в модулях лампы, задайте этот GPIO, отключите «Только RC5». Для обучения нажмите кнопку один раз.</details></section>`;
   let config=validate({layout:[17,24,44],keys:[]}),r=0,k=0,version=0,pending=null,closed=false,ready=!io,busy=false;
-  const say=t=>$('msg').textContent=t, id=()=>r*44+k, currentRow=()=>config.keys.find(x=>x[0]===id());
+  const say=t=>{
+   $('msg').textContent=t;
+   if(!$('irCoachBox').hidden)$('irCoachState').textContent=t;
+  }, id=()=>r*44+k, currentRow=()=>config.keys.find(x=>x[0]===id());
   const savedKey='firelamp-ir-'+(io?device:'demo');
   let saved='',legacy=[],skip=new Set(),backup=null,copy=null,lastPress=null,lastSeen=0;
   let previous=new Map(),active=null,quiz=[],missed=[],profile={},meta,shots=new Map();
@@ -461,7 +482,49 @@ window.Handsets=(()=>{
    if(rect.width&&rect.height)shots.get(r).points.set(k,[(e.clientX-rect.left)*100/rect.width,(e.clientY-rect.top)*100/rect.height]);
    photoDraw();
   };
+  // Reuse the editor, its draft and its two-press protocol. No implicit save.
+  let coachKey='';
+  function coach(){
+   if($('irCoachBox').hidden)return;
+   const key=$('irCoachKey'),row=currentRow(),signature=r+'-'+config.layout[r];
+   if(coachKey!==signature){
+    coachKey=signature;key.replaceChildren();
+    for(let j=0;j<config.layout[r];j++)key.add(new Option(targetName(r*44+j),j));
+   }
+   key.value=k;
+   const blocked=busy||!ready||!!pending;
+   key.disabled=blocked;
+   $('irCoachLearn').disabled=blocked;
+   $('irCoachStop').hidden=!pending;
+   const action=$('irCoachAction');
+   action.disabled=blocked||!row;action.value=row?.[3]||0;
+   $('irCoachSave').disabled=blocked||!row||saved===JSON.stringify(config);
+   $('irCoachNote').textContent=!io?'Демо. Коды условные, запись только на этом устройстве.':
+    'Запишутся изменения для всех пультов. Проверьте команды до сохранения.';
+   $('irCoachState').textContent=!ready?'Дождитесь связи с ИК-приёмником.':pending?
+    (pending.first?'Отпустите и повторите нажатие.':'Нажмите выбранную кнопку один раз.') :
+    row?'Сигнал '+protocols[row[1]]+' · 0x'+row[2]+(saved===JSON.stringify(config)?' · Сохранено.':'. Проверьте действие.'):'Нажмите «Принять сигнал», затем направьте пульт на приёмник. У вас будет 15 секунд.';
+  }
+  labels.forEach((label,i)=>$('irCoachAction').add(new Option(label,i)));
+  $('irCoachStart').onclick=()=>{
+   const box=$('irCoachBox');box.hidden=!box.hidden;
+   $('irCoachStart').setAttribute('aria-expanded',String(!box.hidden));coach();
+  };
+  $('irCoachKey').onchange=()=>{if(ready&&!busy&&!pending){k=+$('irCoachKey').value;draw()}};
+  $('irCoachLearn').onclick=()=>{
+   if(!ready||busy||pending)return;
+   quiz=[];measurement=null;backup=JSON.stringify(config);begin(false,null,true);
+  };
+  $('irCoachStop').onclick=()=>$('cancel').click();
+  $('irCoachAction').onchange=()=>{
+   const row=currentRow();if(!row||pending||busy)return;
+   backup=JSON.stringify(config);row[3]=+$('irCoachAction').value;
+   if(!row[3])row.fill(0,3,6);
+   $('gesture').selectedIndex=0;draw();say('Действие выбрано. Сохраните изменения.');
+  };
+  $('irCoachSave').onclick=()=>$('save').click();
   function draw(){
+   coach();
    const size=config.layout[r],grid=$('grid');
    $('layout').value=size;grid.replaceChildren();grid.style.gridTemplateColumns='repeat('+(size===17?3:4)+',1fr)';
    let index=0;
@@ -533,7 +596,7 @@ window.Handsets=(()=>{
     backup=null;snapshot();say(io?'Привязки записаны в лампу':'Демо сохранено на телефоне');
     try{remember()}catch{say('Настройки сохранены, история недоступна')}
    }catch(e){say(e.message+' · Проверьте связь и версию настроек')}
-   finally{busy=false;draw()}
+   finally{const message=$('msg').textContent;busy=false;draw();say(message)}
   };
   let sample,measure,interval,again;
   function noise(side){
@@ -556,13 +619,13 @@ window.Handsets=(()=>{
   function release(owner){
    if(io&&owner)return io('/api/ir',{learn:false,session:owner.session}).catch(()=>{});
   }
-  async function begin(batch,first=null){
+  async function begin(batch,first=null,verify=false){
    if(closed||pending||busy)return;
    busy=true;draw();
    try{
     const res=io?await io('/api/ir',{learn:true}):{};
     if(closed){release(res);return}
-    pending={...res,batch,first,end:Date.now()+15000};
+    pending={...res,batch,first,double:verify||$('verify').checked,end:Date.now()+15000};
     say(first?'Отпустите и повторно нажмите ту же кнопку':'Нажмите '+targetName(id())+' в течение 15 секунд');
     if(!io)complete(pending,{protocol:1,hex:(0xFF00+id()).toString(16).toUpperCase()});
    }catch(e){say(e.message+' · Проверьте модуль ИК, GPIO и обучение в других окнах')}
@@ -571,7 +634,7 @@ window.Handsets=(()=>{
   function complete(wait,frame){
    if(!wait||wait!==pending||closed)return;
    pending=null;
-   if($('verify').checked&&!wait.first){busy=false;begin(wait.batch,frame);return}
+   if(wait.double&&!wait.first){busy=false;begin(wait.batch,frame);return}
    if(wait.first&&code(frame.protocol,frame.hex)!==code(wait.first.protocol,wait.first.hex)){
     draw();say('Второе нажатие отличается. Привязка не изменена');return;
    }

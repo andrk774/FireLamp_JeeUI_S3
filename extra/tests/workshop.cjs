@@ -1,5 +1,26 @@
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const folder=path.resolve(__dirname,'../../data');
+async function checkSigns(page){
+ await page.clock.setFixedTime(new Date('2026-05-03T10:30:00Z'));
+ const values=await page.evaluate(()=>{
+  const panel=document.createElement('div');
+  panel.innerHTML=LampSigns.markup;
+  const get=id=>panel.querySelector('#'+id);
+  const draw=LampSigns.mount(get,document.createElement('canvas').getContext('2d'),m=>{throw Error(m)});
+  function read(id,t=0){draw(id,t);return get('signValue').textContent}
+  function record(x){get('measure').value=x;get('capture').click();return read(400)}
+  window.thermometer={read,record};
+  function cities(a,b){get('zoneA').value=a;get('zoneB').value=b;return read(382,5)}
+  const west='Pacific/Pago_Pago',east='Pacific/Kiritimati';
+  return [cities(west,east),cities(east,west),cities('UTC',east),
+          read(400),record(8),record(10),record(-2)];
+ });
+ assert.deepEqual(values,['Kiritimati 00:30 +2 дня','Pago_Pago 23:30 −2 дня','Kiritimati 00:30 +1 день',
+                          'Нет замеров за сегодня','За день 8…8 °C','За день 8…10 °C','За день -2…10 °C']);
+ await page.clock.setFixedTime(new Date('2026-05-04T10:30:00Z'));
+ assert.deepEqual(await page.evaluate(()=>[thermometer.read(400),thermometer.record(27)]),
+                  ['Нет замеров за сегодня','За день 27…27 °C']);
+}
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,args:['--no-sandbox']});
  const shots=process.env.WORKSHOP_SCREENSHOTS;
@@ -150,6 +171,7 @@ const folder=path.resolve(__dirname,'../../data');
    });
    assert.deepEqual(race,['live','release']);
   }
+  await checkSigns(page);
   assert.deepEqual(errors,[]);await page.close();
   console.log(android?'APK assets':'Web','passed');
  }

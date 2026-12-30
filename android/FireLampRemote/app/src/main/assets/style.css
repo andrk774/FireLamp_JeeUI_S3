@@ -252,3 +252,26 @@ nav.short{grid-template-columns:none;grid-auto-columns:minmax(0,1fr);grid-auto-f
 .brightnessTip{display:block;overflow-wrap:anywhere}
 .levelTrio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 #signDraft{display:block;width:100%;border:1px solid #475d70;border-radius:14px;background:#10202c;color:inherit;padding:12px;font:inherit;resize:vertical}
+
+/* A permanent route back to full controls, including in large type. */
+.welcome{position:relative;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 95% 5%,#234944,transparent 66%),linear-gradient(125deg,#1e3039,#192531);border:1px solid #34514e;border-radius:24px;padding:19px 18px 5px}
+.firstCopy{padding-right:58px}.firstCopy small{font-size:11px;letter-spacing:1.6px;font-weight:750;color:var(--mint)}
+.firstCopy h2{margin-top:6px;font-size:24px}.signalArt{position:absolute;top:6px;right:7px;width:76px;color:#7eefd2;z-index:-1}
+.welcome p{margin:13px 0 0;font-size:14px;line-height:1.46;color:#d1e2e7}
+.welcome .primary{border-radius:14px;margin-top:15px;min-height:50px;font-size:16px;font-weight:700}
+.firstLinks,.quickStart{display:flex;justify-content:space-between;align-items:center;gap:4px}
+.firstLinks button.link{font-size:13px;padding:4px 0;flex:1;line-height:1.3;color:#d3e5ec}
+.quickStart{margin:6px 0 0;flex-wrap:wrap}
+.viewSwitch{padding:6px 2px;font-size:13px;font-weight:600;gap:6px;color:var(--muted)}
+.viewSwitch .icon{width:17px;height:17px;margin:0}
+.simpleView .viewSwitch:first-child{color:var(--mint)}
+.toolsGrid + .grid{margin-top:14px}
+.simpleView .toolsGrid,.simpleView .add,.remote-clean .quickStart,.remote-clean .welcome{display:none}
+.simpleView .toolsGrid:has([data-action="routine:finish"]){display:grid}
+.discovery{margin-top:12px}
+.discovery .discoverySearch{margin-top:0;color:var(--mint);background:#152d2d;border-color:#2e6354}
+.discoveryStatus{display:block;line-height:1.5;margin:8px 0}
+.discoveryLamp{height:auto;min-height:52px;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 14px;margin:5px 0}
+.discoveryLamp strong{color:var(--mint)}.discoveryLamp small{font-size:13px}
+#probeResult{margin:10px 0;line-height:1.5}
+@media(max-width:360px){.firstCopy h2{font-size:21px}.welcome{padding:15px 13px 5px}.signalArt{width:63px}.firstLinks button.link{font-size:12px}}

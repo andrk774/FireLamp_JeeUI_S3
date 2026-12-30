@@ -617,7 +617,7 @@ const SetupTools=(()=>{
   const info=Device.profile(current),pro=info.studio===1;
   const intro=current.kind==='legacy'?'Пульт Legacy. Используйте «Добавить виджет» и номер виртуального канала.':current.kind==='demo'?'Пробный пульт работает без подключения.':!info.profile?'Для подбора инструкции подключитесь к лампе.':
    pro?'В этой сборке есть Studio. Откройте «Пиксельный экран» для рисунков и анимации.':'На обычной панели откройте выбор эффекта и ползунок яркости. Расширенный редактор на контроллере не обнаружен.';
-  sheet('Руководство для моей версии','<p>Remote 1.6 · '+esc(info.profile||pretty(current))+' · '+esc(info.fw||'версия прошивки неизвестна')+'</p><p>'+intro+'</p>'+
+  sheet('Руководство для моей версии','<p>Remote 1.8 · '+esc(info.profile||pretty(current))+' · '+esc(info.fw||'версия прошивки неизвестна')+'</p><p>'+intro+'</p>'+
    (pro?btn('pocket','Открыть пиксельный экран','outline'):'')+btn('helpIndex','К справке','link'));
  }
  let hold;

@@ -15,6 +15,7 @@ inline constexpr const char *files[]={
     "gear-layout.js",
     "gear.html",
     "gear.js.gz",
+    "guide.js.gz",
     "ir.html",
     "ir.js.gz",
     "lab.html",

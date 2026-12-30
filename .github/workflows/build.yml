@@ -104,7 +104,10 @@ jobs:
       - run: node --test tests/command-confirmation.test.cjs
       - run: node extra/gateway/node-red-test.cjs
       - run: node extra/tests/family.cjs
+      - run: node extra/tests/family_demo.cjs
       - run: node extra/tests/repair.cjs
+      - run: node extra/tests/guide.cjs
+      - run: node extra/tests/getting_started.cjs
       - run: node extra/tests/ui_modules.cjs
       - run: node tests/radio_cities.cjs
       - run: node tests/radio_directory.cjs

@@ -16,6 +16,17 @@ import studio
 
 
 class StudioServer(unittest.TestCase):
+    def test_unicode_readings(self):
+        signals=studio.Signals()
+        for text in ['140 3 2 ППННЛВ', '117 пузырёк 3 2', '246 Дождь 12', '51 1 Удачи!']:
+            self.assertTrue(signals.feed((text+'\r\n').encode()))
+            self.assertEqual(json.loads(signals.snapshot())['raw'],text.split(' ',1)[1])
+        saved=signals.snapshot()
+        for bad in [b'40 \xff\n',b'40 1\x00\n',b'40 1\n40 2\n',b'40 1\r\r\n',
+                    b'40 1\t1\n',b'40 <tag>\n',('51 '+'Я'*127+'\n').encode()]:
+            self.assertFalse(signals.feed(bad))
+            self.assertEqual(signals.snapshot(),saved)
+
     def test_signal_source(self):
         from io import BytesIO
         signals=studio.Signals()

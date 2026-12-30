@@ -10,7 +10,7 @@ const path=require('path'),assert=require('node:assert/strict');
   p.on('dialog',d=>d.accept());
   await p.route('**/*',async r=>{
     const route=new URL(r.request().url()).pathname;
-    if(['/center.html','/center.js','/qr.js'].includes(route))return r.fulfill({path:path.resolve(__dirname,'../../data'+route)});
+    if(['/center.html','/guide.js','/center.js','/qr.js'].includes(route))return r.fulfill({path:path.resolve(__dirname,'../../data'+route)});
     if(route==='/studio')calls.push(r.request().postDataJSON());
     return r.fulfill({json:route==='/state'?state:{}});
   });

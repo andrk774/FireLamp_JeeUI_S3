@@ -1,22 +1,33 @@
 #pragma once
-#ifdef FIRELAMP_PRO
 #include <Arduino.h>
 #include <atomic>
 #include <ArduinoJson.h>
+#include <LittleFS.h>
+#ifdef FIRELAMP_PRO
 #include <WiFi.h>
 #include <mutex>
 #include <memory>
 #include <esp_sntp.h>
-#include <LittleFS.h>
 #include "frame_stats.hpp"
+#endif
 
 namespace health {
-inline constexpr unsigned uiVersion=11;
-inline std::atomic<unsigned> installedUi{0},timeSource{0},timeAt{0};
+inline constexpr unsigned uiVersion=12;
+inline std::atomic<unsigned> installedUi{0};
 inline void checkUi(){
     auto f=LittleFS.open("/ui-version.txt","r");
     if(f)installedUi=f.parseInt();
 }
+inline void uiStatus(JsonObject o){
+    const auto found=installedUi.load();
+    o["uiExpected"]=uiVersion;
+    o["uiInstalled"]=found;
+    o["uiMatch"]=found==uiVersion;
+}
+}
+#ifdef FIRELAMP_PRO
+namespace health {
+inline std::atomic<unsigned> timeSource{0},timeAt{0};
 inline void clockChecked(unsigned source){
     timeAt=uint32_t(esp_timer_get_time()/1000000);
     timeSource=source;
@@ -94,9 +105,6 @@ inline void poll(){
 inline void status(JsonObject o){
     const auto n=stage.load();
     diagnostic(o);
-    o["uiExpected"]=uiVersion;
-    o["uiInstalled"]=installedUi.load();
-    o["uiMatch"]=installedUi.load()==uiVersion;
     auto source=timeSource.load();
     o["clockOrigin"]=source==2?"NTP":source==1?"RTC":time(nullptr)>1577836800?"system":"none";
     if(source)o["clockAge_s"]=uint32_t(esp_timer_get_time()/1000000)-timeAt.load();

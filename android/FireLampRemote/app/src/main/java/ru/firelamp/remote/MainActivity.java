@@ -19,6 +19,7 @@ public final class MainActivity extends Activity {
     private static final int BAR=0xff10151c;
     private WebView browser;
     private NativeBridge bridge;
+    private LampDiscovery discovery;
     private boolean backPending;
     final StudioDocument studio=new StudioDocument();
     private boolean checkingOwner;
@@ -219,6 +220,8 @@ public final class MainActivity extends Activity {
         });
         bridge=new NativeBridge(browser);
         browser.addJavascriptInterface(bridge,"Native");
+        discovery=new LampDiscovery(browser);
+        browser.addJavascriptInterface(discovery,"LampSearch");
         frame.addView(browser,new FrameLayout.LayoutParams(-1,-1));
         setContentView(frame);
         if(state==null)bridge.openRoom(getIntent());
@@ -249,11 +252,21 @@ public final class MainActivity extends Activity {
 
     @SuppressWarnings("deprecation")
     @Override public void onBackPressed(){back();}
-    @Override protected void onResume(){super.onResume();if(browser!=null)browser.onResume();}
-    @Override protected void onPause(){tagWriter.cancel();if(bridge!=null)bridge.closeSound();if(browser!=null){
+    @Override protected void onResume(){
+        super.onResume();
+        if(browser!=null)browser.onResume();
+        if(discovery!=null)discovery.resume();
+    }
+    @Override protected void onPause(){
+        if(discovery!=null)discovery.pause();
+        tagWriter.cancel();
+        if(bridge!=null)bridge.closeSound();
+        if(browser!=null){
             browser.evaluateJavascript("window.lockAlbum?.()",null);
             browser.onPause();
-        }super.onPause();}
+        }
+        super.onPause();
+    }
 
     @Override public boolean dispatchKeyEvent(android.view.KeyEvent event){
         int key=event.getKeyCode();
@@ -271,7 +284,9 @@ public final class MainActivity extends Activity {
         tagWriter.cancel();
         if(selection!=null){selection.onReceiveValue(null);selection=null;}
         if(bridge!=null)bridge.close();
+        if(discovery!=null)discovery.close();
         if(browser!=null){
+            browser.removeJavascriptInterface("LampSearch");
             browser.removeJavascriptInterface("Native");
             browser.stopLoading();
             ((FrameLayout)browser.getParent()).removeView(browser);

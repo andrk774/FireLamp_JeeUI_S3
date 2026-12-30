@@ -31,12 +31,16 @@ for flags in ([], ['-DFIRELAMP_LITE'], ['-DFIRELAMP_PRO']):
 # Model the externally observable effect of the sleep timer, power(false), at the
 # beginning or end of the scheduler's iteration. There is no simulated wall clock drift.
 stubs = (tests / 'studio_api_test.cpp').read_text(encoding='utf-8').split('int main(')[0]
-stubs = stubs.replace('int lastBri=', 'bool powered=false;unsigned wakes=0;int lastBri=')
+stubs = stubs.replace('int lastBri=', 'bool powered=false,deferPower=false;unsigned wakes=0;int lastBri=')
 stubs = stubs.replace('  if(type==evt::lamp_t::brightness)', '''
-  if(type==evt::lamp_t::pwron){powered=true;++wakes;}
+  if(type==evt::lamp_t::pwron){if(!deferPower)powered=true;++wakes;}
   if(type==evt::lamp_t::pwroff)powered=false;
   if(type==evt::lamp_t::brightness)''')
 stubs = stubs.replace('bool getPwr(){return true;}', 'bool getPwr(){return powered;}')
+stubs = stubs.replace('#define Preferences MemoryPrefs', '''
+static time_t wall=1773212400; // 07:00 UTC
+#define time(ignored) wall
+#define Preferences MemoryPrefs''')
 run(stubs + r'''
 int main(){
   using namespace studio;
@@ -58,8 +62,73 @@ int main(){
     assert(wakes==1&&rising==sleepFirst&&powered==sleepFirst);
   }
   puts("Alarm coinciding with sleep: both scheduler orders tested, no repeated wake");
+  // A late clock sync should catch up the ramp, but the queued power event
+  // still needs time to reach the lamp task. Exercise millis() rollover too.
+  alarmConfig.target=90;lastDay=-1;wakes=0;nowMs=UINT32_MAX-500;
+  wall+=60;powered=false;deferPower=true;
+  tick();assert(wakes==1 && rising && lastBri==5);
+  nowMs+=1000;tick();assert(rising);
+  powered=true;nowMs+=299000;wall+=300;tick();
+  assert(wakes==1 && rising && lastBri==27);
+  powered=false;tick();assert(!rising);
+
+  // A dawn preempts live input even when the sender never releases it.
+  wall+=86400-360;powered=true;deferPower=false;
+  assert(request(R"({"op":"live","w":1,"h":1,"rgb":"ffffff"})")==200);
+  tick();assert(rising && !live && !painted);
+  nowMs+=1200000;wall+=1200;tick();
+  JsonDocument state;
+  status(state.to<JsonObject>());
+  assert(state["source"]=="effect" && !rising && wakes==2);
+  puts("Late wake, delayed power, manual stop and live-to-dawn handover OK");
 }
 ''')
 
 fixtures = (tests / 'restore_test.cpp').read_text(encoding='utf-8').split('int main(')[0]
 run(fixtures + (tests / 'bench_presets.cpp.in').read_text(encoding='utf-8'))
+
+# Execute the WLED POST path with a FIFO consumer. Lamp::setSleepTimer
+# only arms when the lamp is powered, even in a combined state request.
+http = (root / 'src/http_api.cpp').read_text(encoding='utf-8')
+start = http.index('  JsonVariantConst s = json;', http.index('static void wled_set_state('))
+dispatch = http[start:http.index('  // reply with a resulting state', start)]
+run(r'''
+#include <ArduinoJson.h>
+#include <cassert>
+#include <cstdio>
+#include <vector>
+#define LOGD(...)
+namespace evt {enum class lamp_t {brightness,effSwitchTo,pwron,pwroff,pwrtoggle,sleepTimer};}
+using E=evt::lamp_t;
+std::vector<int> visible_effects(){return {};}
+int e2int(int n){return n;}
+int brt_from255(int n){return n;}
+struct Request {void send(int,const char*,const char*){assert(false);}};
+bool on=false;
+unsigned remaining=0;
+void post_cmd(E cmd,unsigned value=0){
+  if(cmd==E::pwron)on=true;
+  if(cmd==E::pwroff)on=false;
+  if(cmd==E::pwrtoggle)on=!on;
+  if(cmd==E::sleepTimer)remaining=on?value:0;
+  if(!on)remaining=0;
+}
+void send(const char* body){
+  Request req,*request=&req;
+  JsonDocument doc;
+  assert(!deserializeJson(doc,body));
+  JsonVariant json=doc.as<JsonVariant>();
+''' + dispatch + r'''
+}
+int main(){
+  send(R"({"on":true,"nl":{"on":true,"dur":30}})");
+  assert(on && remaining==30);
+  send(R"({"nl":{"on":false}})");
+  assert(on && !remaining);
+  send(R"({"on":false,"nl":{"on":true}})");
+  assert(!on && !remaining);
+  send(R"({"on":"t","nl":{"on":true}})");
+  assert(on && remaining==60);
+  puts("WLED power and nightlight in one request OK");
+}
+''')

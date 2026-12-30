@@ -816,6 +816,14 @@ document.addEventListener('keydown',e=>{
   if(button){e.preventDefault();button.click();button.focus()}
   if(e.code==='KeyP'){e.preventDefault();$('power').click()}
 });
+function viewMode(){
+  const simple=prefs.simple===true;
+  document.body.classList.toggle('simple-panel',simple);
+  $('simpleMode').setAttribute('aria-pressed',String(simple));
+  txt('simpleMode',simple?'Все функции':'Простой режим');
+}
+$('simpleMode').onclick=()=>{prefs.simple=!prefs.simple;viewMode();persist()};
+viewMode();
 const compactToggle=document.getElementById('compactToggle');
 if(compactToggle){
   compactToggle.checked=!!prefs.compact;

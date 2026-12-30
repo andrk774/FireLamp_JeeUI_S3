@@ -44,6 +44,7 @@ Copyright © 2020 Dmytro Korniienko (kDn)
 #include "devices.h"
 #include "components.hpp"
 #include "http_api.hpp"
+#include "health.hpp"
 #include "mqtt_ha.hpp"
 #include "log.h"
 #include "profile.hpp"
@@ -60,7 +61,6 @@ void led_fb_setup();
 
 #ifdef FIRELAMP_PRO
 #include "plus_boot.hpp"
-#include "health.hpp"
 #include "gear_api.hpp"
 #include "ir_api.hpp"
 #include "pro_access.hpp"
@@ -126,8 +126,8 @@ void setup() {
     health::mark(2);
 #endif
     embui.begin();
-#ifdef FIRELAMP_PRO
     health::checkUi();
+#ifdef FIRELAMP_PRO
     if(!plus50::recovering)panel::load();
     embui.server.on("/recovery",HTTP_GET,[](AsyncWebServerRequest* r){
       if(health::recovery)plus50::recoveryReport(r);

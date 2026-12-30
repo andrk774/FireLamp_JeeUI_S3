@@ -5,6 +5,47 @@ import datetime as dt
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import timeplan as clock
 from zoneinfo import ZoneInfo
+from unittest import TestCase
+
+def quiet_hours():
+    allowed = [['UTC','08:00','21:00']]
+    rule = dict(at='02:00', effect=2, level=20, allowed=allowed)
+    def events(**overrides):
+        return clock.timeline(dict(zone='UTC', rules=[dict(rule, **overrides)]), dt.date(2026,1,5))
+    assert not events() and not events(off=False)
+    assert next(iter(events(off=True).values()))['cmd'] == 'off'
+    for value in ['false', 'true', 1, 0, None, {}, []]:
+        with TestCase().assertRaises(ValueError):
+            events(off=value)
+    with TestCase().assertRaises(ValueError):
+        events(replace={'from':'2030-01-01','through':'2030-02-01','rule':dict(rule,off='false')})
+
+def ics_case():
+    from care_calendar import reminders
+    ics = '''begin:vevent
+UiD:Room1
+dtstart:20260101T120000
+rrule:freq=daily;count=4
+exdate;value=DATE-TIME:20260102T120000
+summary:Dry Soil
+end:vevent
+begin:vevent
+uid:Room1
+recurrence-id:20260103T120000
+status:cancelled
+end:vevent
+begin:vevent
+uid:room1
+recurrence-id:20260104T120000
+status:cancelled
+end:vevent'''
+    assert reminders(ics, '2026-01') == [
+        {'time':'2026-01-01T12:00:00', 'label':'Dry Soil'},
+        {'time':'2026-01-04T12:00:00', 'label':'Dry Soil'}]
+    with TestCase().assertRaises(ValueError):
+        reminders(ics.replace('value=DATE-TIME','tzid=Europe/Berlin'), '2026-01')
+    with TestCase().assertRaises(ValueError):
+        reminders(ics.replace('summary:','SUMMARY:Other\nsummary:'), '2026-01')
 
 def run():
     config=json.loads((Path(__file__).resolve().parents[2]/'profiles/timeplan.json').read_text())
@@ -80,4 +121,7 @@ END:VCALENDAR'''
         else: raise AssertionError(bad)
     print('Calendar and solar rules, ICS, collision cancellation, annual and DST previews passed')
 
-if __name__=='__main__': extended()
+if __name__=='__main__':
+    extended()
+    quiet_hours()
+    ics_case()

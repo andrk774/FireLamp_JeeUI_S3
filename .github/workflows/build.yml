@@ -53,6 +53,8 @@ jobs:
       - run: bash extra/tests/fresh_install.sh
       - run: python -m pip install -r extra/requirements-host.txt
       - run: python -B extra/tests/home_assistant_test.py
+      - run: python -B -m unittest discover -s extra/autoinstall -p 'test_*.py'
+      - run: python -B extra/tests/autoinstall_test.py
       - run: python -B extra/tests/verify_tools.py
       - run: python -B extra/tests/verification_test.py
       - run: python -B extra/tests/offline_kit_test.py
@@ -98,6 +100,42 @@ jobs:
                       compare_builds_test fleet_test pilot_test schedule_pair_test migrate_check_test zone_alarm_test clip_budget_test label_budget_test frame_lab_test pixel_probe_test ir_bench_test duet_test radio_remote_test; do
             python -B extra/tests/$name.py
           done
+
+  mini8266:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: python -m pip install platformio
+      - name: Build NodeMCU OLED firmware
+        run: pio run -d firmware/mini8266 -e nodemcuv2
+      - name: Test FireLamp Mini and its Home Assistant adapter
+        run: |
+          set -eu
+          mini=firmware/mini8266
+          g++ -std=c++17 -Wall -Wextra -Werror -Itests/mini_mqtt -I"$mini/src" \
+            -I"$mini/.pio/libdeps/nodemcuv2/ArduinoJson/src" tests/mini_mqtt/mini_mqtt.cpp -o /tmp/mini-mqtt
+          /tmp/mini-mqtt
+          bash firmware/mini8266/tests/run.sh
+      - name: Record source and image digest
+        run: |
+          mkdir -p out
+          cp firmware/mini8266/.pio/build/nodemcuv2/firmware.bin out/firmware-mini8266.bin
+          python - <<'PYTHON'
+          from pathlib import Path
+          import hashlib, json, os
+          data = Path('out/firmware-mini8266.bin').read_bytes()
+          info = {"revision": os.environ["GITHUB_SHA"], "sha256": hashlib.sha256(data).hexdigest()}
+          Path('out/report-mini8266.json').write_text(json.dumps(info))
+          PYTHON
+      - uses: actions/upload-artifact@v6
+        with:
+          name: board-mini8266
+          path: out/
+          if-no-files-found: error
 
   browser:
     runs-on: ubuntu-latest
@@ -185,6 +223,29 @@ jobs:
       - id: lite_timer
         if: matrix.env == 'esp32_lite'
         run: python -B extra/tests/cron_test.py
+      - name: Build and validate Lite LittleFS and complete USB image
+        if: matrix.env == 'esp32_lite'
+        run: |
+          set -eu
+          python -m pip install 'esptool>=5.2,<6' littlefs-python
+          pio run -e esp32_lite -t buildfs
+          B=.pio/build/esp32_lite
+          python extra/tests/image_budget.py extra/esp32_4MiB.csv "$B" 4
+          mkdir -p out
+          cp "$B/firmware.bin" out/firmware-esp32_lite.bin
+          cp "$B/littlefs.bin" out/littlefs-esp32_lite.bin
+          BOOT_APP0=$(find ~/.platformio/packages/framework-arduinoespressif32 -name boot_app0.bin -print -quit)
+          FS_OFFSET=$(awk -F, '/^spiffs/ {gsub(/ /,"",$4); print $4}' extra/esp32_4MiB.csv)
+          esptool --chip esp32 merge-bin -o out/factory-esp32_lite.bin \
+            0x1000 "$B/bootloader.bin" 0x8000 "$B/partitions.bin" 0xe000 "$BOOT_APP0" \
+            0x10000 "$B/firmware.bin" "$FS_OFFSET" "$B/littlefs.bin"
+          python extra/release_check.py esp32_lite "$B" --factory out/factory-esp32_lite.bin --out out/report-esp32_lite.json
+      - uses: actions/upload-artifact@v6
+        if: matrix.env == 'esp32_lite'
+        with:
+          name: board-esp32-lite
+          path: out/
+          if-no-files-found: error
       - if: always()
         env:
           CHECK: ${{ steps.lite_timer.outcome }}
@@ -287,6 +348,30 @@ jobs:
             out/*.map
             out/*.json
 
+  usb_installer:
+    needs: [build, compatibility, mini8266]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: python -m pip install littlefs-python
+      - uses: actions/download-artifact@v4
+        with:
+          path: out/images
+          merge-multiple: true
+      - name: Prepare and verify automatic installation for all four boards
+        run: python -B extra/build_autoinstall.py out/images out/FireLamp-USB "$GITHUB_SHA"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: FireLamp-USB
+          path: out/FireLamp-USB/
+          if-no-files-found: error
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
@@ -308,6 +393,7 @@ jobs:
       - name: Download artifacts
         uses: actions/download-artifact@v4
         with:
+          pattern: firmware-*
           path: out
           merge-multiple: true
 
@@ -378,7 +464,7 @@ jobs:
 
   summary:
     if: always()
-    needs: [host, browser, compatibility, build, release, remote_upgrade, wrist]
+    needs: [host, browser, compatibility, build, release, remote_upgrade, wrist, mini8266, usb_installer]
     runs-on: ubuntu-latest
     permissions:
       contents: read

@@ -262,8 +262,8 @@ const Comfort=(()=>{
     if(pref.marks&&w.key==='bri')el.insertAdjacentHTML('afterend','<div class="quarterScale"><span>0</span><span>25</span><span>50</span><span>75</span><span>100%</span></div>');
     if(pref.steps){
      const row=document.createElement('div');row.className='two';
-     const step=w.key==='bri'?pref.step+'%':'1';
-     row.innerHTML=btn('comfort:less:'+i,'− '+step,'outline',w.title+' уменьшить на '+step,el.disabled)+btn('comfort:more:'+i,'+ '+step,'outline',w.title+' увеличить на '+step,el.disabled);
+     const step=w.key==='bri'?pref.step+'%':'1',name=el.getAttribute('aria-label')||w.title;
+     row.innerHTML=btn('comfort:less:'+i,'− '+step,'outline',name+' уменьшить на '+step,el.disabled)+btn('comfort:more:'+i,'+ '+step,'outline',name+' увеличить на '+step,el.disabled);
      el.after(row);
     }
    });

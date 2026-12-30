@@ -622,7 +622,7 @@
       }
       const joules=energy.reduce((a,b)=>a+b,0)/1e6;
       const complete=previous.ms===60000;
-      return result(complete?energy.map(e=>Math.round(e/10000)):blank,(complete?"Энергия за минуту ":"Неполная минута. Накоплено ")+joules.toFixed(4)+" Дж.");
+      return result(complete?energy.map(e=>e/10000):blank,(complete?"Энергия за минуту ":"Неполная минута. Накоплено ")+joules.toFixed(4)+" Дж.");
     },
     checks:[["0 5 100\n12345 5 100\n60000 5 100",r=>r.raw==="500 500 500 500 500 500"&&has("30.0000 Дж")(r)],["0 1 0\n15000 1 150\n60000 1 600",r=>r.raw==="50 150 250 350 450 550"&&has("18.0000 Дж")(r)],["0 5 100\n0 4 10",null]]
   });
@@ -652,9 +652,11 @@
   define(247,{
     hint:"Первая строка задаёт «запас» и количество книг. Затем «приём» или «выдача» и номер сообщения. Для каждого лотка номера независимы.",
     example:"0 запас 12\n100 приём 1\n100 выдача 1\n150 приём 1\n500 приём 2",
-    run(events){
+    run(events,pending){
       const [first,...rest]=events;
       fields(first.a,2);need(first.a[0]==="запас","Укажите начальный запас.");
+      // Commit intake and checkout together. A partial group keeps the prior balance.
+      if(pending)while(rest.at(-1)?.t===events.at(-1).t)rest.pop();
       const initial=int(first.a[1],0,9999),incoming=new Set(),outgoing=new Set();
       let replay=0;
       rest.forEach(({t,a},i)=>{
@@ -665,7 +667,7 @@
         channel.add(code);
         if(rest[i+1]?.t!==t)need(initial+incoming.size>=outgoing.size,"Для выдачи не хватает книг.");
       });
-      return result([initial,incoming.size,outgoing.size],"Остаток "+(initial+incoming.size-outgoing.size)+". Повторных сообщений "+replay+".");
+      return result([initial,incoming.size,outgoing.size],"Остаток "+(initial+incoming.size-outgoing.size)+". Повторных сообщений "+replay+"."+(pending?" Ожидаются остальные операции этой отметки времени.":""));
     },
     checks:[["0 запас 0\n10 выдача 1\n10 приём 1\n11 выдача 1",raw("0 1 1")],["0 запас 2\n1 приём 1\n1 приём 1",has("Остаток 3")],["0 запас 0\n1 выдача 1\n2 приём 1",null]]
   });

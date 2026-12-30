@@ -32,7 +32,10 @@ const {fixtures}=require('./device.cjs');
     if(i===22)data['/state'].profile='FireLamp Lite';
     window.states[i]=data;
    }
+   window.statusEvents=[];
    window.Native={
+    widgetStatus:(...args)=>statusEvents.push(args),
+    reportRoom:(...args)=>statusEvents.push(args),
     brightnessKeys:value=>window.hardware=value,lockEditor:value=>window.locked=value,pulse:i=>window.pulse=i,
     roomWidgets:()=>JSON.stringify(links),linkWidget:(n,key)=>{links.find(w=>w.slot===n).project=key;return true},
     pinRoom:(id,title)=>{window.pinned=[id,title];return true},takeRoom:()=>{const id=requested;window.requested='';return id},
@@ -48,7 +51,12 @@ const {fixtures}=require('./device.cjs');
        for(const key of ['on','bri','nl'])if(key in values&&!(key==='bri'&&window.ignoreLevel))state[key]=values[key];
        if(values.op==='show'){s['/state'].show12=7;s['/state'].showRGB=parseInt(values.color,16)}
       }
-      out={success:true};
+      if(values.op==='set'){
+       const info=s['/bridge/info'],c=info.controls[values.idx];
+       if(!c||values.id!==info.effect||c.value!==values.previous)status=409;
+       if(status===200)c.value=values.value;
+       out={controls:info.controls};
+      }else out={success:true};
      }
      setTimeout(()=>window.nativeResult(id,status,JSON.stringify(out||{})),0);
     }
@@ -81,6 +89,63 @@ const {fixtures}=require('./device.cjs');
   const names=()=>p.evaluate(()=>JSON.parse(localStorage['firelamp.v1']).projects.map(p=>p.name));
   const recorded=()=>p.evaluate(()=>writes.slice().sort((a,b)=>a.ip-b.ip));
   await on();assert.equal(await p.innerText('h1'),'Окно');
+  // A switch-on with a ceiling changes brightness too. A restore still respects the
+  // active ceiling until the user explicitly raises it.
+  await tap('nav:projects');await tap('groups');await choose('#filterFloor','1');await g('include');
+  await read();await choose('#groupOp','on');await fill('#ceiling',5);await send();
+  assert.deepEqual((await recorded()).map(x=>x.values.bri),[12,12]);
+  assert.deepEqual(await p.evaluate(()=>db.brightnessSnapshot?.map(x=>x.bri)),[200,100]);
+  assert.deepEqual(await p.evaluate(()=>statusEvents.slice(-2).map(x=>x[4])),[15,15]);
+  await g('undo');await wait('#groupOp');
+  assert.equal(await p.inputValue('#ceiling'),'5');
+  await fill('#ceiling',100);await send();
+  assert.deepEqual(await p.evaluate(()=>[21,22].map(i=>states[i]['/json/state'].bri)),[200,100]);
+  await g('back');await choose('#filterFloor','');await g('include');await read();
+  assert.match(await p.innerText('#groupPanel'),/Включено · 3 из 3/);
+  assert.match(await p.innerText('#groupPanel'),/Повтор адреса/);
+  assert.equal(await p.getAttribute('#minimum','max'),'3');
+  await g('back');await g('clear');await choose('#filterFloor','1');await g('include');
+  await read();await choose('#groupOp','copy');
+  const properties=()=>p.locator('#property option').evaluateAll(opts=>opts.map(o=>o.value));
+  assert.deepEqual(await properties(),['bri','sleep'],'Lite has no native effect controls');
+  await g('back');
+  // Both Pro lamps report controls even when there is no corresponding slider on the dashboard.
+  await p.evaluate(()=>{
+   writes=[];
+   for(const i of [21,22])Object.assign(states[i]['/state'],{show12:0,profile:'FireLamp Pro'});
+   states[22]['/bridge/info'].controls[0].value=9;
+   states[22]['/bridge/info'].controls[1].value=65;
+  });
+  await read();await choose('#groupOp','copy');
+  assert.deepEqual(await properties(),['bri','sleep','sx','ix']);
+  await choose('#property','sx');await send();
+  assert.match(await p.innerText('#groupPanel'),/Подтверждено/);
+  assert.deepEqual(await recorded(),[{ip:22,values:{op:'set',id:42,idx:0,previous:9,value:4}}]);
+  assert.deepEqual(await p.evaluate(()=>[states[22]['/json/state'].bri,states[22]['/bridge/info'].controls[1].value]),[100,65]);
+  await g('back');await read();await choose('#groupOp','copy');await choose('#source',id(2));await choose('#property','ix');
+  await g('review');await p.evaluate(()=>states[21]['/bridge/info'].controls[1].value=10);
+  await g('send');await wait('[data-action="group:back"]');
+  assert.match(await p.innerText('#groupPanel'),/HTTP 409/);
+  assert.equal(await p.evaluate(()=>states[21]['/bridge/info'].controls[1].value),10);
+  await g('back');await p.evaluate(()=>{states[22]['/bridge/info'].effect=states[22]['/state'].effect=99});
+  await read();await choose('#groupOp','copy');
+  assert.deepEqual(await properties(),['bri','sleep'],'different native effects cannot exchange parameters');
+  // Duplicate titles in one room must remain distinct for Voice Access.
+  await tap('close');await tap('nav:home');
+  await p.evaluate(()=>{
+   db.comfort={steps:true,step:5};current.widgets.push(widget('sx'),widget('ix'));save();refresh();
+  });
+  await p.waitForSelector('input[data-index="2"]');
+  await tap('edit');await tap('widget:2');await fill('#title','Скорость');await tap('saveWidget');await tap('edit');await on();
+  const voices=await p.locator('.slider input').evaluateAll(els=>els.map(el=>el.getAttribute('aria-label')));
+  assert.equal(new Set(voices).size,3);
+  assert.ok(voices.slice(1).every(x=>x.includes('Окно')));
+  assert.match(voices[2],/Масштаб/);
+  const steps=await p.locator('.slider [data-action^="comfort:"]').evaluateAll(els=>els.map(el=>el.getAttribute('aria-label')));
+  assert.equal(steps.length,6);assert.equal(new Set(steps).size,6);
+  assert.ok(steps.every(label=>label.includes('Окно')));
+  await p.evaluate(()=>{localStorage.removeItem('firelamp.v1');sessionStorage.removeItem('booted')});
+  await p.reload();await on();
   await tap('nav:settings');await tap('roomWidgets');await shot('widgets');await tap('assist:pin:'+id(3));
   assert.deepEqual(await p.evaluate(()=>pinned),[id(3),'Балкон']);await tap('close');
   await tap('support');await tap('assist:web');assert.match(await p.innerText('#assistPanel'),/test-build/);await tap('close');
@@ -183,7 +248,9 @@ const {fixtures}=require('./device.cjs');
   assert.match(await p.innerText('#tick'),/Пробный запуск/);assert.deepEqual(await recorded(),[]);
   await r('cancel');await p.evaluate(()=>{Date.prototype.toTimeString=window.clockText});await r('home');await r('record');await tap('level');await fill('#level',25);await tap('setLevel');await on();await tap('routine:finish');
   assert.match(await p.innerText('#routinePanel'),/Яркость 25%/);
+  await p.evaluate(()=>statusEvents=[]);
   await r('real');await r('execute');await done();
+  assert.deepEqual(await p.evaluate(()=>statusEvents.map(x=>x[4])),[15]);
   assert.match(await title(),/Готово/);assert.deepEqual((await recorded()).map(c=>c.values.bri),[64,64]);
   await r('editor');await r('home');await tap('close');
   // A grouped first switch-on must respect both limits and verify both values.

@@ -2,6 +2,16 @@
 window.FrameBook=(()=>{
  const black='#000000',clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
  const rgb=LampColor.rgb,hex=LampColor.hex;
+ // Full transparency travels with the pixel through transforms, linked copies and undo.
+ // The display and the lamp continue to receive ordinary RGB colours.
+ const hole='#00000000',rgbOnly=v=>v===hole?black:v,unlit=v=>v===black||v===hole;
+ function decodePixels(pixels){
+  return Array.from({length:pixels.length/4},(_,i)=>{
+   const k=4*i,alpha=pixels[k+3]/255;
+   if(!alpha)return hole;
+   return hex([pixels[k]*alpha,pixels[k+1]*alpha,pixels[k+2]*alpha]);
+  });
+ }
  const eq=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
  function shift(c,n,x,y){
   return c.map((_,i)=>c[((Math.floor(i/n)-y)%n+n)%n*n+((i%n-x)%n+n)%n]);
@@ -155,7 +165,7 @@ window.FrameBook=(()=>{
   function view(canvas,c,w=n,h=n){
    if(canvas.width!==w)canvas.width=w;if(canvas.height!==h)canvas.height=h;
    const g=canvas.getContext('2d');
-   c.forEach((v,i)=>{g.fillStyle=v;g.fillRect(i%w,Math.floor(i/w),1,1)});
+   c.forEach((v,i)=>{g.fillStyle=rgbOnly(v);g.fillRect(i%w,Math.floor(i/w),1,1)});
   }
   const both=(a,b)=>Array.from({length:n},(_,i)=>a.slice(i*n,i*n+n).concat(b.slice(i*n,i*n+n))).flat();
   let inversions=null,faultPage=0;
@@ -207,7 +217,7 @@ window.FrameBook=(()=>{
    const sources=[index,(index+len-1)%len,(index+1)%len];
    const show=$('ghost').checked&&len>1;
    function select(j){
-    lastColor=frames[j].c[at];$('ink').value=lastColor;
+    lastColor=rgbOnly(frames[j].c[at]);$('ink').value=lastColor;
     $('cursor').textContent='Кадр '+(j+1)+' · '+x+', '+y+' · '+lastColor+' · RGB332 '+pack(lastColor);
     Array.from(list.children).forEach((b,k)=>b.setAttribute('aria-pressed',sources[k]===j));
    }
@@ -215,14 +225,14 @@ window.FrameBook=(()=>{
     list.hidden=false;
     sources.slice(0,Math.min(len,3)).forEach((j,k)=>{
      const b=document.createElement('button'),v=frames[j].c[at];
-     b.textContent=labels[k]+' · '+(j+1)+' · '+v;b.style.borderBottom='5px solid '+v;
+     b.textContent=labels[k]+' · '+(j+1)+' · '+(v===hole?'прозрачно':v);b.style.borderBottom='5px solid '+v;
      b.onclick=()=>select(j);list.append(b);
     });
    }
    let source=index;
-   if(show&&now().c[at]===black){
-    if(frames[sources[2]].c[at]!==black)source=sources[2];
-    else if(frames[sources[1]].c[at]!==black)source=sources[1];
+   if(show&&unlit(now().c[at])){
+    if(!unlit(frames[sources[2]].c[at]))source=sources[2];
+    else if(!unlit(frames[sources[1]].c[at]))source=sources[1];
    }
    select(source);
   }
@@ -243,13 +253,20 @@ window.FrameBook=(()=>{
    $('flashAlert').hidden=!flash;
    $('flashAlert').textContent=flash?'Возможны резкие вспышки. Для статичного просмотра выбирайте отдельные кадры.':'';
    $('playBook').textContent=play?'Стоп':flash?'Запустить с мерцанием':'Смотреть';
+   const cap=Math.min(64,Math.floor(3840/n/n));
    $('frames').replaceChildren(...frames.map((f,i)=>{
     const a=document.createElement('button');a.textContent=(i+1)+(f.lock?' •':'');
+    const fits=i<cap;
+    a.dataset.fit=fits?'yes':'no';
+    a.title='Кадр '+(i+1)+(fits?' · входит в цикл':' · за пределом цикла');
+    a.setAttribute('aria-label',a.title+(f.lock?' · пауза закреплена':''));
+    a.style.borderBottom='3px solid '+(fits?'#41c9b0':'#ffb060');
+    if(!fits)a.textContent+=' !';
     a.setAttribute('aria-pressed',i===index);a.onclick=()=>{index=i;play=false;refresh()};return a;
    }));
    $('undoFrame').disabled=!undo.length;
-   const cap=Math.min(64,Math.floor(3840/n/n));
-   $('budget').textContent=frames.length+' кадров · '+total()+' мс. Автономно до '+cap+' кадров '+n+' × '+n+'.';
+   $('budget').textContent=frames.length+' кадров · '+total()+' мс. Автономно до '+cap+' кадров '+n+' × '+n+'.'+
+    (frames.length>cap?' За пределом цикла (!) — '+(frames.length-cap)+'.':'');
    $('reel').disabled=!send||frames.length>cap;
    view($('rounded'),both(f.c,f.c.map(v=>unpack(pack(v)))),2*n,n);
    $('repeat').hidden=!$('wrap').checked;if(!$('repeat').hidden)view($('repeat'),both(f.c,f.c),2*n,n);
@@ -257,16 +274,17 @@ window.FrameBook=(()=>{
   function image(time,overlays=true){
    if(play){
     let t=(time-origin)%total();if(t<0)t+=total();
-    return (frames.find(f=>(t-=f.ms)<0)||now()).c;
+    return (frames.find(f=>(t-=f.ms)<0)||now()).c.map(rgbOnly);
    }
-   const c=copy(now().c);
+   const c=now().c.map(rgbOnly);
    if(!overlays)return c;
    const prev=frames[(index+frames.length-1)%frames.length].c,next=frames[(index+1)%frames.length].c;
    const ghost=$('ghost').checked,fault=$('fault').checked,blink=$('blink').checked;
    if(blink&&!inversions)inversions=blinkMap();
    for(let i=0;i<n*n;i++){
     if(ghost&&c[i]===black){
-     if(prev[i]!==black)c[i]='#1d6675';if(next[i]!==black)c[i]=prev[i]===black?'#903973':'#85559f';
+     if(!unlit(prev[i]))c[i]='#1d6675';
+     if(!unlit(next[i]))c[i]=unlit(prev[i])?'#903973':'#85559f';
     }
     if(fault&&single(index,i))c[i]='#ff0022';
     if(blink&&inversions[i])c[i]='#ffe544';
@@ -326,7 +344,7 @@ window.FrameBook=(()=>{
    }else if(brush==='stamp'){
     if(!stamp)return say('Сначала запомните штамп');
     const holes=$('stampHoles').checked;
-    stamp.forEach(([a,b,v])=>{if(!holes||v!==black)put(x+a,y+b,v)});
+    stamp.forEach(([a,b,v])=>{if(v!==hole&&(!holes||v!==black))put(x+a,y+b,v)});
    }else if(brush==='pen'){
     const q=Math.atan2(e.tiltY||0,e.tiltX||0);
     for(let k=-2;k<=2;k++)put(x+Math.round(k*Math.cos(q)),y+Math.round(k*Math.sin(q)),ink);
@@ -351,7 +369,7 @@ window.FrameBook=(()=>{
   repeat.onpointerdown=e=>{repeat.setPointerCapture(e.pointerId);repeatPen(e,true)};
   repeat.onpointermove=e=>{if(drag)repeatPen(e,false)};repeat.onpointerup=repeat.onpointercancel=end;
   $('deselect').onclick=()=>area=null;
-  $('mask').onclick=()=>{mask=now().c.map(c=>c!==black);say('Маска зафиксирована')};
+  $('mask').onclick=()=>{mask=now().c.map(c=>!unlit(c));say('Маска зафиксирована')};
   $('unmask').onclick=()=>{mask=null;say('Маска снята')};
   $('pickStamp').onclick=()=>{
    stamp=[];const [x,y]=bounds();each((i,a,b)=>stamp.push([a-x,b-y,now().c[i]]));
@@ -360,11 +378,12 @@ window.FrameBook=(()=>{
   edit('outline',()=>{
    const old=copy(now().c);
    each((i,x,y)=>{
-    if(old[i]===black&&((x&&old[i-1]!==black)||(x<n-1&&old[i+1]!==black)||(y&&old[i-n]!==black)||(y<n-1&&old[i+n]!==black)))now().c[i]=$('ink').value;
+    const edge=(x&&!unlit(old[i-1]))||(x<n-1&&!unlit(old[i+1]))||(y&&!unlit(old[i-n]))||(y<n-1&&!unlit(old[i+n]));
+    if(unlit(old[i])&&edge)now().c[i]=$('ink').value;
    });area=null;
   });
   function transform(source,fn){
-   const out=copy(source);each(i=>out[i]=black);
+   const out=copy(source),clear=source.includes(hole)?hole:black;each(i=>out[i]=clear);
    each((i,x,y)=>{
     const [a,b]=fn(x,y).map(Math.round);
     if(a>=0&&a<n&&b>=0&&b<n)out[b*n+a]=source[i];
@@ -386,14 +405,15 @@ window.FrameBook=(()=>{
   });
   edit('steady',()=>{
    const ref=now().c;
-   for(let f of frames){
-    let best=Infinity,stable=f.c;
+   for(const source of new Set(frames.map(f=>f.c))){
+    if(source===ref)continue;
+    let best=Infinity,stable=source;
     for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++){
-     const test=shift(f.c,n,i,j);let error=Math.abs(i)+Math.abs(j);
+     const test=shift(source,n,i,j);let error=Math.abs(i)+Math.abs(j);
      each(k=>{if(ref[k]!==test[k])error+=10});
      if(error<best){best=error;stable=test}
     }
-    f.c=stable;
+    source.splice(0,n*n,...stable);
    }area=null;
   });
   edit('replace',()=>{
@@ -401,6 +421,7 @@ window.FrameBook=(()=>{
    const angle=c=>{const [,a,b]=LampColor.lab(rgb(c));return Math.atan2(b,a)*180/Math.PI};
    const start=angle(lastColor),target=$('ink').value,range=num('radius');
    for(const c of new Set(frames.map(f=>f.c)))c.forEach((v,i)=>{
+    if(v===hole)return;
     const d=Math.abs(start-angle(v));
     if((!mask||mask[i])&&(v===lastColor||(v!==black&&Math.min(d,360-d)<=range)))c[i]=target;
    });
@@ -413,9 +434,13 @@ window.FrameBook=(()=>{
    frames=frames.filter((f,i)=>keep.has(i));index=0;
   });
   $('hist').onclick=()=>{
-   const freq=new Map();
-   for(const frame of frames)for(const c of frame.c)freq.set(c,(freq.get(c)||0)+frame.ms);
-   $('histOut').textContent=[...freq].sort((a,b)=>b[1]-a[1]).slice(0,10).map(([c,t])=>c+' '+(100*t/(n*n*total())).toFixed(1)+'%').join(' · ');
+   const freq=new Map();let visible=0;
+   for(const frame of frames)for(const c of frame.c){
+    if(c===hole)continue;
+    visible+=frame.ms;freq.set(c,(freq.get(c)||0)+frame.ms);
+   }
+   $('histOut').textContent=visible?[...freq].sort((a,b)=>b[1]-a[1]).slice(0,10)
+    .map(([c,t])=>c+' '+(100*t/visible).toFixed(1)+'%').join(' · '):'Нет видимых точек';
   };
   $('reel').onclick=async()=>{
    try{
@@ -524,11 +549,11 @@ window.FrameBook=(()=>{
     const tmp=document.createElement('canvas');tmp.width=tmp.height=n;
     const g=tmp.getContext('2d',{willReadFrequently:true}),pending=[];
     for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
-     g.fillStyle=black;g.fillRect(0,0,n,n);
+     g.clearRect(0,0,n,n);
      const tw=fit?n*w/Math.max(w,h):n,th=fit?n*h/Math.max(w,h):n;
      g.drawImage(im,left+pad+i*(w+gap),top+pad+j*(h+gap),w,h,(n-tw)/2,(n-th)/2,tw,th);
      const pix=g.getImageData(0,0,n,n).data;
-     pending.push(empty().map((_,k)=>hex(Array.from(pix.slice(4*k,4*k+3)))));
+     pending.push(decodePixels(pix));
     }
     backup();pending.forEach(insert);
     lastCrop=crop;descriptor={reduce,dimensions:im.width+' × '+im.height};
@@ -540,7 +565,7 @@ window.FrameBook=(()=>{
     refresh();say('Добавлено кадров '+(rows*cols));
    }catch(e){say(e.message)}finally{im?.close()}
   };
-  edit('binary',()=>apply(now().c.map(v=>rgb(v).reduce((a,b)=>a+b)>3*num('threshold')?$('ink').value:black)));
+  edit('binary',()=>apply(now().c.map(v=>v===hole?hole:rgb(v).reduce((a,b)=>a+b)>3*num('threshold')?$('ink').value:black)));
   $('contact').onclick=()=>{
    const sheet=document.createElement('canvas');sheet.width=4*144;sheet.height=158*Math.ceil(frames.length/4);
    const g=sheet.getContext('2d');g.fillStyle='#0a1724';g.fillRect(0,0,sheet.width,sheet.height);g.imageSmoothingEnabled=false;
@@ -551,14 +576,23 @@ window.FrameBook=(()=>{
    $('sheetOutput').replaceChildren(sheet);saveFile('FireLamp.png',sheet.toDataURL('image/png'));
   };
   refresh();
-  return {touch,end,image,all:()=>frames,preview:()=>now().c,load(list){
-   backup();frames=list;area=mask=drag=null;index=0;play=false;refresh();
+  function all(){
+   return frames.map(f=>f.c.includes(hole)?{...f,c:f.c.map(rgbOnly),
+    transparent:f.c.map(v=>v===hole?'1':'0').join('')}:f);
+  }
+  return {touch,end,image,all,preview:()=>now().c.map(rgbOnly),load(list){
+   backup();
+   frames=list.map(({transparent,...f})=>{
+    if(transparent)f.c=f.c.map((v,i)=>transparent[i]==='1'?hole:v);
+    return f;
+   });
+   area=mask=drag=null;index=0;play=false;refresh();
   }};
  }
  return {markup,mount,shift,fill,pack,unpack,resize,duration,collapse};
 })();
 
-// Library entries contain plain RGB and timing only. Never evaluate a file or
+// Frames carry RGB, timing and an optional transparency mask. Never evaluate a file or
 // forward it to a lamp while it is being previewed or imported.
 window.LampGallery=(()=>{
  const markup=`
@@ -569,31 +603,46 @@ window.LampGallery=(()=>{
  <div class="row"><label><input id="publish" type="checkbox"> Публичный показ</label><label><input id="remix" type="checkbox"> Изменение</label>
  <label><input type="checkbox" id="personal" checked> Личное</label></div>
  <div class="row"><label>Обложка · кадр <input id="coverFrame" type="number" min="1" value="1" max="64"></label><button id="archive" class="go">Сохранить версию</button></div>
- <div class="row"><input id="tagSearch" placeholder="Поиск по тегам">
+ <div class="row">
+ <select id="albumSize" aria-label="Альбом по размеру матрицы"><option value="">Все размеры</option>
+ <option value="8">8 × 8</option><option value="16">16 × 16</option><option value="24">24 × 24</option><option value="32">32 × 32</option></select>
+ <select id="importBatch" aria-label="Дата и источник импорта"><option value="">Все поступления</option></select>
+ <input id="tagSearch" aria-label="Поиск по тегам, автору или названию" placeholder="Теги, автор, название">
  <select id="silhouette" aria-label="Форма рисунка"><option>Все формы</option><option>Горизонтальные</option><option>Вертикальные</option><option>Квадратные</option></select>
  <select aria-label="Условия" id="rights"><option>Все</option><option>Публичные</option><option>Для правок</option><option>Корзина · 7 дней</option></select>
  <select id="sortBy" aria-label="Сортировка"><option>Новые</option><option>Источник</option><option>Близкие к образцу</option></select></div>
- <output id="artUsage"></output><div id="artList"></div>
+ <small>Укажите несколько тегов через запятую. В списке останутся работы со всеми этими тегами.</small>
+ <p><output id="artUsage"></output></p>
+ <button id="clearTrash" hidden>Удалить видимые из корзины</button>
+ <div id="trashCheck" hidden><p id="trashCount"></p>
+ <div class="row"><button id="keepTrash">Отмена</button><button id="purgeNow">Удалить навсегда</button></div></div>
+ <output id="freedSpace" role="status"></output>
+ <div id="artList" style="overflow-wrap:anywhere"></div>
  <div class="row"><button id="bundle">Сохранить подборку</button><button id="share">Поделиться JSON</button><button id="poster">Лист миниатюр PNG</button></div>
  <details><summary>Открыть подборку</summary>
  <input id="incoming" type="file" multiple accept=".json,application/json">
  <textarea id="pasted" placeholder="Можно вставить JSON"></textarea>
  <button id="inspect">Проверить без импорта</button><div id="candidates"></div>
- <button id="acceptArt" hidden>Добавить выбранные</button><p id="report"></p></details>`;
+ <button id="acceptArt" hidden>Добавить выбранные</button><p id="report" role="status" style="overflow-wrap:anywhere"></p></details>`;
  const clean=(v,n=120)=>typeof v==='string'?v.slice(0,n):'';
  const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
  function parse(v){
   if(!v||![8,16,24,32].includes(v.n)||!Array.isArray(v.frames)||!v.frames.length||v.frames.length>64)throw Error('Размер или количество кадров');
   const frames=v.frames.map(f=>{
    if(typeof f?.rgb!=='string'||f.rgb.length!==v.n*v.n*6||!/^[\da-f]+$/i.test(f.rgb)||!Number.isInteger(f.ms)||f.ms<20||f.ms>60000)throw Error('Повреждённый кадр');
-   return {rgb:f.rgb.toLowerCase(),ms:f.ms,lock:f.lock===true};
+   const frame={rgb:f.rgb.toLowerCase(),ms:f.ms,lock:f.lock===true};
+   if(f.transparent!==undefined){
+    if(typeof f.transparent!=='string'||f.transparent.length!==v.n*v.n||/[^01]/.test(f.transparent))throw Error('Повреждена маска прозрачности');
+    if(f.transparent.includes('1'))frame.transparent=f.transparent;
+   }
+   return frame;
   });
   const personal=v.personal!==false;
   return {title:clean(v.title,52)||'Без имени',author:clean(v.author,48),origin:clean(v.origin),license:clean(v.license,100),
     tags:clean(v.tags),publish:!personal&&v.publish===true,remix:v.remix===true,personal,
     cover:Number.isInteger(v.cover)&&v.cover>=0&&v.cover<frames.length?v.cover:0,frames,n:v.n};
  }
- function unique(a,b){return a.n!==b.n||a.frames.length!==b.frames.length||a.frames.some((f,i)=>f.rgb!==b.frames[i].rgb||f.ms!==b.frames[i].ms)}
+ function unique(a,b){return a.n!==b.n||a.frames.length!==b.frames.length||a.frames.some((f,i)=>f.rgb!==b.frames[i].rgb||f.ms!==b.frames[i].ms||f.transparent!==b.frames[i].transparent)}
  function encode(type,source){
   const data=new TextEncoder().encode(source);if(data.length>2097152)throw Error('Подборка больше 2 МиБ');
   let text='';for(let i=0;i<data.length;i+=4096)text+=String.fromCharCode(...data.subarray(i,i+4096));
@@ -616,13 +665,19 @@ window.LampGallery=(()=>{
   const store='firelamp.clips.v1',targets=['author','origin','tags','license'];
   const uid=()=>Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
   const bytes=v=>new TextEncoder().encode(JSON.stringify(v)).length;
-  let stored,clips=[],selection=[],pending=[],loaded='',focus=null;
+  let stored,clips=[],selection=[],pending=[],loaded='',focus=null,sourceSize=0;
+  let importRevision=0,purge=null;
+  const storageSize=()=>new TextEncoder().encode(stored||'').length;
+  const kib=n=>(n/1024).toFixed(1)+' КиБ';
   try{
    stored=localStorage.getItem(store);
    const decoded=JSON.parse(stored||'[]');
    for(const v of decoded)try{
     if(v.deleted&&Date.now()-v.deleted>7*86400000)continue;
-    clips.push({...parse(v),id:clean(v.id)||uid(),saved:Number(v.saved)||0,deleted:Number(v.deleted)||0,last:clean(v.last)});
+    const item={...parse(v),id:clean(v.id)||uid(),saved:Number(v.saved)||0,deleted:Number(v.deleted)||0,last:clean(v.last)};
+    // Batch metadata stays on this device. parse() strips it from exports and incoming files.
+    if(clean(v.batchId))Object.assign(item,{batchId:clean(v.batchId),filename:clean(v.filename)});
+    clips.push(item);
    }catch{}
   }catch{}
   function commit(next){
@@ -632,6 +687,7 @@ window.LampGallery=(()=>{
    if(localStorage.getItem(store)!==stored)throw Error('Альбом изменился в другой вкладке. Экспортируйте текущую работу и откройте мастерскую заново.');
    const text=JSON.stringify(next);
    localStorage.setItem(store,text);stored=text;clips=next;
+   $('freedSpace').textContent='';
   }
   function guard(fn){return ()=>{try{fn()}catch(e){say(e.message)}}}
   function button(el,label,fn){
@@ -641,16 +697,19 @@ window.LampGallery=(()=>{
    const fields=Object.fromEntries(targets.map(k=>[k,$(k).value]));
    return {id:uid(),saved:Date.now(),...parse({...fields,n:+$('size').value,title:$('artName').value,cover:+$('coverFrame').value-1,
     publish:$('publish').checked,remix:$('remix').checked,personal:$('personal').checked,
-    frames:book.all().map(f=>({rgb:f.c.join('').replaceAll('#',''),ms:f.ms,lock:f.lock}))})};
+    frames:book.all().map(f=>({rgb:f.c.join('').replaceAll('#',''),ms:f.ms,lock:f.lock,transparent:f.transparent}))})};
   }
   function read(v){
    const target=+$('size').value;
-   book.load(v.frames.map(f=>({ms:f.ms,lock:f.lock,c:FrameBook.resize(f.rgb.match(/.{6}/g).map(x=>'#'+x),v.n,target)})));
-   loaded=v.id;$('artName').value=v.title+' · вариант';
+   book.load(v.frames.map(f=>({ms:f.ms,lock:f.lock,
+    c:FrameBook.resize(f.rgb.match(/.{6}/g).map(x=>'#'+x),v.n,target),
+    transparent:f.transparent?FrameBook.resize([...f.transparent],v.n,target).join(''):undefined})));
+   loaded=v.id;sourceSize=v.n;$('artName').value=v.title+' · вариант';
    for(const k of targets)$(k).value=v[k];
    for(const k of ['publish','personal','remix'])$(k).checked=v[k];
    $('coverFrame').value=v.cover+1;
-   $('tab-editor').click();say('Открыта копия '+v.n+' × '+v.n+' → '+target+' × '+target);
+   $('tab-editor').click();say('Открыта копия '+v.n+' × '+v.n+' → '+target+' × '+target+
+    (target!==v.n?'. Сохраните версию в альбом нового размера. Оригинал останется.':''));
   }
   function distance(v,w){
    const map=t=>FrameBook.resize(t.frames[t.cover].rgb.match(/.{6}/g).map(c=>'#'+c),t.n,6);
@@ -667,22 +726,62 @@ window.LampGallery=(()=>{
    }
    return r-l>b-t?1:r-l<b-t?2:3;
   }
+  function listImports(){
+   const groups=new Map(),select=$('importBatch'),previous=select.value;
+   for(const clip of clips){
+    if(!clip.batchId)continue;
+    if(!groups.has(clip.batchId))groups.set(clip.batchId,{time:clip.saved,files:new Set()});
+    groups.get(clip.batchId).files.add(clip.filename);
+   }
+   select.replaceChildren(new Option('Все поступления',''));
+   for(const [id,{time,files}] of [...groups].sort((a,b)=>b[1].time-a[1].time)){
+    const label=new Date(time).toLocaleString('ru-RU')+' · '+[...files].join(', ');
+    const option=new Option(label,id);option.title=label;select.add(option);
+   }
+   if(groups.has(previous))select.value=previous;
+   select.hidden=!groups.size;
+  }
+  function cancelPurge(){
+   purge=null;$('trashCheck').hidden=true;
+   $('clearTrash').hidden=$('rights').selectedIndex!==3||!selection.length;
+  }
+  $('keepTrash').onclick=cancelPurge;
+  $('clearTrash').onclick=()=>{
+   if($('rights').selectedIndex!==3||!selection.length)return;
+   purge=new Set(selection.filter(v=>v.deleted));
+   $('trashCount').textContent='Удалить без возможности восстановления? В фильтре '+purge.size+' работ, '+kib(bytes([...purge]))+'.';
+   $('clearTrash').hidden=true;$('trashCheck').hidden=false;
+  };
+  $('purgeNow').onclick=guard(()=>{
+   if(!purge||!purge.size)return;
+   const before=storageSize(),count=purge.size;
+   commit(clips.filter(v=>!purge.has(v)));refresh();
+   $('freedSpace').textContent='Удалено работ — '+count+'. Освобождено '+(before-storageSize())+' байт в JSON альбома.';
+  });
   function refresh(){
    const host=$('artList'),rights=$('rights').selectedIndex,q=$('tagSearch').value.trim().toLowerCase();
+   const tagMode=q.includes(',');
+   const terms=(tagMode?q.split(',').map(t=>t.trim()):q.split(/\s+/)).filter(Boolean),size=+$('albumSize').value;
+   listImports();const batch=$('importBatch').value;
    host.replaceChildren();
    const tags=new Set(clips.flatMap(v=>v.tags.split(',').map(s=>s.trim()).filter(Boolean)));
    $('tagOptions').replaceChildren(...[...tags].map(t=>new Option(t,t)));
-   selection=clips.filter(v=>(v.tags+' '+v.title+' '+v.author).toLowerCase().includes(q)&&
+   selection=clips.filter(v=>(!size||v.n===size)&&(!batch||v.batchId===batch)&&
+    (tagMode?terms.every(t=>v.tags.toLowerCase().split(',').some(s=>s.trim()===t)):
+     terms.every(t=>(v.tags+' '+v.title+' '+v.author).toLowerCase().includes(t)))&&
     (!$('silhouette').selectedIndex||shape(v)===$('silhouette').selectedIndex)&&
     (rights===3?!!v.deleted:!v.deleted&&(!rights||(rights===1?v.publish:v.remix))));
    if($('sortBy').selectedIndex===1)selection.sort((a,b)=>a.origin.localeCompare(b.origin));
    else if($('sortBy').selectedIndex===2&&focus)selection.sort((a,b)=>distance(a,focus)-distance(b,focus));
    else selection.sort((a,b)=>b.saved-a.saved);
-   $('artUsage').textContent=selection.length+' работ · '+(bytes(selection)/1024).toFixed(1)+' КиБ · личные работы исключены из обмена';
+   cancelPurge();
+   const trash=clips.filter(v=>v.deleted);
+   $('artUsage').textContent='Видно работ — '+selection.length+' · '+kib(selection.length?bytes(selection):0)+
+    '. Весь альбом — '+kib(storageSize())+' из 2 МБ. Корзина — '+kib(trash.length?bytes(trash):0)+'. Личные работы исключены из обмена.';
    for(const v of selection){
     const line=document.createElement('div');line.className='row';line.append(cover(v));
     const title=document.createElement('span');
-    title.textContent=[v.title,v.n+' × '+v.n,v.frames.length+' к.',v.author,v.origin,v.license,v.tags,v.personal?'личное':'',new Date(v.saved).toLocaleDateString('ru-RU'),v.last].filter(Boolean).join(' · ');
+    title.textContent=[v.title,v.n+' × '+v.n,v.frames.length+' к.',v.author,v.origin,v.license,v.tags,v.filename,v.personal?'личное':'',new Date(v.saved).toLocaleDateString('ru-RU'),v.last].filter(Boolean).join(' · ');
     line.append(title);
     if(!v.deleted){
      button(line,'Открыть копию',()=>read(v));
@@ -698,8 +797,13 @@ window.LampGallery=(()=>{
     host.append(line);
    }
   }
-  $('archive').onclick=guard(()=>{const item=build();commit([item,...clips]);loaded=item.id;refresh();say('Версия сохранена на этом устройстве')});
-  $('silhouette').onchange=$('rights').onchange=$('sortBy').onchange=$('tagSearch').oninput=refresh;
+  $('archive').onclick=guard(()=>{
+   const item=build();commit([item,...clips]);loaded=item.id;
+   if(sourceSize&&sourceSize!==item.n||$('albumSize').value)$('albumSize').value=String(item.n);
+   sourceSize=item.n;$('importBatch').value='';refresh();
+   say('Версия сохранена · альбом '+item.n+' × '+item.n);
+  });
+  $('albumSize').onchange=$('importBatch').onchange=$('silhouette').onchange=$('rights').onchange=$('sortBy').onchange=$('tagSearch').oninput=refresh;
   function shareable(){
    const list=selection.filter(v=>!v.deleted&&!v.personal&&v.publish);
    if(!list.length)throw Error('Нет работ с разрешённым показом. Снимите «Личное» только для своих публичных работ.');
@@ -717,42 +821,78 @@ window.LampGallery=(()=>{
    const ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=false;ctx.fillStyle='#091725';ctx.fillRect(0,0,720,canvas.height);
    list.forEach((v,i)=>{
     const x=i%4*180+12,y=Math.floor(i/4)*168+6;
-    ctx.drawImage(cover(v),x,y,130,130);ctx.font='14px sans-serif';ctx.fillStyle='white';ctx.fillText(v.title,x,y+149,154);
+    ctx.drawImage(cover(v),x,y,130,130);
+    ctx.fillStyle='#69ffcc';ctx.font='bold 16px sans-serif';ctx.fillText(String(i+1),x+135,y+18,26);
+    ctx.font='14px sans-serif';ctx.fillStyle='white';ctx.fillText(v.title,x,y+149,154);
    });
    saveFile('FireLamp.png',canvas.toDataURL());
   });
+  function clearImport(){
+   pending=[];$('acceptArt').hidden=true;$('candidates').replaceChildren();$('report').textContent='';
+   return ++importRevision;
+  }
   function inspect(sources){
-   const host=$('candidates');host.replaceChildren();pending=[];const issues=[];
+   const host=$('candidates'),issues=[];
    for(const [filename,text] of sources){
     try{
-     if(text.length>2100000)throw Error();
+     if(typeof text!=='string'||text.length>2100000||new TextEncoder().encode(text).length>2097152)throw Error();
      const list=JSON.parse(text).clips;
      if(!Array.isArray(list)||list.length>96||!list.length)throw Error();
      list.forEach((row,i)=>{
       try{
        const v=parse(row),name=filename+' · '+v.title;
-       if(clips.some(c=>!unique(v,c))||pending.some(p=>!unique(p.v,v))){issues.push(name+' (повтор)');return}
+       const existing=clips.find(c=>!unique(v,c));
+       if(existing){
+        issues.push(name+' (повтор)');
+        const line=document.createElement('div');line.className='row';
+        line.append(document.createTextNode(name));
+        button(line,(existing.deleted?'Показать в корзине · ':'Открыть копию · ')+existing.title,()=>{
+         const current=clips.find(c=>c.id===existing.id);
+         if(!current)throw Error('Проверьте подборку заново');
+         if(!current.deleted)return read(current);
+         $('rights').selectedIndex=3;$('albumSize').value='';$('importBatch').value='';
+         $('silhouette').selectedIndex=0;$('tagSearch').value=current.title.replace(/,/g,' ');refresh();
+        });
+        host.append(line);return;
+       }
+       if(pending.some(p=>!unique(p.v,v))){issues.push(name+' (повтор в подборке)');return}
        const label=document.createElement('label'),input=document.createElement('input');
        label.className='row';input.type='checkbox';label.append(input,cover(v),document.createTextNode(name));
-       host.append(label);pending.push({v,input});
+       host.append(label);pending.push({v,input,filename});
       }catch{issues.push(filename+' № '+(i+1)+' (повреждён)')}
      });
     }catch{issues.push(filename+' (неверный файл)')}
    }
    $('report').textContent=issues.join(' · ');$('acceptArt').hidden=!pending.length;
   }
-  $('inspect').onclick=()=>inspect([['JSON',$('pasted').value]]);
+  $('pasted').oninput=clearImport;
+  $('inspect').onclick=()=>{clearImport();inspect([['JSON',$('pasted').value]])};
   $('incoming').onchange=async()=>{
-   try{
-    const files=[...$('incoming').files];if(files.length>10||files.reduce((a,f)=>a+f.size,0)>2100000)throw Error('Не более 10 файлов общим объёмом до 2 МиБ');
-    const src=await Promise.all(files.map(async f=>[f.name,await f.text()]));inspect(src);
-   }catch(e){say(e.message)}
+   const revision=clearImport(),files=[...$('incoming').files];
+   $('incoming').value=''; // Allow choosing a corrected file with the same name.
+   if(!files.length)return;
+   if(files.length>10||files.reduce((a,f)=>a+f.size,0)>2097152){
+    const message='Не более 10 файлов общим объёмом до 2 МиБ. '+files.slice(0,10).map(f=>f.name).join(', ');
+    $('report').textContent=message;say(message);return;
+   }
+   $('report').textContent='Проверяем файлы…';
+   const sources=await Promise.all(files.map(async f=>{
+    try{return [clean(f.name),await f.text()]}catch{return [clean(f.name),null]}
+   }));
+   if(revision===importRevision)inspect(sources);
   };
   $('acceptArt').onclick=guard(()=>{
-   const added=pending.filter(x=>x.input.checked).map(x=>({...x.v,id:uid(),saved:Date.now()}));
-   commit([...added,...clips]);refresh();
-   $('report').textContent+=' '+pending.map(x=>x.v.title+(x.input.checked?' (добавлено)':' (пропуск)')).join(' · ');
-   pending=[];$('acceptArt').hidden=true;$('candidates').replaceChildren();
+   if(!pending.length)return;
+   const batchId=uid(),saved=Date.now(),added=[],results=[];
+   for(const {v,input,filename} of pending){
+    const duplicate=clips.some(c=>!unique(v,c));
+    const add=input.checked&&!duplicate;
+    if(add)added.push({...v,id:uid(),saved,batchId,filename});
+    results.push(filename+' · '+v.title+(duplicate?' (повтор)':add?' (добавлено)':' (пропуск)'));
+   }
+   if(added.length){commit([...added,...clips]);$('importBatch').value='';refresh()}
+   const report=[$('report').textContent,...results].filter(Boolean).join(' · ');
+   clearImport();$('report').textContent=report;
   });
   return {refresh,hasPrivate:()=>clips.some(item=>item.personal),shown(){
    if(!loaded)return;

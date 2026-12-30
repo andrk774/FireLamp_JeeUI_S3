@@ -97,7 +97,7 @@ window.openWorkshop=function(project,request){
  const mk=()=>{const c=document.createElement('canvas');c.width=c.height=128;return c.getContext('2d',{willReadFrequently:true})};
  const left=mk(),right=mk(),leftScene=LampMotion.create(left),rightScene=LampMotion.create(right);
  const sign=LampSigns.mount($,left,say),games=window.LampGames?.mount($,left,say);
- let revision=0,recordShow=false,releasing=null,raw=[],latest=[],live=false,sending=null,sent=0,wasSent=false,recording=false,began=0,mode='motion';
+ let revision=0,recordShow=false,releasing=null,raw=[],latest=[],live=false,sending=null,sent=0,wasSent=false,recording=false,began=0,replayMs=0,mode='motion';
 
  function saveFile(name,data){
   if(window.Native?.studioFile){
@@ -212,13 +212,20 @@ window.openWorkshop=function(project,request){
  main.onpointermove=e=>{if(main.hasPointerCapture(e.pointerId))pos(e,false)};
  main.onpointerup=main.onpointercancel=()=>{pointer.down=false;if(screen==='editor')book.end();if(screen==='games')games?.end()};
  $('track').onclick=()=>{
-  if(!recording){replay=[];began=performance.now()}
+  const now=performance.now();
+  if(!recording)replay=[];
+  else if(replay.length)replayMs=Math.max(now-began,replay[replay.length-1][0]+250);
+  began=now;
   recording=!recording;$('track').textContent=recording?'Завершить запись':'Записать движение';
   if(!recording)say('Точек в траектории '+replay.length);
  };
  function trace(ctx,now){
   if(recording||!replay.length)return;
-  const [dt,x,y]=replay.find(q=>q[0]>=((now-began)%(replay[replay.length-1][0]+250)))||replay[replay.length-1];
+  const at=(now-began)%replayMs;
+  let i=replay.length-1;
+  while(i>=0&&replay[i][0]>at)i--;
+  if(i<0)return;
+  const [,x,y]=replay[i];
   ctx.fillStyle='#fffbd7';ctx.beginPath();ctx.arc(x*100,y*100,5,0,2*Math.PI);ctx.fill();
  }
  const scale=t=>Math.pow(t,2**((+$('ease').value-50)/25));
@@ -257,7 +264,9 @@ window.openWorkshop=function(project,request){
  $('loop').onclick=()=>{
   const a=Math.floor(+$('from').value)-1,b=Math.floor(+$('to').value),n=Math.floor(+$('times').value);
   if(a<0||b>row.length||a>=b||n<1||n>6||row.length+(b-a)*(n-1)>24)return say('Проверьте диапазон и лимит 24 номеров');
-  row.splice(b,0,...Array(n-1).fill(row.slice(a,b)).flat());queue();
+  const block=row.slice(a,b);
+  const copies=Array.from({length:n-1},()=>block.map(r=>({...r})));
+  row.splice(b,0,...copies.flat());queue();
  };
  $('breaks').onclick=()=>{
   const n=Math.min(24,Math.max(1,Math.floor(+$('every').value)));
@@ -353,7 +362,8 @@ window.openWorkshop=function(project,request){
   if(mode==='peaks'){
    peak=(1+Math.sin(Math.PI*time/2))*.5;other=1-peak;
   }
-  const first=track(Math.max(a,0),leader);
+  // In dialogue mode, silencing A must not rewind B or the queue.
+  const first=track(time,leader);
   if(mode==='single')return {...first,description:''};
   const second=mode==='canon'?track(Math.max(0,b),echo):first;
   const px=new Uint8ClampedArray(n*n*4);

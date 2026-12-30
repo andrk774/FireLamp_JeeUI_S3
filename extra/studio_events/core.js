@@ -41,7 +41,8 @@ function evaluate(id,log,count){
   need(m,"Для этого проекта нет сценария.");
   const n=count===undefined?events.length:int(count,1,events.length);
   const t=events[n-1].t;
-  const result=m.run(events.slice(0,n));
+  // While stepping, tell the model if the current timestamp is still incomplete.
+  const result=m.run(events.slice(0,n),events[n]?.t===t);
   need(typeof result?.raw==="string"&&result.raw.trim()&&typeof result.note==="string"&&result.note.trim(),
     "Недостаточно данных для результата.");
   return {...result,count:n,total:events.length,t};

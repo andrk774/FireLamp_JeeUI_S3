@@ -33,7 +33,7 @@
 
   // Native ids and WLED catalogue indexes are different. Never use seg.sx, ix or
   // col for a single segment, as those are compatibility placeholders.
-  async function readFire(p, send) {
+  async function readFire(p, send, forCopy) {
     const native = await send('/state');
     const wled = await send('/json/state');
     check(native && typeof native.profile === 'string' && wled && typeof wled.on === 'boolean' &&
@@ -50,18 +50,21 @@
       state.color = native.show12 === 7 && integer(native.showRGB, 0xffffff)
         ? '#' + native.showRGB.toString(16).padStart(6, '0') : null;
       if (state.fx !== undefined && !native.drawing && !native.show12 &&
-          (p.widgets || []).some(w => w.key === 'sx' || w.key === 'ix')) {
-        const info = await send('/bridge/info');
+          (forCopy || (p.widgets || []).some(w => w.key === 'sx' || w.key === 'ix'))) {
+        // Optional discovery for group copy must not hide power/brightness on older Pro builds.
+        const info = forCopy ? await send('/bridge/info').catch(() => null) : await send('/bridge/info');
         if (info && info.ready && integer(info.effect, 0xffffffff) && info.effect === native.effect &&
             Array.isArray(info.controls)) {
           info.controls.forEach((c, idx) => {
             if (!c || c.type !== 0 || c.id !== idx || !Number.isInteger(c.min) ||
                 !Number.isInteger(c.max) || !Number.isInteger(c.value) ||
                 c.min >= c.max || c.value < c.min || c.value > c.max) return;
-            const label = String(c.label).trim();
+            if (typeof c.label !== 'string') return;
+            const label = c.label.trim();
             const key = /^(speed|скорость)$/i.test(label) ? 'sx' :
               /^(scale|масштаб|intensity|интенсивность)$/i.test(label) ? 'ix' : '';
             if (!key) return;
+            if (cache[key]) cache[key+'Duplicate'] = true;
             cache[key] = c;
             state[key] = Math.round((c.value - c.min) * 255 / (c.max - c.min));
           });
@@ -97,6 +100,43 @@
       check(integer(preview,255), 'Проверьте яркость группы');
       return Math.min(preview,ceiling(p,limit));
     }
+  }
+
+  async function setControl(send, effect, c, target) {
+    const result = await send('/studio', {
+      op:'set', id:effect, idx:c.id, previous:c.value, value:target
+    });
+    check(result && !result.error && Array.isArray(result.controls));
+    c.value = target;
+  }
+
+  // Keep native steps, including ranges wider than the dashboard's 0..255 scale.
+  // Bind both the confirmation and any retry to the reviewed target and previous value.
+  function controlCopy(from, to, key) {
+    if (key !== 'sx' && key !== 'ix') return null;
+    function native(p) {
+      const m = controls.get(p);
+      if (!m?.pro || m.id !== p.id || m.base !== p.base || !m[key] || m[key+'Duplicate']) return null;
+      const c = m[key];
+      return {...c, effect:m.effect, intensity:/^(intensity|интенсивность)$/i.test(c.label.trim())};
+    }
+    const source = native(from), dest = native(to);
+    const compatible = c => c && c.effect === source.effect && c.id === source.id &&
+      c.intensity === source.intensity && c.min === source.min && c.max === source.max;
+    if (!source || !compatible(dest)) return null;
+    return {
+      previous:dest.value, value:source.value,
+      async write(request) {
+        const current = native(to);
+        check(compatible(current) && current.value === dest.value, 'Проверьте эффект заново');
+        await setControl(transport(to,request),dest.effect,current,source.value);
+        controls.delete(to);
+      },
+      confirmed() {
+        const current = native(to);
+        return !!compatible(current) && current.value === source.value;
+      }
+    };
   }
 
   async function writeFire(p, send, key, value, limit, preview) {
@@ -141,12 +181,7 @@
         const c = meta && meta[key];
         check(c, 'Обновите параметры эффекта');
         const target = c.min + Math.round(value * (c.max - c.min) / 255);
-        const result = await send('/studio', {
-          op:'set', id:meta.effect, idx:c.id, previous:c.value, value:target
-        });
-        check(result && Array.isArray(result.controls));
-        c.value = target;
-        return;
+        return setControl(send,meta.effect,c,target);
       }
       default: throw new Error('Неизвестная команда лампы');
     }
@@ -229,9 +264,9 @@
     await send('/update/' + key, data);
   }
 
-  async function read(p, request) {
+  async function read(p, request, forCopy=false) {
     const send = transport(p, request);
-    return p.kind === 'fire' ? readFire(p, send) : readLegacy(p, send);
+    return p.kind === 'fire' ? readFire(p, send, forCopy) : readLegacy(p, send);
   }
   async function write(p, key, value, request, limit, preview) {
     const send = transport(p, request);
@@ -278,5 +313,5 @@
     };
     return {key,before,step,compatible};
   }
-  root.Device = Object.freeze({read, effects, write, tvInfo, ceiling, sameBrightness, firstLevel, trialStep, profile:p=>profiles.get(p)||{}});
+  root.Device = Object.freeze({read, effects, write, controlCopy, tvInfo, ceiling, sameBrightness, firstLevel, trialStep, profile:p=>profiles.get(p)||{}});
 })(typeof window === 'undefined' ? globalThis : window);

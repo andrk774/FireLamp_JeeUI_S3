@@ -50,6 +50,57 @@ const ids=[5, 6, 9, 20, 21, 24, 28, 33, 37, 41, 49, 51, 52, 54, 55, 58, 59, 60, 
    $("category").value="events";$("category").dispatchEvent(new Event("change"));
    check(Array.from($("project").options,o=>Number(o.value)).join()===expected.join()&&$("eventPanel").open,"Replay filter");
    $("category").value="all";$("category").dispatchEvent(new Event("change"));
+   // Cross-check the replay journal, editor and bytes from the same user action.
+   const faults=[];
+   function expect(ok,msg){if(!ok)faults.push(msg)}
+   function loadLog(id,text){
+    $("project").value=String(id);choose(true);
+    $("eventLog").value=text;$("eventLog").dispatchEvent(new Event("input"));
+    $("eventRun").click();
+    check(current&&!$("eventError").textContent,"Apply #"+id+" "+$("eventError").textContent);
+    return current;
+   }
+   function pixel(c,k,i){
+    const p=3+2*(k*c.w*c.h+i);
+    return c.data[p]*256+c.data[p+1];
+   }
+   for(const [a,b,dir] of [[1000,1001,1],[1001,1000,-1]]){
+    const pressure=loadLog(41,"0 "+a+"\n3600000 "+b+"\n12600000 "+b);
+    const change=(dir*.5)+" гПа";
+    expect($("eventNote").textContent.includes(change)&&pressure.note.includes(change)
+      &&pixel(pressure,0,(4-dir)*16+15),"#41 fractional pressure "+change);
+   }
+   const midnight="0 2026-12-31 23:59:59\n1000 2027-01-01 00:00:00";
+   const star=loadLog(59,midnight);
+   const atMidnight=$("step").valueAsNumber;
+   const colors=new Set(Array.from({length:40},(_,i)=>pixel(star,atMidnight,i)));
+   expect(lit(star,atMidnight)===40&&colors.size===5,"#59 five complete rays at midnight");
+   loadLog(59,midnight+"\n6000 2027-01-01 00:00:05");
+   expect($("step").valueAsNumber===atMidnight+50,"#59 seek five seconds into celebration");
+   loadLog(59,"0 2026-12-31 23:59:59");
+   expect($("step").valueAsNumber===atMidnight-10,"#59 one second before midnight");
+   for(const sign of [1,-1]){
+    const rate=sign*90,position=sign===1?18:30;
+    const belt=loadLog(80,"0 "+rate+"\n1000 "+rate+"\n2000 0");
+    const peak=k=>Array.from({length:48},(_,i)=>pixel(belt,k,i));
+    for(const k of [0,belt.frames-1]){
+     const v=peak(k);
+     expect(v.indexOf(Math.max(...v))===position,"#80 phase at rest "+position+", frame "+k);
+    }
+   }
+   for(const [ma,expected] of [[100.49,"6.03"],[.49,"0.03"]]){
+    const generator=loadLog(240,"0 1 "+ma+"\n60000 1 "+ma);
+    expect(generator.note.startsWith(expected+" Дж")&&lit(generator,0)>0,"#240 energy "+expected);
+    const edge=pixel(generator,0,Math.floor(Number(expected)));
+    expect(edge>0&&edge<pixel(compile(240,"100 100 100 100 100 100"),0,0),"#240 fractional indicator");
+   }
+   const books=loadLog(247,"0 запас 0\n10 выдача 1\n10 приём 1");
+   $("eventStep").click();$("eventStep").click();
+   expect(!$("eventError").textContent&&$("args").value==="0 0 0","#247 simultaneous pending");
+   $("eventStep").click();
+   expect(!$("eventError").textContent&&$("args").value==="0 1 1"&&current.note===books.note,"#247 batch and steps");
+   reject(()=>api.evaluate(247,"0 запас 0\n10 выдача 1\n11 приём 1",2),"#247 genuine shortage");
+   check(!faults.length,faults.join(", "));
    for(const id of expected){
     const m=api.get(id);
     const count=api.parse(m.example).length;

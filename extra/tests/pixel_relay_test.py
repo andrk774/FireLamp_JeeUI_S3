@@ -122,6 +122,54 @@ class PixelRelay(unittest.TestCase):
         r.packet(6000,0,acn(sync=13,seq=1))
         self.assertEqual(len(self.frames),1)
 
+    def test_sacn_sync_replay_without_pending_frame(self, *_):
+        r = relay.Relay(config('sacn', 171), self.sink)
+        def image(at, seq, address):
+            data = bytes([seq])*513
+            r.packet(at, 0, acn(data[:510], seq, 1, address))
+            r.packet(at+1, 0, acn(data[510:], seq, 2, address))
+        # A sync-only tick can precede the first levels. Its duplicate must
+        # not release newly buffered levels, including at sequence rollover.
+        r.packet(0, 0, acn(sync=13, seq=255))
+        image(1, 1, 13)
+        r.packet(3, 0, acn(sync=13, seq=255))
+        self.assertFalse(self.frames)
+        r.packet(4, 0, acn(sync=13, seq=0))
+        r.packet(5, 0, acn(sync=13, seq=1))
+        image(6, 2, 13)
+        r.packet(8, 0, acn(sync=13, seq=1))
+        self.assertEqual(self.frames, [(4, bytes([1])*513)])
+        r.packet(9, 0, acn(sync=13, seq=2))
+        self.assertEqual(self.frames[-1], (9, bytes([2])*513))
+        image(10, 3, 14)
+        r.packet(12, 0, acn(sync=14, seq=2))
+        self.assertEqual(self.frames[-1], (12, bytes([3])*513))
+
+    def test_sacn_idle_sync_is_scoped_to_source(self, *_):
+        r = relay.Relay(config('sacn', 1), self.sink)
+        r.packet(0, 0, acn(sync=12, seq=50, cid=2))
+        r.packet(1, 0, acn(b'ABC', sync=12))
+        r.packet(2, 0, acn(sync=12, seq=50))
+        r.packet(800000, 0, acn(b'DEF', sync=12))
+        r.packet(800001, 0, acn(sync=12, seq=50))
+        self.assertEqual(self.frames, [(2, b'ABC'), (800001, b'DEF')])
+
+    def test_sacn_sync_priorities_per_universe(self, *_):
+        a, b = b'A'*513, b'B'*513
+        for policy, expected in [('priority', b), ('pap', b[:510]+a[510:])]:
+            self.frames.clear()
+            r = relay.Relay(config('sacn', 171, sources=2, merge=policy), self.sink)
+            r.packet(0, 0, acn(a[:510], 1, 1, 13, priority=80))
+            r.packet(1, 0, acn(a[510:], 4, 2, 13, priority=120))
+            self.assertFalse(self.frames)
+            r.packet(2, 0, acn(sync=13))
+            self.assertEqual(self.frames, [(2, a)])
+            # Pending partial data must not change the last complete frame's weights.
+            r.packet(3, 0, acn(a[:510], 2, 1, 13, priority=150))
+            r.packet(4, 1, acn(b[:510], 3, 1))
+            r.packet(5, 1, acn(b[510:], 3, 2))
+            self.assertEqual(self.frames[-1], (5, expected))
+
     def test_preview_priority_termination(self, *_):
         r = relay.Relay(config('sacn',sources=2), self.sink)
         a,b = b'111222333',b'444555666'

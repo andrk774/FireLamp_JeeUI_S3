@@ -223,7 +223,7 @@ window.LampSigns=(()=>{
      text(x,50,40,33);box(0,83,100*Math.max(0,1-(Date.now()-since)/60000),9,accent);
      title='Обновлено '+Math.floor((Date.now()-since)/1000)+' с назад';break;
     case 389:{
-     const list=$('scores').value.split(',').map(v=>v.trim().match(/^(.+?)\s+(-?\d+)$/)).filter(Boolean).slice(0,5).sort((a,b)=>+b[2]-a[2]);
+     const list=$('scores').value.split(',').map(v=>v.trim().match(/^(.+?)\s+(-?\d+)$/)).filter(Boolean).sort((a,b)=>+b[2]-a[2]).slice(0,5);
      if(title!==null&&prev!==$('scores').value){
       board=list.map((v,i)=>({label:v[1],points:v[2],start:Math.max(0,board.findIndex(x=>x.label===v[1]))}));
       prev=$('scores').value;sortedAt=t;

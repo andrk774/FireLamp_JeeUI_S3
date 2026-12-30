@@ -81,6 +81,10 @@ def extended():
     cfg['except']=['2026-06-30','2028-02-29']
     assert events(days=9,lastWorking=True)[0]['time'].startswith('2026-06-29')
     assert clock.audit(cfg,2028)['days']==366
+    def leap_exceptions(year):
+        return [v[0] for v in clock.audit(cfg,year)['issues'] if v[1]=='leap day exception']
+    assert leap_exceptions(2027)==[]
+    assert leap_exceptions(2028)==['2028-02-29']
     assert [e['time'][8:10] for e in events('2026-06-24',6,weekly=2)]==['29']
     cfg.update(latitude=87,longitude=10)
     assert events(at='dusk',fallback='19:15')[0]['time'][11:16]=='19:15'

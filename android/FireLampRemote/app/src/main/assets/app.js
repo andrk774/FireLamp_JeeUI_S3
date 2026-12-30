@@ -283,6 +283,10 @@ function confirmed(p,key,value,state,firstLevel){
  }
  return true;
 }
+function reportWidget(p,state){
+ if(window.Native?.widgetStatus)Native.widgetStatus(p.id,p.name,state.on,state.bri,state.sleep);
+ else window.Native?.reportRoom?.(p.id,p.name,state.on,state.bri);
+}
 async function sync(key,value,manual=false){
  const p=current,rev=revision;
  if(busy||p.kind==='demo')return;
@@ -307,8 +311,7 @@ async function sync(key,value,manual=false){
   data=state;connected=true;latestError='';issue='';Routines.addReading(p,state.bri);
   const matched=key&&confirmed(p,key,value,state,firstLevel);
   if(p.kind==='fire'){
-   if(window.Native?.widgetStatus)Native.widgetStatus(p.id,p.name,state.on,state.bri,state.sleep);
-   else window.Native?.reportRoom?.(p.id,p.name,state.on,state.bri);
+   reportWidget(p,state);
    if(matched&&p.launcher?.recent)Launcher.recent(p,key,value);
   }
   if(entry){
@@ -431,7 +434,10 @@ function colorWords(hex){
 }
 function card(w,i){
  const {type,key}=w,v=data[key],isFire=!!library[key],unknown=v==null;
- const voice=w.title+' · '+current.name+(isFire?'':' · канал '+key);
+ const spoken=String(w.title).trim().toLowerCase();
+ const sameName=isFire&&spoken!==library[key][0].toLowerCase()&&current.widgets.some(other=>
+  other!==w&&library[other.key]&&String(other.title).trim().toLowerCase()===spoken);
+ const voice=w.title+' · '+current.name+(!isFire?' · канал '+key:sameName?' · '+library[key][0]:'');
  const title=`<span class="label">${icon(symbol(w))}<span>${esc(w.title)}</span></span>`;
  const pin=isFire?'':`<span class="pin">${esc(key)}</span>`;
  const lock=!connected||busy;
@@ -1105,7 +1111,10 @@ function act(action){
    if(!value.value||!value.validity.valid)return invalid('level','Укажите целое число от 0 до '+value.max);
    send('bri',current.briRaw?Number(value.value):Math.round(Number(value.value)*255/100));break;
   }
-  case 'unit':current.briRaw=!current.briRaw;save();close();render();break;
+  case 'unit':
+   current.briRaw=!current.briRaw;save();render();
+   // The dashboard replaces the opener. Focus its new instance on dismissal.
+   returnFocus=app.querySelector('[data-action="level"]');close();break;
   case 'rgb':rgb(w);break;
   case 'applyRGB':send(arg,updateColor());break;
   case 'select':choose(w);break;

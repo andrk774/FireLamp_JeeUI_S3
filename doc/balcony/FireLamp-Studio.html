@@ -206,7 +206,8 @@ function evaluate(id,log,count){
   need(m,"Для этого проекта нет сценария.");
   const n=count===undefined?events.length:int(count,1,events.length);
   const t=events[n-1].t;
-  const result=m.run(events.slice(0,n));
+  // While stepping, tell the model if the current timestamp is still incomplete.
+  const result=m.run(events.slice(0,n),events[n]?.t===t);
   need(typeof result?.raw==="string"&&result.raw.trim()&&typeof result.note==="string"&&result.note.trim(),
     "Недостаточно данных для результата.");
   return {...result,count:n,total:events.length,t};
@@ -383,7 +384,7 @@ register(41,'Давление в гПа. «нет» отмечает пропу�
   return result(off,'Недостаточно истории за 3 часа или нет текущего замера.');
  const before=left===right?points.get(left):points.get(left)+(points.get(right)-points.get(left))*(from-left)/(right-left);
  const after=points.get(end);
- return result(Math.round(before)+' '+after,'Изменение за 3 часа — '+(after-before).toFixed(1)+' гПа. '+(left===right?'Прямой замер.':'Начало интерполировано.'));
+ return result(before+' '+after,'Изменение за 3 часа — '+(after-before).toFixed(1)+' гПа. '+(left===right?'Прямой замер.':'Начало интерполировано.'));
 },[['0 1000\n10800000 1001',r=>r.raw==='1000 1001'],['0 1010\n900 нет\n1000 1012\n10800500 1014',r=>r.raw==='1011 1014'],
  ['0 980\n100 981',r=>r.raw===off],['0 1101',null]]);
 
@@ -497,20 +498,24 @@ register(58,'Модуль ускорения в тысячных g. Отклон
 
 register(59,'Виртуальная дата ГГГГ-ММ-ДД и местное время ЧЧ:ММ:СС. Последние 18 секунд запускают отсчёт. Одна полночь отмечается только один раз.',
  '0 2026-12-31 23:59:48\n12000 2027-01-01 00:00:00\n15000 2026-12-31 23:59:59\n16000 2027-01-01 00:00:00',events=>{
- let before,seconds=0,playing=false;const launched=new Set();
+ let before,seconds=0,playing=false,sec;const launched=new Set();
  for(const {a} of events){
   fields(a,2);const day=date(a[0]);
   need(/^\d\d:\d\d:\d\d$/.test(a[1]),'Введите часы, минуты и секунды.');
-  const parts=a[1].split(':'),sec=int(parts[0],0,23)*3600+int(parts[1],0,59)*60+int(parts[2],0,59);
+  const parts=a[1].split(':');sec=int(parts[0],0,23)*3600+int(parts[1],0,59)*60+int(parts[2],0,59);
   const time=day+sec*1000;
   if(before!==undefined&&before<day&&sec<6&&!launched.has(day)){launched.add(day);playing=true}
   if(sec>=6||time<before)playing=false;
   seconds=launched.has(day+86400000)?0:86400-sec;
   before=time;
  }
- const raw=playing?3:seconds>0&&seconds<=18?Math.max(3,seconds):off;
- return result(raw,'Праздничных запусков '+launched.size+'. '+(playing?'Полночь.':raw===off?'Ожидание.':'До полуночи '+seconds+' с.'));
-},[['0 2025-12-31 23:59:50',r=>r.raw==='10'],
+ const countdown=seconds>0&&seconds<=18;
+ const note='Праздничных запусков '+launched.size+'. ';
+ if(!playing&&!countdown)return result(off,note+'Ожидание.');
+ // Keep a single 18 s countdown + 6 s celebration timeline at 10 frames/s.
+ const elapsed=playing?18+sec:18-seconds;
+ return {...result(18,note+(playing?'Полночь.':'До полуночи '+seconds+' с.')),frame:elapsed*10};
+},[['0 2025-12-31 23:59:50',r=>r.raw==='18'&&r.frame===80],
  ['0 2025-12-31 23:59:59\n1 2026-01-01 00:00:00\n2 2025-12-31 23:59:59\n3 2026-01-01 00:00:00',r=>r.note.includes('запусков 1')&&r.raw===off],
  ['0 2026-01-01 24:01:02',null]]);
 
@@ -669,9 +674,9 @@ register(74,'Шаг механизма −1 или +1, 0 — покой. Кад�
     if(next)direction=Math.sign(next);
     rate=next;previous=t;
    }
-   return result(rate,'Смен направления — '+turns+'. Накопленная фаза — '+angle.toFixed(1)+'°, позиция на кольце — '+(angle*48/360).toFixed(2)+' из 48.');
+   return result([rate,angle],'Смен направления — '+turns+'. Накопленная фаза — '+angle.toFixed(1)+'°, позиция на кольце — '+(angle*48/360).toFixed(2)+' из 48.');
   },
-  checks:[['0 180\n1000 -180',gives('-180','0.0°')],['0 90\n1000 90\n2000 0\n3000 -90',gives('-90','90.0°')],['0 361',null]]
+  checks:[['0 180\n1000 -180',gives('-180 0','0.0°')],['0 90\n1000 90\n2000 0\n3000 -90',gives('-90 90','90.0°')],['0 361',null]]
  });
  define(81,{
   hint:'«имя» или «тема» и одно слово сразу выводят его на значок. «режим» и число 1, 2 или 3 выбирают имя, тему или паузу.',
@@ -1883,7 +1888,7 @@ register(74,'Шаг механизма −1 или +1, 0 — покой. Кад�
       }
       const joules=energy.reduce((a,b)=>a+b,0)/1e6;
       const complete=previous.ms===60000;
-      return result(complete?energy.map(e=>Math.round(e/10000)):blank,(complete?"Энергия за минуту ":"Неполная минута. Накоплено ")+joules.toFixed(4)+" Дж.");
+      return result(complete?energy.map(e=>e/10000):blank,(complete?"Энергия за минуту ":"Неполная минута. Накоплено ")+joules.toFixed(4)+" Дж.");
     },
     checks:[["0 5 100\n12345 5 100\n60000 5 100",r=>r.raw==="500 500 500 500 500 500"&&has("30.0000 Дж")(r)],["0 1 0\n15000 1 150\n60000 1 600",r=>r.raw==="50 150 250 350 450 550"&&has("18.0000 Дж")(r)],["0 5 100\n0 4 10",null]]
   });
@@ -1913,9 +1918,11 @@ register(74,'Шаг механизма −1 или +1, 0 — покой. Кад�
   define(247,{
     hint:"Первая строка задаёт «запас» и количество книг. Затем «приём» или «выдача» и номер сообщения. Для каждого лотка номера независимы.",
     example:"0 запас 12\n100 приём 1\n100 выдача 1\n150 приём 1\n500 приём 2",
-    run(events){
+    run(events,pending){
       const [first,...rest]=events;
       fields(first.a,2);need(first.a[0]==="запас","Укажите начальный запас.");
+      // Commit intake and checkout together. A partial group keeps the prior balance.
+      if(pending)while(rest.at(-1)?.t===events.at(-1).t)rest.pop();
       const initial=int(first.a[1],0,9999),incoming=new Set(),outgoing=new Set();
       let replay=0;
       rest.forEach(({t,a},i)=>{
@@ -1926,7 +1933,7 @@ register(74,'Шаг механизма −1 или +1, 0 — покой. Кад�
         channel.add(code);
         if(rest[i+1]?.t!==t)need(initial+incoming.size>=outgoing.size,"Для выдачи не хватает книг.");
       });
-      return result([initial,incoming.size,outgoing.size],"Остаток "+(initial+incoming.size-outgoing.size)+". Повторных сообщений "+replay+".");
+      return result([initial,incoming.size,outgoing.size],"Остаток "+(initial+incoming.size-outgoing.size)+". Повторных сообщений "+replay+"."+(pending?" Ожидаются остальные операции этой отметки времени.":""));
     },
     checks:[["0 запас 0\n10 выдача 1\n10 приём 1\n11 выдача 1",raw("0 1 1")],["0 запас 2\n1 приём 1\n1 приём 1",has("Остаток 3")],["0 запас 0\n1 выдача 1\n2 приём 1",null]]
   });
@@ -2166,6 +2173,12 @@ function demand(ok,why="Проверьте число значений и диа
 function integer(s,min,max){
   demand(/^-?\d+$/.test(s)&&+s>=min&&+s<=max);
   return Number(s);
+}
+// Sensor logs may yield fractional readings, including small values in exponential notation.
+function measurement(s,min,max){
+  const n=Number(s);
+  demand(/^-?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?$/i.test(s)&&Number.isFinite(n)&&n>=min&&n<=max);
+  return n;
 }
 function sequence(tokens,n,min=1,max=100){
   demand(tokens.length===n);
@@ -2981,10 +2994,12 @@ project(41,"Оконный барометр",
   "Закрепите над окном узкую матрицу 16 × 9. Запишите два показания одного барометра с интервалом три часа. Один ряд соответствует изменению на 1 гПа.",
   "Давление три часа назад и сейчас в гПа от 300 до 1100.","1005 1008",
   t=>{
-    const [before,after]=sequence(t,2,300,1100),delta=after-before;
+    demand(t.length===2);
+    const [before,after]=t.map(v=>measurement(v,300,1100)),delta=after-before;
     const slope=Math.max(-4,Math.min(4,delta));
-    return scene(16,9,50,(x,k,y)=>y===4-Math.round(x*slope/15)?(delta<0?violet:mint):dark,
-      "Изменение "+delta+" гПа. Наклон ограничен четырьмя строками.");
+    // Share a fractional shift between the two nearest rows, including falling pressure.
+    return scene(16,9,50,(x,k,y)=>fade(delta<0?violet:mint,1-Math.abs(y-4+x*slope/15)),
+      "Изменение "+delta.toFixed(1)+" гПа. Наклон ограничен четырьмя строками.");
   });
 project(45,"Штора с волной",
   "Подвесьте 16 нитей по 12 LED. Нижний ряд совместите с сенсорной планкой макета. Выберите номер точки касания и запустите волну от низа полотна.",
@@ -4041,9 +4056,10 @@ project(77,"Брошь с лепестками","На столе уложите 
   const angle=reading(t,0,180);
   return {...strip(30,50,i=>fade(violet,angle/36-i%5)),layout:radial(6,5)};
 });
-project(80,"Пояс с поворотом","На макете пояса заверните ленту в кольцо. Введите угловую скорость со знаком. Рисунок отражает направление и скорость поворота танцора.","Градусы в секунду от −360 до 360.","-120",t=>{
-  const rate=reading(t,-360,360);
-  return strip(48,100,(x,k)=>fade(rate<0?blue:mint,wave(x/48-k*rate/3600)**7),"",true);
+project(80,"Пояс с поворотом","На макете пояса заверните ленту в кольцо. Введите угловую скорость со знаком. Рисунок отражает направление и скорость поворота танцора.","Скорость от −360 до 360 °/с. Второе число по желанию задаёт фазу от 0 до 360°.","-120",t=>{
+  demand(t.length===1||t.length===2);
+  const rate=integer(t[0],-360,360),phase=t.length===2?measurement(t[1],0,360):0;
+  return strip(48,100,(x,k)=>fade(rate<0?blue:mint,wave(x/48-phase/360-k*rate/3600)**7),"",true);
 });
 project(81,"Значок знакомства","Поставьте матрицу 24 × 10 в держатель на столе. Номер режима выбирает имя, тему или просьбу о паузе.","Режим 1–3, имя и тема.","2 Маша Космос",t=>{
   demand(t.length===3);
@@ -4405,8 +4421,11 @@ project(236,"Тезисы лекции","Разместите экран 32 × 1
 });
 project(238,"Галерея росчерков","Рисуйте пальцем или мышью. Первый штрих заменит пример или открытый рисунок. Выберите цвет и сохраните результат в галерее.","От 2 до 50 точек x,y через пробел. Новый штрих начните с x/y. Цвет c0–c5 можно указать в начале.","1,8 4,2 8,10 12,4 14,6",signatureScene);
 project(240,"Ручной генератор","На отдельной шкале покажите энергию генератора за минуту. Введите среднюю мощность за шесть десятисекундных интервалов по готовому журналу.","Шесть мощностей в мВт.","100 340 225 440 540 180",t=>{
-  const energy=sequence(t,6,0,50000).reduce((a,b)=>a+b)/100;
-  return strip(60,50,i=>i<energy?gold:dark,energy.toFixed(2)+" Дж, предел шкалы 60 Дж.");
+  demand(t.length===6);
+  const energy=t.reduce((sum,s)=>sum+measurement(s,0,50000),0)/100;
+  const label=energy.toFixed(2),units=Number(label);
+  // A partial joule lights a fraction of the last cell, above the RGB565 cutoff.
+  return strip(60,50,i=>i<units?fade(gold,Math.max(1/32,units-i)):dark,label+" Дж, предел шкалы 60 Дж.");
 });
 project(242,"Турнир четырёх","Под печатной сеткой закрепите семь точек. Сначала играют 1 и 2, затем 3 и 4, далее победители. Введите результаты по очереди.","Победители полуфиналов и финала, 0 до определения.","1 4 0",t=>{
   const [a,b,c]=sequence(t,3,0,4);demand(a<=2&&(!b||b>=3)&&(!c||a&&b&&[a,b].includes(c)));

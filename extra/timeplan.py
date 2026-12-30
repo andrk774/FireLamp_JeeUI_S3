@@ -232,7 +232,7 @@ def audit(config,year):
     first=dt.date(year,1,1)
     days=(dt.date(year+1,1,1)-first).days
     for date in config.get('except',[]):
-        if date.endswith('-02-29'):
+        if date.startswith(f'{year:04d}-') and date.endswith('-02-29'):
             issues.append([date,'leap day exception'])
     plan=timeline(config,first,days,issues)
     counts=Counter(event['rule'] for event in plan.values())

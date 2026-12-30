@@ -75,6 +75,8 @@ class Receiver:
         self.stats, self.durations = Counter(), deque(maxlen=2048)
         self.conflicts = deque(maxlen=32)
         self.sequence, self.pap = {}, {}
+        self.sync_history = {}
+        self.frame_priorities = {}
         self.cid = self.last = None
         self.clear()
 
@@ -93,6 +95,9 @@ class Receiver:
             data = bytes(self.image)
             self.durations.append(now-self.started)
             self.stats['frames'] += 1
+            if self.protocol == 'sacn':
+                # clear() swaps out the dict, preserving the last complete frame.
+                self.frame_priorities = self.pieces
             self.emit(now, data, self.priority)
         else:
             self.stats['discarded'] += 1
@@ -102,6 +107,8 @@ class Receiver:
         self.finish(now, False)
         self.cid = self.last = None
         self.sequence.clear()
+        self.sync_history.clear()
+        self.frame_priorities.clear()
         self.pap.clear()
         self.emit(now, None, 0)
 
@@ -197,7 +204,7 @@ class Receiver:
             return
         # Without an explicit sync command, require one shared sequence number.
         if self.started is not None:
-            if self.sync != sync or priority != self.priority or k in self.pieces:
+            if self.sync != sync or k in self.pieces:
                 self.finish(now, False)
             elif not sync and self.tag != seq:
                 if (sacn or (seq and self.tag)) and not newer(seq, self.tag, 256 if sacn else 255):
@@ -209,7 +216,9 @@ class Receiver:
             self.image = bytearray(self.size)
         self.last = now
         self.image[k*510:k*510+size] = data[:size]
-        self.pieces[k] = True
+        self.pieces[k] = priority
+        # A whole frame may only claim the lowest priority of its universes.
+        self.priority = min(self.priority, priority)
         self.coverage += size
         if not sync and self.coverage == self.size:
             self.finish(now, True)
@@ -241,7 +250,22 @@ class Receiver:
             self.stats['other_cid'] += 1
             return
         if u(18, 4) == 8 and u(40, 4) == 1 and len(p) == 49:
-            if self.sync and self.sync == u(45) and self.ordered('sync', p[44], 256):
+            # Track each synchronization stream even if the corresponding
+            # levels were lost. A duplicate must not flush the next frame.
+            address, seq = u(45), p[44]
+            if not 1 <= address <= 63999:
+                self.stats['malformed'] += 1
+                return
+            key = (cid, address)
+            previous = self.sync_history.get(key)
+            if previous and now-previous[0] < IDLE and not newer(seq, previous[1], 256):
+                self.stats['stale'] += 1
+                return
+            self.sync_history.pop(key, None)
+            if len(self.sync_history) >= 64:
+                self.sync_history.pop(next(iter(self.sync_history)))
+            self.sync_history[key] = now, seq
+            if self.sync == address:
                 self.finish(now, True)
             return
         if (len(p) < 126 or u(18, 4) != 4 or u(40, 4) != 2 or not layer(115)
@@ -278,6 +302,10 @@ class Receiver:
 
     def weights(self, now, priority):
         result = bytearray([priority])*self.size
+        for k, level in self.frame_priorities.items():
+            if level != priority:
+                start = k*510
+                result[start:start+510] = bytes([level])*min(510, self.size-start)
         for k, (stamp, data) in self.pap.items():
             if now-stamp < 2_500_000:
                 result[k*510:k*510+len(data)] = data

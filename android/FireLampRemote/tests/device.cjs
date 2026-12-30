@@ -67,6 +67,37 @@ async function main() {
     await d.write(p, key, value, request);
     assert.deepEqual(calls, [[method,path,payload]]);
   }
+  // Native controls must travel with their exact values, not a lossy 0..255 round trip.
+  const pair=[{...fire,id:'a',widgets:[]},{...fire,id:'b',base:'http://192.168.1.2',widgets:[]}];
+  const sample=JSON.parse(JSON.stringify(fixtures.fire));
+  sample['/state'].show12=0;
+  const scale=sample['/bridge/info'].controls[1],transferCalls=[];
+  const endpoint=async(method,url,payload)=>{
+    if(method==='GET')return JSON.stringify(sample[new URL(url).pathname]);
+    transferCalls.push(JSON.parse(payload));return '{"controls":[]}';
+  };
+  Object.assign(scale,{min:0,max:1000,value:777});
+  await d.read(pair[0],endpoint,true);
+  scale.value=100;scale.max=800;
+  await d.read(pair[1],endpoint,true);
+  assert.equal(d.controlCopy(...pair,'ix'),null,'mismatched ranges');
+  scale.max=1000;scale.label='intensity';
+  await d.read(pair[1],endpoint,true);
+  assert.equal(d.controlCopy(...pair,'ix'),null,'intensity is not scale');
+  scale.label='Масштаб';
+  await d.read(pair[1],endpoint,true);
+  const plan=d.controlCopy(...pair,'ix');
+  await plan.write(endpoint);
+  assert.deepEqual(transferCalls,[{op:'set',id:42,idx:1,previous:100,value:777}]);
+  assert.equal(plan.confirmed(),false,'requires fresh readback');
+  scale.value=776;
+  await d.read(pair[1],endpoint,true);
+  assert.equal(plan.confirmed(),false,'same 8-bit level, different native step');
+  await assert.rejects(plan.write(endpoint));
+  assert.equal(transferCalls.length,1,'no retry over a modified target');
+  scale.value=777;
+  await d.read(pair[1],endpoint,true);
+  assert.equal(plan.confirmed(),true);
   const normal = {on:true, bri:128, sleep:15, fx:2};
   assert.deepEqual(await d.read(fire, request), {...normal,color:'#167baa'});
   assert.equal(calls.length, 2);

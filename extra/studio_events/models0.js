@@ -170,7 +170,7 @@ register(41,'Давление в гПа. «нет» отмечает пропу�
   return result(off,'Недостаточно истории за 3 часа или нет текущего замера.');
  const before=left===right?points.get(left):points.get(left)+(points.get(right)-points.get(left))*(from-left)/(right-left);
  const after=points.get(end);
- return result(Math.round(before)+' '+after,'Изменение за 3 часа — '+(after-before).toFixed(1)+' гПа. '+(left===right?'Прямой замер.':'Начало интерполировано.'));
+ return result(before+' '+after,'Изменение за 3 часа — '+(after-before).toFixed(1)+' гПа. '+(left===right?'Прямой замер.':'Начало интерполировано.'));
 },[['0 1000\n10800000 1001',r=>r.raw==='1000 1001'],['0 1010\n900 нет\n1000 1012\n10800500 1014',r=>r.raw==='1011 1014'],
  ['0 980\n100 981',r=>r.raw===off],['0 1101',null]]);
 
@@ -284,20 +284,24 @@ register(58,'Модуль ускорения в тысячных g. Отклон
 
 register(59,'Виртуальная дата ГГГГ-ММ-ДД и местное время ЧЧ:ММ:СС. Последние 18 секунд запускают отсчёт. Одна полночь отмечается только один раз.',
  '0 2026-12-31 23:59:48\n12000 2027-01-01 00:00:00\n15000 2026-12-31 23:59:59\n16000 2027-01-01 00:00:00',events=>{
- let before,seconds=0,playing=false;const launched=new Set();
+ let before,seconds=0,playing=false,sec;const launched=new Set();
  for(const {a} of events){
   fields(a,2);const day=date(a[0]);
   need(/^\d\d:\d\d:\d\d$/.test(a[1]),'Введите часы, минуты и секунды.');
-  const parts=a[1].split(':'),sec=int(parts[0],0,23)*3600+int(parts[1],0,59)*60+int(parts[2],0,59);
+  const parts=a[1].split(':');sec=int(parts[0],0,23)*3600+int(parts[1],0,59)*60+int(parts[2],0,59);
   const time=day+sec*1000;
   if(before!==undefined&&before<day&&sec<6&&!launched.has(day)){launched.add(day);playing=true}
   if(sec>=6||time<before)playing=false;
   seconds=launched.has(day+86400000)?0:86400-sec;
   before=time;
  }
- const raw=playing?3:seconds>0&&seconds<=18?Math.max(3,seconds):off;
- return result(raw,'Праздничных запусков '+launched.size+'. '+(playing?'Полночь.':raw===off?'Ожидание.':'До полуночи '+seconds+' с.'));
-},[['0 2025-12-31 23:59:50',r=>r.raw==='10'],
+ const countdown=seconds>0&&seconds<=18;
+ const note='Праздничных запусков '+launched.size+'. ';
+ if(!playing&&!countdown)return result(off,note+'Ожидание.');
+ // Keep a single 18 s countdown + 6 s celebration timeline at 10 frames/s.
+ const elapsed=playing?18+sec:18-seconds;
+ return {...result(18,note+(playing?'Полночь.':'До полуночи '+seconds+' с.')),frame:elapsed*10};
+},[['0 2025-12-31 23:59:50',r=>r.raw==='18'&&r.frame===80],
  ['0 2025-12-31 23:59:59\n1 2026-01-01 00:00:00\n2 2025-12-31 23:59:59\n3 2026-01-01 00:00:00',r=>r.note.includes('запусков 1')&&r.raw===off],
  ['0 2026-01-01 24:01:02',null]]);
 

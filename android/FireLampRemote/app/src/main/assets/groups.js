@@ -117,7 +117,7 @@ const Groups=(()=>{
   });
   await batch(rows,epoch,async row=>{
    try{
-    if(!row.note)row.state=await Device.read(row.p,request);
+    if(!row.note)row.state=await Device.read(row.p,request,!restore&&seen.size===2);
    }catch(error){row.note=reason(error)}
    if(live(epoch))$('#scanned').textContent=++count+' из '+rows.length;
   });
@@ -135,12 +135,13 @@ const Groups=(()=>{
  const ready=()=>rows.filter(r=>r.state&&enabled(r.p));
  function configure(){
   const count=ready().length,lit=ready().filter(r=>r.state.on).length;
+  const unique=new Set(rows.map(r=>r.origin)).size;
   const options=Object.entries(roles).filter(([k])=>op==='restore'?k==='restore':k!=='restore'&&(!['copy','pair'].includes(k)||count===2));
   if(!options.some(([k])=>k===op))op='absolute';
-  panel('Управление группой','<p><b>Включено · '+lit+' из '+rows.length+'</b> · ответили '+count+'</p>'+
+  panel('Управление группой','<p><b>Включено · '+lit+' из '+unique+'</b> · ответили '+count+'</p>'+
    summaryRows(rows)+(count?(count===2?cmd('compare','Сравнить комнаты'):'')+
    select('groupOp','Действие',options,op)+'<div id="operation"></div>'+
-   '<div class="two">'+numberField('ceiling','Предел, %',limit,1,100)+numberField('minimum','Мин. ответов',Math.min(threshold,rows.length),1,rows.length)+'</div>'+
+   '<div class="two">'+numberField('ceiling','Предел, %',limit,1,100)+numberField('minimum','Мин. ответов',Math.min(threshold,unique),1,unique)+'</div>'+
    '<small>Ограничение действует до выхода из общего управления. Перед включением проверьте текущую яркость.</small>'+
    cmd('review','Проверить команду',true):'<p>Доступных ламп нет.</p>')+cmd('back','Изменить выбор'));
   if(count){
@@ -149,12 +150,18 @@ const Groups=(()=>{
  }
  function form(){
   const pairs=ready();
+  const properties=[['bri','Яркость'],['sleep','Таймер сна']];
+  if(op==='copy'&&pairs.length===2){
+   for(const key of ['sx','ix']){
+    if(Device.controlCopy(pairs[0].p,pairs[1].p,key))properties.push([key,library[key][0]]);
+   }
+  }
   const fields={
    absolute:numberField('amount','Яркость, %',30,0,100)+'<small>Применяются поправки комнат.</small>',
    relative:numberField('amount','Доля текущей яркости, %',50,0,200)+'<small>100% сохраняет исходную яркость. 50% уменьшает её вдвое.</small>',
    sleep:numberField('amount','Минут до выключения, 0 отменяет таймер',30,0,1440),
    color:'<label>Цвет Studio<input type="color" id="groupColor" value="#e79040"></label><small>Для включённых ламп Pro со Studio. Собственный цвет заменит текущий показ.</small>',
-   copy:select('source','Источник',pairs.map(r=>[r.p.id,r.p.name]))+select('property','Копировать только',[['bri','Яркость'],['sleep','Таймер сна']]),
+   copy:select('source','Источник',pairs.map(r=>[r.p.id,r.p.name]))+select('property','Копировать только',properties)+'<small>Регуляторы эффекта доступны только для совместимых Pro с одним и тем же эффектом.</small>',
    restore:'<p>Восстановятся уровни последней группы на совпадающих адресах. Остальные параметры не меняются.</p>',
    pair:pairs.map(({p},i)=>rangeField('pair'+i,esc(p.name),50,0,100,'%')).join('')+'<small>Сумма 100% до применения общего предела.</small>'
   };
@@ -198,7 +205,11 @@ const Groups=(()=>{
    case 'copy':{
     const from=ready().find(r=>r.p.id===$('#source').value);
     if(!from||row===from)return {...row,note:'Источник'};
-    key=$('#property').value;value=from.state[key];break;
+    key=$('#property').value;
+    if(key==='bri'||key==='sleep'){value=from.state[key];break}
+    const control=Device.controlCopy(from.p,p,key);
+    if(!control)return {...row,note:'Нет совместимого регулятора'};
+    return {...row,key,control,value:control.value};
    }
    case 'restore':{
     const prev=db.brightnessSnapshot?.find(item=>item.id===p.id&&item.base===p.base);
@@ -211,6 +222,7 @@ const Groups=(()=>{
  }
  function label(r){
   if(!r.key)return 'Пропуск · '+r.note;
+  if(r.control)return library[r.key][0]+' · '+r.control.previous+' → '+r.value;
   if(r.key==='bri')return 'Яркость · '+pct(r.state.bri)+'% → '+pct(r.value)+'%';
   if(r.key==='on'){
    const level=Device.firstLevel(r.p,limit,r.state.bri);
@@ -238,7 +250,8 @@ const Groups=(()=>{
  async function deliver(){
   if(working||($('#proceed')&&!$('#proceed').checked))return toast('Подтвердите неполную готовность');
   if(Date.now()-previewAt>60000)return toast('Прошло больше минуты. Проверьте лампы заново.');
-  const levels=draft.filter(r=>r.key==='bri');
+  // Group power-on also sends a brightness, limited by the first-use and session ceilings.
+  const levels=draft.filter(r=>r.key==='bri'||(r.key==='on'&&r.value));
   if(levels.length&&op!=='restore'&&!draft.some(r=>r.retry)){
    const previous=db.brightnessSnapshot;
    db.brightnessSnapshot=levels.map(r=>({id:r.p.id,base:r.base,bri:r.state.bri}));
@@ -252,13 +265,16 @@ const Groups=(()=>{
    const p=r.p;
    if(!enabled(p)||project(p.id)!==p||p.base!==r.base){r.report='Пропуск · настройки изменились';return}
    const entry=record(p,r.key);
-   let accepted=false;
+   let accepted=false,firstLevel;
    try{
-    const firstLevel=await Device.write(p,r.key,r.value,request,limit,r.state.bri);accepted=true;
+    if(r.control)await r.control.write(request);
+    else firstLevel=await Device.write(p,r.key,r.value,request,limit,r.state.bri);
+    accepted=true;
     await new Promise(resolve=>setTimeout(resolve,260));
-    const s=await Device.read(p,request);
-    r.ok=confirmed(p,r.key,r.value,s,firstLevel);r.report=r.ok?'Подтверждено':'Значение отличается';
-    window.Native?.reportRoom?.(p.id,p.name,s.on,s.bri);
+    const s=await Device.read(p,request,!!r.control);
+    r.ok=r.control?r.control.confirmed():confirmed(p,r.key,r.value,s,firstLevel);
+    r.report=r.ok?'Подтверждено':'Значение отличается';
+    reportWidget(p,s);
     if(current===p&&p.base===r.base){data=s;connected=true;latestError=''}
    }catch(e){r.report=(accepted?'Нет подтверждения · ':'')+reason(e)}
    entry.result=r.report;

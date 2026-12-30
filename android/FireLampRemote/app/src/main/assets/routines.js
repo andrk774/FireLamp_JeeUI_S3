@@ -314,7 +314,7 @@ const Routines=(()=>{
        if(!confirmed(p,key,value,state,firstLevel))throw Error('Лампа не подтвердила значение');
        entry.result='Сценарий · подтверждено';
        data=state;connected=true;latestError='';
-       window.Native?.reportRoom?.(p.id,p.name,state.on,state.bri);
+       reportWidget(p,state);
       }catch(e){entry.result='Сценарий · нет подтверждения';throw e}
      }else state[key]=value;
     }

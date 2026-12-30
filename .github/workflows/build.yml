@@ -117,7 +117,11 @@ jobs:
       - run: node tests/radio_cities.cjs
       - run: node tests/radio_directory.cjs
       - run: bash android/FireLampRemote/tools/test.sh
-      - run: sdkmanager "platforms;android-35"
+      - name: Ensure Android 35 API is available for the intent test
+        run: |
+          if [[ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35"
+          fi
       - run: node extra/tests/remote_voice.cjs
       - run: node extra/tests/panel.cjs
       - run: node extra/tests/device_panel.cjs
@@ -305,7 +309,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Ensure Android SDK platform and packaging tools
+        run: |
+          if [[ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" || ! -x "$ANDROID_HOME/build-tools/35.0.0/aapt2" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          fi
       - name: Allow emulator access to KVM
         run: sudo setfacl -m u:"$(id -un)":rw /dev/kvm
       - uses: reactivecircus/android-emulator-runner@v2

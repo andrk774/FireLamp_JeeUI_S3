@@ -8,6 +8,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebView;
@@ -42,6 +43,7 @@ public final class UpgradeRunner extends Instrumentation {
     // Only fixed test scripts run here. Never forward arbitrary input or return
     // a WebView's contents to instrumentation logs.
     private void expect(String label, String script) throws InterruptedException {
+        Log.i("FireLampTest", "Checking " + label);
         long end = SystemClock.elapsedRealtime() + 30000;
         while (SystemClock.elapsedRealtime() < end) {
             ArrayBlockingQueue<Boolean> answer = new ArrayBlockingQueue<>(1);
@@ -72,6 +74,7 @@ public final class UpgradeRunner extends Instrumentation {
         if (target == null || !target.getClassName().equals(APP + ".MainActivity"))
             throw new AssertionError("intent resolution");
         intent.setComponent(target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        Log.i("FireLampTest", "Starting " + step);
         activity = startActivitySync(intent);
         expect("load", "return document.readyState==='complete' && typeof act==='function' && current.id==='demo'");
         if (search || view) {
@@ -108,7 +111,7 @@ public final class UpgradeRunner extends Instrumentation {
         } catch (Exception e) {
             result.putString("firelamp", "failed with " + e.getClass().getSimpleName());
         } finally {
-            if (activity != null) runOnMainSync(() -> activity.finish());
+            Log.i("FireLampTest", "Verdict " + code);
             finish(code, result);
         }
     }

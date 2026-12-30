@@ -20,6 +20,7 @@ class Verification(unittest.TestCase):
         for rev in REVISIONS[:-1]:
             self.assertRegex(rev,'^[a-f0-9]{40}$')
 
+    @patch.dict('os.environ',{'GITHUB_ACTIONS':'false'})
     @patch('remote_upgrade.adb')
     def test_instrumentation_verdict(self,adb):
         passed='INSTRUMENTATION_RESULT: firelamp=passed'

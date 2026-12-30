@@ -215,13 +215,26 @@ def cold_web(folder,chain):
 
 
 def instrument(step):
-    result=adb('shell','am','instrument','-w','-e','step',step,
+    result=adb('shell','am','instrument','-w','-r','-e','step',step,
                'ru.firelamp.upgrade/ru.firelamp.upgrade.UpgradeRunner')
     # am instrument can exit zero for a failed test or a crashed target.
     if ('INSTRUMENTATION_RESULT: firelamp=passed' not in result.splitlines()
             or 'INSTRUMENTATION_CODE: -1' not in result.splitlines()):
         reason=next((s for s in result.splitlines() if s.startswith('INSTRUMENTATION_RESULT: firelamp=')),
                     'instrumentation failed or target exited')
+        # Only the fresh CI emulator runs this path. Do not dump page contents,
+        # personal data or an unfiltered system log into the public workflow.
+        if os.environ.get('GITHUB_ACTIONS')=='true':
+            for line in result.splitlines():
+                if line.startswith(('INSTRUMENTATION_CODE:', 'INSTRUMENTATION_FAILED:',
+                                    'INSTRUMENTATION_RESULT: shortMsg=')):
+                    print(line[:180],flush=True)
+            entries=adb('logcat','-d','-v','brief','-t','1500')
+            relevant=[s[:240] for s in entries.splitlines()
+                      if re.match(r'^[IEWF]/(FireLampTest|AndroidRuntime|libc|DEBUG)\s*\(',s)
+                      and re.search(r'FireLampTest|ru\.firelamp|FATAL EXCEPTION|[Ee]xception|[Ee]rror|signal [0-9]+',s)]
+            for line in relevant[-32:]:
+                print(line,flush=True)
         raise RuntimeError(step+': '+reason)
     print('Android WebView '+step+' passed',flush=True)
 
@@ -256,11 +269,11 @@ def upgrade(args):
                 if i:
                     adb('shell','am','force-stop',PACKAGE)
                 print('Installing Remote '+name,flush=True)
-                if 'Success' not in adb('install',*(['-r'] if i else []),str(apk)):
+                if 'Success' not in adb('install','--no-incremental',*(['-r'] if i else []),str(apk)):
                     raise RuntimeError('APK installation failed')
             if args.instrumented:
                 if not i:
-                    if 'Success' not in adb('install','-t',str(Path(tmp)/'runner.apk')):
+                    if 'Success' not in adb('install','--no-incremental','-t',str(Path(tmp)/'runner.apk')):
                         raise RuntimeError('Test-only APK installation failed')
                     instrument('seed')
                 instrument('check')

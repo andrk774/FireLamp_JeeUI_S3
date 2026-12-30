@@ -1,10 +1,11 @@
 """Exercise actual in-place APK upgrades through a disposable Android emulator's UI.
 
 Default: build the released Git revisions using one throwaway signing key.
-To include 1.7 (no separate release commit) supply signed local files in order:
+The default chain includes a verified 1.7 fixture. Alternatively use signed local files:
     python3 extra/tests/remote_upgrade.py --apks v13.apk v14.apk v16.apk v17.apk v18.apk v19.apk --voice
 """
 import argparse
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -15,8 +16,9 @@ from xml.etree import ElementTree
 from zipfile import ZipFile
 
 PACKAGE='ru.firelamp.remote'
+REMOTE_18='7e5076dc865424c1926591b74ef1f4ca47c91e82'
 REVISIONS=('b7126336954db42f803f2028e8536c8d7d525dde','2871f20c441a085743e540e07f2d2aac578bef56',
-           '14f90a4926d205ea1498eb33959201f2b9c876ec','7e5076dc865424c1926591b74ef1f4ca47c91e82','HEAD')
+           '14f90a4926d205ea1498eb33959201f2b9c876ec',REMOTE_18,'HEAD')
 TIMEOUT=100
 SERIAL=os.environ.get('ANDROID_SERIAL','')
 ROOM='UpgradeDemo'
@@ -156,18 +158,38 @@ def voice():
         print('Android '+action+' opened room search without issuing a lamp command',flush=True)
 
 
+def prepare_17(app):
+    # Version 1.7 shipped as a source archive without a separate Git commit.
+    # Apply its small backwards delta to an isolated export of the pinned 1.8.
+    fixtures=Path(__file__).resolve().with_name('remote_android')
+    subprocess.run(['git','apply','--no-index','--unidiff-zero',fixtures/'v1.7.patch'],cwd=app,check=True)
+    files=[app/'build.sh',app/'tools/city_slices.py']
+    files.extend(p for p in (app/'app/src/main').rglob('*') if p.is_file())
+    digest=hashlib.sha256()
+    for path in sorted(files,key=Path.as_posix):
+        digest.update(path.relative_to(app).as_posix().encode()+b'\0'+hashlib.sha256(path.read_bytes()).digest())
+    if digest.hexdigest()!=(fixtures/'v1.7.sha256').read_text().strip():
+        raise ValueError('Remote 1.7 build inputs differ from the archived release')
+
+
 def build(folder,revisions):
     env=dict(os.environ,SIGN_DIR=str(folder/'sign'))
     apks=[]
-    for n,revision in enumerate(revisions):
+    targets=[(rev,False) for rev in revisions]
+    if tuple(revisions)==REVISIONS:
+        targets.insert(REVISIONS.index(REMOTE_18),(REMOTE_18,True))
+    for n,(revision,fixture) in enumerate(targets):
         if not re.fullmatch('[0-9a-f]{7,40}|HEAD',revision):
             raise ValueError('Use a commit hash or HEAD')
         archive=folder/'app.tar'
         subprocess.run(['git','archive','--output',str(archive),revision,'android/FireLampRemote'],check=True)
         dest=folder/str(n)
         dest.mkdir()
-        subprocess.run(['tar','xf',str(archive),'-C',str(dest)],check=True)
+        exclude=['--exclude=*/assets/'+name+'.js' for name in ('personas','house-view','household')] if fixture else []
+        subprocess.run(['tar','xf',str(archive),'-C',str(dest),*exclude],check=True)
         app=dest/'android/FireLampRemote'
+        if fixture:
+            prepare_17(app)
         subprocess.run(['bash','build.sh'],cwd=app,env=env,check=True)
         apks.append(app/'build/FireLamp-Remote.apk')
     return apks
@@ -192,9 +214,25 @@ def cold_web(folder,chain):
     subprocess.run(['node',script,folder/'web-profile',*assets],check=True)
 
 
+def instrument(step):
+    result=adb('shell','am','instrument','-w','-e','step',step,
+               'ru.firelamp.upgrade/ru.firelamp.upgrade.UpgradeRunner')
+    # am instrument can exit zero for a failed test or a crashed target.
+    if ('INSTRUMENTATION_RESULT: firelamp=passed' not in result.splitlines()
+            or 'INSTRUMENTATION_CODE: -1' not in result.splitlines()):
+        reason=next((s for s in result.splitlines() if s.startswith('INSTRUMENTATION_RESULT: firelamp=')),
+                    'instrumentation failed or target exited')
+        raise RuntimeError(step+': '+reason)
+    print('Android WebView '+step+' passed',flush=True)
+
+
 def upgrade(args):
     with tempfile.TemporaryDirectory() as tmp:
+        if args.instrumented and (args.apks or args.resume or args.installed_first or args.cold_web):
+            raise ValueError('Instrumentation requires a fresh emulator and locally built revisions')
         chain=check_chain(args.apks or build(Path(tmp),args.revisions))
+        if args.instrumented:
+            subprocess.run(['bash',Path(__file__).with_name('remote_android')/'build_runner.sh',tmp],check=True)
         if args.voice:
             check_capability(chain[-1][0])
         print('Verified signing and version order: '+' → '.join(v for _,v in chain),flush=True)
@@ -220,6 +258,14 @@ def upgrade(args):
                 print('Installing Remote '+name,flush=True)
                 if 'Success' not in adb('install',*(['-r'] if i else []),str(apk)):
                     raise RuntimeError('APK installation failed')
+            if args.instrumented:
+                if not i:
+                    if 'Success' not in adb('install','-t',str(Path(tmp)/'runner.apk')):
+                        raise RuntimeError('Test-only APK installation failed')
+                    instrument('seed')
+                instrument('check')
+                print('Remote '+name+' retained the demo room, five bindings and 30 s interval',flush=True)
+                continue
             if not i and args.resume:
                 adb('shell','am','force-stop',PACKAGE)
             if i or not args.installed_first:
@@ -228,7 +274,11 @@ def upgrade(args):
                 prepare()
             check_ui(name)
         if args.voice:
-            voice()
+            if args.instrumented:
+                instrument('search')
+                instrument('view')
+            else:
+                voice()
 
 
 if __name__=='__main__':
@@ -239,6 +289,7 @@ if __name__=='__main__':
     state=cli.add_mutually_exclusive_group()
     state.add_argument('--installed-first',action='store_true',help='First APK already open on a clean emulator')
     state.add_argument('--resume',action='store_true',help='First APK already contains the upgrade test state')
+    cli.add_argument('--instrumented',action='store_true',help='Check the real WebView using a separate, test-only APK')
     cli.add_argument('--voice',action='store_true',help='Verify packaged shortcuts and dispatch real SEARCH and VIEW intents')
     cli.add_argument('--cold-web',action='store_true',help='Verify APK assets across cold Chromium launches, without ADB')
     cli.add_argument('--check-only',action='store_true',help='Only verify APKs, without any ADB operations')

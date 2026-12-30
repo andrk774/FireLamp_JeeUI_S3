@@ -1,0 +1,36 @@
+--- a/app/src/main/assets/app.js
++++ b/app/src/main/assets/app.js
+@@ -274 +274 @@
+-function blocked(){return Household.active()||touching||!overlay.hidden||editing||document.hidden||page!=='home'}
++function blocked(){return touching||!overlay.hidden||editing||document.hidden||page!=='home'}
+@@ -419 +419 @@
+- return Welcome.banner(p)+Personas.bar()+head+error+pending+Spaces.favorites()+SetupTools.kit(p)+(roomInfo?'<p class="help">'+roomInfo+'</p>':'')+(p.kind==='legacy'?'':'<div class="toolsGrid">'+btn('ir','ИК-пульты','outline')+btn('pocket','Пиксельный экран','outline')+'</div>'+'<div class="toolsGrid">'+btn('workshop','Мастерская света','outline')+btn(Routines.recording()?'routine:finish':'routines',Routines.recording()?'Завершить запись':'Сценарии','outline')+'</div>')+`<div class="grid">${content}</div>`+(content?'':primary('add','Добавить виджет'))+
++ return Welcome.banner(p)+head+error+pending+Spaces.favorites()+SetupTools.kit(p)+(roomInfo?'<p class="help">'+roomInfo+'</p>':'')+(p.kind==='legacy'?'':'<div class="toolsGrid">'+btn('ir','ИК-пульты','outline')+btn('pocket','Пиксельный экран','outline')+'</div>'+'<div class="toolsGrid">'+btn('workshop','Мастерская света','outline')+btn(Routines.recording()?'routine:finish':'routines',Routines.recording()?'Завершить запись':'Сценарии','outline')+'</div>')+`<div class="grid">${content}</div>`+(content?'':primary('add','Добавить виджет'))+
+@@ -498 +497,0 @@
+- <h3>Семья</h3><div class="panel">${pick('persona:open','projects','Профили телефона','Имя, цвет и свой пульт')}${pick('household','home','Семейный дом','Войти по личной ссылке')}</div>
+@@ -501 +500 @@
+- <h3>Подключение</h3><div class="panel">${pick('manual','wifi','Лампа по Wi-Fi','FireLamp Pro, ESP32 и Lite')}${pick('familyEdit','projects','Семейные сцены','Правка по временной ссылке')}${pick('aboutLegacy','projects','Сервер Blynk Legacy','Виртуальные каналы и HTTP API')}${pick('privacy','info','Данные и камера','Хранение и разрешения')}</div><p class="help">FireLamp Remote · 1.8<br>Локальное управление и интернет-радио.</p>`;
++ <h3>Подключение</h3><div class="panel">${pick('manual','wifi','Лампа по Wi-Fi','FireLamp Pro, ESP32 и Lite')}${pick('familyEdit','projects','Семейные сцены','Правка по временной ссылке')}${pick('aboutLegacy','projects','Сервер Blynk Legacy','Виртуальные каналы и HTTP API')}${pick('privacy','info','Данные и камера','Хранение и разрешения')}</div><p class="help">FireLamp Remote · 1.7<br>Локальное управление и интернет-радио.</p>`;
+@@ -995,2 +993,0 @@
+- if(op==='persona')return Personas.act(arg,extra);
+- if(op==='household')return Household.open();
+@@ -1195 +1191,0 @@
+- if(Household.back())return true;
+@@ -1206 +1201,0 @@
+- Household.stop();
+--- a/app/src/main/assets/assistance.js
++++ b/app/src/main/assets/assistance.js
+@@ -620 +620 @@
+-  sheet('Руководство для моей версии','<p>Remote 1.8 · '+esc(info.profile||pretty(current))+' · '+esc(info.fw||'версия прошивки неизвестна')+'</p><p>'+intro+'</p>'+
++  sheet('Руководство для моей версии','<p>Remote 1.7 · '+esc(info.profile||pretty(current))+' · '+esc(info.fw||'версия прошивки неизвестна')+'</p><p>'+intro+'</p>'+
+--- a/app/src/main/assets/index.html
++++ b/app/src/main/assets/index.html
+@@ -34,3 +33,0 @@
+-<script src="personas.js"></script>
+-<script src="house-view.js"></script>
+-<script src="household.js"></script>
+--- a/build.sh
++++ b/build.sh
+@@ -13 +13 @@
+-"$A/aapt2" link -0 dat -I "$J" --manifest "$src/AndroidManifest.xml" --version-name 1.8 --version-code 10 -o "$out/app.apk" "$out/res.zip" -A "$out/assets"
++"$A/aapt2" link -0 dat -I "$J" --manifest "$src/AndroidManifest.xml" --version-name 1.7 --version-code 9 -o "$out/app.apk" "$out/res.zip" -A "$out/assets"

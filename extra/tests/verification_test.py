@@ -1,9 +1,10 @@
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 import yaml
 from verified_kits import validate
 from optional_report import report
-from remote_upgrade import REVISIONS
+from remote_upgrade import REVISIONS, instrument
 
 class Verification(unittest.TestCase):
     def test_workflow(self):
@@ -18,6 +19,18 @@ class Verification(unittest.TestCase):
         self.assertEqual(len(set(REVISIONS)),len(REVISIONS))
         for rev in REVISIONS[:-1]:
             self.assertRegex(rev,'^[a-f0-9]{40}$')
+
+    @patch('remote_upgrade.adb')
+    def test_instrumentation_verdict(self,adb):
+        passed='INSTRUMENTATION_RESULT: firelamp=passed'
+        for reply in ('', 'INSTRUMENTATION_CODE: -1',passed+'\nINSTRUMENTATION_CODE: 0',
+                      'INSTRUMENTATION_RESULT: firelamp=failed at settings\nINSTRUMENTATION_CODE: -1'):
+            adb.return_value=reply
+            with self.assertRaises(RuntimeError):
+                instrument('check')
+        adb.return_value=passed+'\nINSTRUMENTATION_CODE: -1'
+        with patch('builtins.print'):
+            instrument('check')
 
     def test_omissions(self):
         results={name:{'result':'skipped'} for name in ['release','build','remote_upgrade','compatibility']}

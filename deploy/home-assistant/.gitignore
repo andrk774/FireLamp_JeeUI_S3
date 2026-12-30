@@ -1,0 +1,6 @@
+/.env
+/homeassistant/
+/broker/
+/credentials.txt
+/.init-*
+__pycache__/

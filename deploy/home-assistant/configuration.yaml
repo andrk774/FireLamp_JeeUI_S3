@@ -1,0 +1,14 @@
+default_config:
+
+automation: !include automations.yaml
+scene: !include scenes.yaml
+script: !include scripts.yaml
+
+lovelace:
+  dashboards:
+    firelamp-panel:
+      mode: yaml
+      title: FireLamp
+      icon: mdi:lava-lamp
+      show_in_sidebar: true
+      filename: firelamp.yaml

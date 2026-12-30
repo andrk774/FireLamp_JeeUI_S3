@@ -27,6 +27,9 @@ bool requested=false,busy=false,loaded=false,dirty=false;
 unsigned retries=0;
 uint32_t due=0,dirtyAt=0;
 std::atomic<unsigned> ir{0};
+enum class Power { none, off, on };
+std::atomic<Power> pendingPower{Power::none};
+std::atomic<Playback> currentPlayback{Playback::unavailable};
 
 bool save(const Directory& entry){
     JsonDocument d;
@@ -200,6 +203,8 @@ void info(uint32_t ticket,const char* name,const char* track,bool ready){
     strlcpy(title,track?track:"",sizeof(title));
 }
 void remote(unsigned key){if(key<5)ir=key+1;}
+Playback playback(){return currentPlayback.load();}
+void requestPower(bool on){pendingPower=on?Power::on:Power::off;}
 void poll(){
     static uint32_t last=0,alarmClock=0;
     const uint32_t now=millis();
@@ -262,12 +267,23 @@ void poll(){
         }
         if(!upcoming&&prebufferOnly.load())stop();
     }
+    // A repeated ON while connecting or playing must not restart the stream.
+    // Allow OFF during connection attempts and while the child lock is active.
+    const auto power=pendingPower.exchange(Power::none);
+    if(power==Power::off&&requested)stop();
+    if(power==Power::on&&!gear::childLocked.load()&&cfg.enabled()&&directory->count
+            &&(!requested||prebufferOnly.load())){
+        if(auto issue=play(std::max(selection.index,0)))setError(issue);
+    }
     if(requested&&!busy&&int32_t(now-due)>=0){
         busy=true;
         if(xTaskCreatePinnedToCore(worker,"RadioNet",20480,nullptr,2,nullptr,0)!=pdPASS){
             requested=busy=false;setError("Недостаточно памяти для радио");
         }
     }
+    const bool available=cfg.enabled()&&(directory->count||requested);
+    const bool playing=requested&&!prebufferOnly.load()&&strcmp(state,"playing")==0;
+    currentPlayback=!available?Playback::unavailable:playing?Playback::playing:Playback::stopped;
 }
 }
 #endif

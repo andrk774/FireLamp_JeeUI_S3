@@ -128,7 +128,8 @@ struct UI {
   Broker *mqttClient=&broker;
   String macid(){return "abc";}
   String hostname(){return "bench";}
-  String mqttPrefix(){return "test/";}
+  String prefix="test/";
+  String mqttPrefix(){return prefix;}
   bool mqttAvailable(){return broker.connected;}
   void publish(const char* topic,const char* msg,bool retain){broker.publish(topic,0,retain,msg);}
   void publish(const char* topic,JsonVariantConst value,bool retain){

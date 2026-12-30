@@ -52,6 +52,7 @@ jobs:
           python -B extra/ci_matrix.py --github-output "${flags[@]}" >> "$GITHUB_OUTPUT"
       - run: bash extra/tests/fresh_install.sh
       - run: python -m pip install -r extra/requirements-host.txt
+      - run: python -B extra/tests/home_assistant_test.py
       - run: python -B extra/tests/verify_tools.py
       - run: python -B extra/tests/verification_test.py
       - run: python -B extra/tests/offline_kit_test.py

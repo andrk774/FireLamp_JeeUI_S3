@@ -1,0 +1,99 @@
+title: FireLamp
+views:
+  - title: Свет
+    path: home
+    icon: mdi:lightbulb-group
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Освещение
+            icon: mdi:lightbulb-on-outline
+          - type: light
+            entity: light.firelamp
+            name: Лампа
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: script.firelamp_fire
+            name: Уютный огонь
+            color: deep-orange
+            tap_action: &run
+              action: perform-action
+              perform_action: script.turn_on
+              target:
+                entity_id: script.firelamp_fire
+            icon_tap_action: *run
+            hide_state: true
+            grid_options:
+              columns: 12
+          - type: tile
+            entity: light.firelamp_balcony
+            name: Балкон
+            features:
+              - type: light-brightness
+            visibility:
+              - condition: state
+                entity: light.firelamp_balcony
+                state: ["on", "off"]
+            grid_options:
+              columns: 12
+      - type: grid
+        cards:
+          - type: heading
+            heading: Таймер сна
+            icon: mdi:power-sleep
+          - type: tile
+            entity: number.firelamp_sleep
+            name: До выключения
+            features:
+              - type: numeric-input
+                style: buttons
+            grid_options:
+              columns: 12
+          - type: button
+            entity: script.firelamp_sleep_30
+            name: Через 30 мин
+            show_state: false
+            icon_height: 36px
+            tap_action:
+              action: perform-action
+              perform_action: script.turn_on
+              target:
+                entity_id: script.firelamp_sleep_30
+          - type: button
+            entity: script.firelamp_cancel_sleep
+            name: Отменить
+            show_state: false
+            icon_height: 36px
+            tap_action:
+              action: perform-action
+              perform_action: script.turn_on
+              target:
+                entity_id: script.firelamp_cancel_sleep
+          - type: markdown
+            content: >-
+              {% if is_state('light.firelamp', 'off') %}
+              Сначала включите лампу.
+              {% elif not has_value('number.firelamp_sleep') or not has_value('light.firelamp') %}
+              Лампа или таймер недоступны. Проверьте питание и соединение MQTT.
+              {% elif states('number.firelamp_sleep') | int(0) > 0 %}
+              Лампа погаснет через **{{ states('number.firelamp_sleep') | int }} мин**.
+              {% else %}
+              Без автоматического выключения.
+              {% endif %}
+          - type: tile
+            entity: switch.firelamp_radio
+            name: Интернет-радио
+            icon: mdi:radio
+            color: teal
+            tap_action:
+              action: toggle
+            visibility:
+              - condition: state
+                entity: switch.firelamp_radio
+                state: ["on", "off"]
+            grid_options:
+              columns: 12

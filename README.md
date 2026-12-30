@@ -466,6 +466,8 @@ curl -X POST -H 'Content-Type: application/json' --data '{"on":true,"bri":64,"se
 
 ## MQTT и Home Assistant
 
+**[Готовый сервер для Linux](deploy/home-assistant/README.md)** объединяет Home Assistant и Mosquitto. В комплекте есть панель света, таймер, эффект «Уютный огонь», вторая лампа на балконе и выключатель интернет-радио для настроенной Pro. [Подключение Алисы, Маруси и Google Home](deploy/home-assistant/VOICE.md) выполняется отдельно. Голосовые сервисы требуют интернета. Локальная панель управляет светом и без него.
+
 ### Подключение
 
 1. Подготовьте MQTT-брокер, например Mosquitto, и подключите к нему интеграцию MQTT в Home Assistant.
@@ -485,6 +487,8 @@ curl -X POST -H 'Content-Type: application/json' --data '{"on":true,"bri":64,"se
 | `PREFIX/set/ha_light` | `{"data":{"effect":"ИМЯ_ЭФФЕКТА"}}` | Выбрать эффект по программному имени, например значению `effect_lbl` из `/state` |
 | `PREFIX/set/ha_sleep` | `{"data":30}` | Установить таймер сна у включённой лампы |
 | `PREFIX/set/ha_sleep` | `{"data":0}` | Отменить таймер |
+| `PREFIX/set/ha_radio` | `{"data":true}` или `{"data":false}` | Включить сохранённую станцию или остановить радио на Pro. Отправлять без retain |
+| `PREFIX/ha/radio/state` | `ON` или `OFF` | Подтверждённое воспроизведение на Pro с настроенным I²S и станцией |
 | `PREFIX/ha/light/state` | Получение, а не отправка | JSON состояния: `state`, `brightness` в шкале 0…255, `effect` |
 | `PREFIX/ha/sleep/state` | Получение, а не отправка | Оставшиеся минуты таймера при публикации состояния |
 

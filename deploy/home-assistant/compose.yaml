@@ -1,0 +1,39 @@
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2.0.22
+    restart: unless-stopped
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        umask 077
+        cp /firelamp/users /firelamp/acl /tmp/
+        chown mosquitto:mosquitto /tmp/users /tmp/acl
+        exec /usr/sbin/mosquitto -c /firelamp/mosquitto.conf
+    ports:
+      - "${FIRELAMP_IP:-127.0.0.1}:${FIRELAMP_MQTT_PORT:-1883}:1883"
+    volumes:
+      - type: bind
+        source: ./broker
+        target: /firelamp
+        read_only: true
+        bind:
+          create_host_path: false
+      - mqtt-data:/mosquitto/data
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:2026.12.4
+    restart: unless-stopped
+    depends_on:
+      - mosquitto
+    ports:
+      - "${FIRELAMP_IP:-127.0.0.1}:${FIRELAMP_HTTP_PORT:-8123}:8123"
+    environment:
+      TZ: "${FIRELAMP_TZ:-UTC}"
+    volumes:
+      - type: bind
+        source: ./homeassistant
+        target: /config
+        bind:
+          create_host_path: false
+volumes:
+  mqtt-data:

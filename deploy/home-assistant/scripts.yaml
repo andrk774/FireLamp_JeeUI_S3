@@ -1,0 +1,39 @@
+firelamp_fire:
+  alias: Уютный огонь
+  icon: mdi:fire
+  description: Включает лампу с эффектом «Огонь», если прошивка предлагает fire2012.
+  sequence:
+    - condition: template
+      value_template: >-
+        {{ has_value('light.firelamp') and
+           'fire2012' in (state_attr('light.firelamp', 'effect_list') or []) }}
+    - action: light.turn_on
+      target:
+        entity_id: light.firelamp
+      data:
+        effect: fire2012
+
+firelamp_sleep_30:
+  alias: Сон через полчаса
+  icon: mdi:timer-outline
+  description: Включённая лампа сама погаснет через 30 минут.
+  sequence:
+    - condition: template
+      value_template: "{{ is_state('light.firelamp', 'on') and has_value('number.firelamp_sleep') }}"
+    - action: number.set_value
+      target:
+        entity_id: number.firelamp_sleep
+      data:
+        value: 30
+
+firelamp_cancel_sleep:
+  alias: Отмена таймера лампы
+  icon: mdi:timer-cancel-outline
+  sequence:
+    - condition: template
+      value_template: "{{ has_value('number.firelamp_sleep') }}"
+    - action: number.set_value
+      target:
+        entity_id: number.firelamp_sleep
+      data:
+        value: 0

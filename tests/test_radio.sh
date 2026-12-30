@@ -22,6 +22,15 @@ compile -Itests/radio_net_mocks src/radio_net.cpp tests/radio_net_test.cpp -o "$
 "$tmp/network"
 python3 -B extra/compat_sources.py "$json" "$tmp/include"
 compile -I"$tmp/include" -I"$json" tests/radio_logic_test.cpp -o "$tmp/logic"
+# Share the MQTT bench's fake lamp and scheduler. Extend only its broker to
+# deliver real onMessage metadata (retained flag and chunk positions).
+sed -e '/^\/\/ PRODUCTION_MODULE/,$d' -e '/^#define FIRELAMP_PRO$/d' \
+    -e 's/^struct Broker {/struct Broker : RadioBroker {/' \
+    extra/tests/bench_mqtt.cpp.in > "$tmp/mqtt_fixture.hpp"
+sed '/^#include "/d' src/mqtt_ha.cpp > "$tmp/mqtt_ha_host.hpp"
+compile -Wno-unused-parameter -I"$tmp" -I"$tmp/include" -I"$json" \
+    tests/mqtt_radio_test.cpp -o "$tmp/mqtt-radio"
+"$tmp/mqtt-radio"
 
 generate() {
     file=$1

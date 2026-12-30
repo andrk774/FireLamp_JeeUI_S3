@@ -28,6 +28,8 @@
       ha/light/state    - lamp state (retained): {"state":"ON", "brightness":128, "effect":"magma"}
       set/ha_sleep      - sleep timer, minutes: {"data":30}
       ha/sleep/state    - remaining sleep timer, minutes
+      set/ha_radio      - Pro radio power: {"data":true} or {"data":false}
+      ha/radio/state    - actual radio playback: ON or OFF
 */
 
 #include "main.h"
@@ -37,6 +39,7 @@
 #include <atomic>
 #include "log.h"
 #ifdef FIRELAMP_PRO
+#include "radio_fw.hpp"
 #include "espasyncbutton.hpp"
 #include "components.hpp"
 #include "modules/mod_textq.hpp"
@@ -48,6 +51,7 @@ static constexpr const char* A_ha_light     = "ha_light";
 static constexpr const char* A_ha_sleep     = "ha_sleep";
 static constexpr const char* T_light_state  = "ha/light/state";
 static constexpr const char* T_sleep_state  = "ha/sleep/state";
+static constexpr const char* T_radio_state  = "ha/radio/state";
 #ifndef FIRELAMP_HA_PREFIX
 #define FIRELAMP_HA_PREFIX "homeassistant"
 #endif
@@ -56,17 +60,35 @@ static constexpr const char* HA_discovery_prefix = FIRELAMP_HA_PREFIX;
 #define HA_CHECK_PERIOD   (5 * TASK_SECOND)
 
 class MqttHA {
-  bool _announced{false}, _attached{false};
+  bool _announced{false};
+  const void* _attached=nullptr;
   String _availability; // AsyncMqttClient stores the pointer until the next connect
   std::atomic<bool> _connected{false};
   uint32_t _catalog{0};
   void _attach(){
-    if(_attached || !embui.mqttClient)return;
+    if(!embui.mqttClient){_attached=nullptr;return;}
+    if(_attached==&*embui.mqttClient)return;
+    _announced=false;
     _availability=String("firelamp/")+embui.macid()+"/available";
     embui.mqttClient->setWill(_availability.c_str(),1,true,"offline",7);
     embui.mqttClient->onConnect([this](bool){_connected=true;});
-    _attached=true;
+#if defined(FIRELAMP_PRO) && defined(LAMP_FEATURE_RADIO)
+    // EmbUI subscribes to set/#, but its action dispatcher discards the retain
+    // flag. Handle only this topic here so that a replay cannot start audio.
+    embui.mqttClient->onMessage([this](char* topic,char* payload,AsyncMqttClientMessageProperties props,
+                                      size_t len,size_t index,size_t total){
+      if(props.retain||index||!len||len!=total||len>64||_topic("set/ha_radio")!=topic)return;
+      JsonDocument cmd;
+      if(deserializeJson(cmd,static_cast<const char*>(payload),len)||cmd.size()!=1||!cmd["data"].is<bool>())return;
+      radio_fw::requestPower(cmd["data"].as<bool>());
+    });
+#endif
+    _attached=&*embui.mqttClient;
   }
+#if defined(FIRELAMP_PRO) && defined(LAMP_FEATURE_RADIO)
+  radio_fw::Playback _lastRadio=radio_fw::Playback::unavailable;
+#endif
+  void _radio(bool reconnect);
 #ifdef FIRELAMP_PRO
   unsigned _sensors{0};
   uint32_t _weatherAt=0,_buttonAt=0;
@@ -189,6 +211,7 @@ void MqttHA::_check(){
     _announce();
     _announced = true;
   }
+  _radio(reconnect);
 #ifdef FIRELAMP_PRO
   if(reconnect||bool(button)!=_buttonPresent)_buttonDiscovery();
   if(_dirty.exchange(false))publish_state();
@@ -196,9 +219,45 @@ void MqttHA::_check(){
 #endif
   uint32_t remaining=myLamp.getSleepTimer();
   if (remaining!=_lastRemaining){
+    embui.publish(T_sleep_state,std::to_string(remaining).c_str(),true);
     embui.publish("ha/sleep/remaining",std::to_string(remaining).c_str(),true);
     _lastRemaining=remaining;
   }
+}
+
+void MqttHA::_radio(bool reconnect){
+#if defined(FIRELAMP_PRO) && defined(LAMP_FEATURE_RADIO)
+  using radio_fw::Playback;
+  const auto state=radio_fw::playback();
+  if(!reconnect&&state==_lastRadio)return;
+  const bool available=state!=Playback::unavailable;
+  const bool discover=reconnect||available!=(_lastRadio!=Playback::unavailable);
+  _lastRadio=state;
+  if(discover){
+    const String id(embui.macid());
+    const String path=String(HA_discovery_prefix)+"/switch/"+id+"_radio/config";
+    std::string payload;
+    if(available){
+      JsonDocument d;
+      if(embui.mqttPrefix()=="firelamp/main/")d["default_entity_id"]="switch.firelamp_radio";
+      d["name"]="Internet radio";d["uniq_id"]=id+"_radio";d["dev"]["ids"].add(id);
+      d["avty_t"]=_availability;d["ic"]="mdi:radio";
+      d["cmd_t"]=_topic("set/ha_radio");d["stat_t"]=_topic(T_radio_state);
+      d["payload_on"]=R"({"data":true})";d["payload_off"]=R"({"data":false})";
+      d["state_on"]="ON";d["state_off"]="OFF";d["retain"]=false;
+      serializeJson(d,payload);
+    }
+    embui.mqttClient->publish(path.c_str(),1,true,payload.c_str(),payload.size());
+  }
+  const char* value=!available?"":state==Playback::playing?"ON":"OFF";
+#else
+  // Firmware without audio must remove discovery retained by an earlier Pro build.
+  if(!reconnect)return;
+  const String path=String(HA_discovery_prefix)+"/switch/"+embui.macid()+"_radio/config";
+  embui.mqttClient->publish(path.c_str(),1,true,"");
+  const char* value="";
+#endif
+  embui.mqttClient->publish(_topic(T_radio_state).c_str(),1,true,value);
 }
 
 void MqttHA::_announce(){
@@ -216,17 +275,22 @@ void MqttHA::_announce(){
 #ifdef FIRELAMP_PRO
   _options(dev);
 #endif
+  // Only suggest IDs for the bundled dashboard's two reserved prefixes.
+  // The device-specific unique IDs and existing entity registry remain authoritative.
+  const auto prefix=embui.mqttPrefix();
   // light entity
   {
     JsonDocument doc;
     doc["name"] = nullptr;      // use device name
     doc["avty_t"]=_availability;
     doc["uniq_id"] = id + "_light";
+    if(prefix=="firelamp/main/")doc["default_entity_id"]="light.firelamp";
+    else if(prefix=="firelamp/balcony/")doc["default_entity_id"]="light.firelamp_balcony";
     doc["schema"] = "template";
     doc["cmd_t"] = _topic("set/") + A_ha_light;
     doc["cmd_on_tpl"] = "{\"data\":{\"state\":\"ON\""
                         "{%- if brightness is defined -%},\"brightness\":{{ brightness }}{%- endif -%}"
-                        "{%- if effect is defined -%},\"effect\":\"{{ effect }}\"{%- endif -%}}}";
+                        "{%- if effect is defined -%},\"effect\":{{ effect | to_json }}{%- endif -%}}}";
     doc["cmd_off_tpl"] = "{\"data\":{\"state\":\"OFF\"}}";
     doc["stat_t"] = _topic(T_light_state);
     doc["stat_tpl"] = "{{ value_json.state | lower }}";
@@ -247,6 +311,7 @@ void MqttHA::_announce(){
   {
     JsonDocument doc;
     doc["name"] = "Sleep timer";
+    if(prefix=="firelamp/main/")doc["default_entity_id"]="number.firelamp_sleep";
     doc["avty_t"]=_availability;
     doc["uniq_id"] = id + "_sleep";
     doc["cmd_t"] = _topic("set/") + A_ha_sleep;

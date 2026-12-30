@@ -273,7 +273,8 @@ def monitor(args, config, relay, stack):
                 r = relay.receivers[slot]
                 for response in poll_replies(raw,args.bind,r.first,r.count,bool(args.output and relay.owners)):
                     sock.sendto(response,peer)
-                polled[slot] = t
+                    # Ignore malformed polls without throttling a valid follow-up.
+                    polled[slot] = t
             relay.advance(t)
             continue
         if capture:

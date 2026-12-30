@@ -24,6 +24,22 @@ const ids=[5, 6, 9, 20, 21, 24, 28, 33, 37, 41, 49, 51, 52, 54, 55, 58, 59, 60, 
     try{fn()}catch(e){if(e.name==="Error")return;throw e}
     throw Error(label+" accepted");
    }
+   const single=api.evaluate(186,'0 100'),pair=api.evaluate(186,'0 100\n100 0');
+   const scale=api.evaluate(211,'0 30 60 20 30\n100 50 95 20 30');
+   const photo=at=>{
+    const r=api.evaluate(237,'0 старт 2 100\n'+at+' итог');
+    const clip=compile(237,r.raw);
+    return [r,lit(clip,r.frame??0)];
+   };
+   const exposure=[0,1999,2000,2099,2100,2101].map(photo);
+   check(single.raw==="25"&&pair.raw==="25 15"&&lit(compile(186,single.raw),0)===3,"#186 single sample");
+   check(scale.note.includes("0.26 мм")&&compile(211,scale.raw).note==="Изменение 0.26 мм","#211 scaling");
+   check(exposure.map(e=>e[1]).join()==="48,3,1,1,1,0"&&exposure[4][0].note.includes("снимков 1"),"#237 sectors");
+   for(const t of [0,1000]){
+    const r=api.evaluate(237,"0 старт 20 "+t+"\n"+(20000+t)+" итог");
+    check(lit(compile(237,r.raw),r.frame)===1,"#237 shutter");
+   }
+   check(api.evaluate(237,"0 старт 2 100\n2050 отмена\n2100 итог").raw==="пусто","#237 cancellation");
    for(const text of [""," ","x 9","-1 A","0.5 A","1","1 a\n0 b","10000000000001 x","0 x\n".repeat(257),"0 "+"1".repeat(16000)])
     reject(()=>api.parse(text),"Invalid event");
    check(api.parse(" 0 аб в  \r\n0 77\n")[0].text==="аб в","Cyrillic or simultaneous");
@@ -112,6 +128,7 @@ const ids=[5, 6, 9, 20, 21, 24, 28, 33, 37, 41, 49, 51, 52, 54, 55, 58, 59, 60, 
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   }
   assert.deepEqual(requests,[]);assert.deepEqual(errors,[]);
+  await require("./studio_gallery.cjs")(browser);
   if(process.env.STUDIO_REPORT)fs.writeFileSync(process.env.STUDIO_REPORT,JSON.stringify(results,null,2));
   if(process.env.STUDIO_SCREEN)await page.screenshot({path:process.env.STUDIO_SCREEN,fullPage:true});
   console.log(results.length+" projects, "+results.reduce((s,r)=>s+r.valid+r.invalid,0)+" replay checks, step and batch UI, 5 tickers, 256 hourglass frames OK");

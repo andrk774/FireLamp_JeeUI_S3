@@ -44,6 +44,20 @@ nav,.row{display:flex;align-items:center;justify-content:space-between;gap:8px;f
 #eventRun{background:var(--mint);color:#0b121c}
 #eventNote{font-variant-numeric:tabular-nums;color:var(--fg)}
 #eventPanel:focus-within{border-color:var(--mint)}
+#inkPanel{margin:14px 0;border-block:1px solid var(--edge);padding-bottom:12px}
+#ink{touch-action:none;cursor:crosshair;outline:1px solid var(--edge)}
+#palette{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;margin:8px 0}
+#palette button{padding:0}
+#palette button:before{content:"";display:block;margin:auto;width:19px;height:19px;border-radius:50%;background:var(--ink)}
+#palette button[aria-pressed=true]{border-color:var(--ink)}
+#palette button[aria-pressed=true]:before{outline:2px solid var(--ink);outline-offset:3px}
+#inkSave{background:var(--mint);color:#0c2220}
+#album{display:grid;grid-template-columns:repeat(auto-fill,minmax(66px,1fr));gap:6px;max-height:220px;overflow:auto}
+#album button{padding:2px}
+#album canvas{border-radius:7px}
+#inkPanel small{margin:0}
+#albumStatus{color:var(--mint);font-size:14px}
+#albumStatus:empty{display:none}
 summary{cursor:pointer;color:var(--mint)}
 details{margin:14px 0}
 #issue:empty{margin:0}
@@ -79,6 +93,15 @@ code{display:block;overflow-wrap:anywhere;background:#0f1925;border-radius:10px;
   <label for="project">Проект</label>
   <select id="project"></select>
   <p id="assembly"></p>
+  <div id="inkPanel" hidden>
+    <div class="row"><h2>Холст 16 × 12</h2><small id="inkLength"></small></div>
+    <canvas id="ink" width="512" height="384" aria-label="Рисуйте пальцем или мышью. Можно ввести координаты ниже."></canvas>
+    <div id="palette" role="group" aria-label="Цвет рисунка"></div>
+    <div class="row"><button id="inkClear">Очистить</button><button id="inkSave">В галерею</button></div>
+    <p id="albumStatus" role="status"></p>
+    <div class="row"><small id="albumInfo"></small><small id="albumCount"></small><button hidden id="albumRefresh">Обновить</button></div>
+    <div id="album"></div>
+  </div>
   <details id="eventPanel" hidden>
     <summary>Проверить сигналы без платы</summary>
     <label for="eventLog" id="eventHint"></label>
@@ -1477,7 +1500,7 @@ register(74,'Шаг механизма −1 или +1, 0 — покой. Кад�
         steps.set(t-start,text==="пауза"?null:int(text,0,100));
       }
       const v=[];let level=0,target=0;
-      for(let t=0;t<=Math.max(100,events.at(-1).t-start);t+=100){
+      for(let t=0;t<=events.at(-1).t-start;t+=100){
         if(steps.has(t))target=steps.get(t);
         level=target===null?0:level+clamp(target-level,-10,25);
         v.push(level);
@@ -1658,6 +1681,7 @@ register(74,'Шаг механизма −1 или +1, 0 — покой. Кад�
   });
 
   define(211,{
+    change(a,b,d){return "Изменение "+(10*(b-a)/d).toFixed(2)+" мм"},
     hint:"Диаметр бутона и длина эталона 10 мм в пикселях, затем координаты эталона X Y. Ноль означает отсутствие бутона. Сдвиг более 3 пикселей исключает кадр.",
     example:"0 30 60 20 30\n100 0 60 20 30\n200 80 60 40 30\n300 90 90 21 30",
     run(events){
@@ -1672,9 +1696,8 @@ register(74,'Шаг механизма −1 или +1, 0 — покой. Кад�
       }
       const note="Принято кадров "+n+", без бутона "+missing+", со сдвигом "+shift+".";
       if(n<2)return result(blank,note+" Нужны два устойчивых кадра.");
-      const norm=Math.round(end);
-      need(norm>=1&&norm<=10000,"Проверьте масштаб эталона.");
-      return result([first.d,norm,first.r],note+" Изменение "+(10*(end-first.d)/first.r).toFixed(2)+" мм.");
+      need(end>=1&&end<=10000,"Проверьте масштаб эталона.");
+      return result([first.d,end,first.r],note+" "+this.change(first.d,end,first.r)+".");
     },
     checks:[["0 10 20 0 0\n1 50 20 4 0\n2 40 40 0 0",r=>r.raw==="10 20 20"&&has("со сдвигом 1")(r)],["0 0 1 3 4",raw(blank)],["0 10 0 1 1",null]]
   });
@@ -1791,25 +1814,31 @@ register(74,'Шаг механизма −1 или +1, 0 — покой. Кад�
     hint:"Старт, длительность 2–20 секунд и задержка затвора 0–1000 мс. «Отмена» прерывает отсчёт, «итог» продвигает модель. Затвор имитируется.",
     example:"0 старт 2 80\n500 отмена\n1000 старт 5 100\n6000 итог\n6100 итог\n6100 итог",
     run(events){
-      let shot=null,frames=0,zeros=0,stops=0;
+      let shot=null,exposure=null,frames=0,zeros=0,stops=0;
       for(const {t,text,a} of events){
         if(shot&&!shot.zero&&t>=shot.due){zeros++;shot.zero=true}
-        if(shot&&t>=shot.due+shot.delay){frames++;shot=null}
+        if(shot&&t>=shot.due+shot.delay){frames++;exposure=shot;shot=null}
         if(text==="итог")continue;
         if(text==="отмена"){if(shot){shot=null;stops++}continue}
         fields(a,3);
         need(a[0]==="старт"&&!shot,"Дождитесь затвора или отмените отсчёт.");
         const sec=int(a[1],2,20);
-        shot={due:t+sec*1000,delay:int(a[2],0,1000),zero:false};
+        shot={start:t,sec,due:t+sec*1000,delay:int(a[2],0,1000),zero:false};
       }
       const now=events.at(-1).t;
-      return result(shot&&!shot.zero?Math.max(2,Math.ceil((shot.due-now)/1000)):blank,"Нулевых отметок "+zeros+", снимков "+frames+", отмен "+stops+"."+(shot?" До затвора "+(shot.due+shot.delay-now)+" мс.":""));
+      // Keep the single point through the shutter delay and at the exact exposure.
+      const active=shot||(exposure&&now===exposure.due+exposure.delay?exposure:null);
+      const note="Нулевых отметок "+zeros+", снимков "+frames+", отмен "+stops+"."+
+        (shot?" До затвора "+(shot.due+shot.delay-now)+" мс.":"");
+      if(!active)return result(blank,note);
+      const frame=Math.min(active.sec*10,Math.floor((now-active.start)/100));
+      return {...result(active.sec,note),frame};
     },
     checks:[["0 старт 2 100\n2000 итог\n2000 итог\n2099 итог",has("отметок 1, снимков 0")],["0 старт 2 0\n2000 итог\n2000 итог",has("отметок 1, снимков 1")],["0 старт 2 10\n1999 отмена\n3000 итог",has("снимков 0, отмен 1")],["0 старт 1 0",null]]
   });
 
   define(238,{
-    hint:"Координаты планшета X Y от 0 до 1000. «Готово» добавляет росчерк в локальную галерею. Повторы объединяются после приведения к 16 × 12.",
+    hint:"Координаты планшета X Y от 0 до 1000. «Готово» проверяет росчерк в этом журнале. Для сохранения нажмите «В галерею». Повторы объединяются после приведения к 16 × 12.",
     example:"0 0 800\n50 200 120\n90 480 900\n140 850 20\n200 готово\n250 готово",
     run(events){
       const gallery=new Set();
@@ -1963,6 +1992,167 @@ register(74,'Шаг механизма −1 или +1, 0 — покой. Кад�
 
 globalThis.StudioEvents=Object.freeze({parse,evaluate,get:id=>models.get(id),has:id=>models.has(id),entries:()=>models.entries()});
 })();
+
+// Shared by the 16 × 12 editor, the thumbnails and the RGB565 renderer.
+function readInk(tokens){
+  const colored=/^c[0-5]$/.test(tokens[0]);
+  const color=colored?Number(tokens[0][1]):3;
+  const coords=colored?tokens.slice(1):tokens;
+  demand(coords.length>=2&&coords.length<=50,"Укажите от 2 до 50 точек.");
+  const points=coords.map((s,i)=>{
+    const m=/^(\d+)([,/])(\d+)$/.exec(s);
+    demand(m&&(i||m[2]===","),"Проверьте координаты и разделители.");
+    return {x:integer(m[1],0,15),y:integer(m[3],0,11),lift:m[2]==="/"};
+  });
+  demand(points.some(p=>p.x!==points[0].x||p.y!==points[0].y),"Нужны две разные точки.");
+  return {color,points};
+}
+function inkGrid(points){
+  const grid=Array(192).fill(Infinity);
+  points.forEach((p,j)=>{
+    const a=j&&!p.lift?points[j-1]:p;
+    for(let i=0;i<=24;i++){
+      const pos=16*Math.round(a.y+(p.y-a.y)*i/24)+Math.round(a.x+(p.x-a.x)*i/24);
+      grid[pos]=Math.min(j,grid[pos]);
+    }
+  });
+  return grid;
+}
+function signatureScene(t){
+  const {color,points}=readInk(t),grid=inkGrid(points);
+  return scene(16,12,5*points.length,(x,k,y)=>grid[16*y+x]<=k/5?hues[color]:dark);
+}
+
+const galleryMode=false;
+function makeGallery(){
+  const pad=$("ink"),panel=$("inkPanel"),save=$("inkSave"),status=$("albumStatus");
+  const localKey="studio.ink.1",sessionKey="studio.album.key";
+  let token="",entries=[],busy=false,volatile=false,editing=false,pointer=null;
+  let color=3,points=[],fresh=true;
+  if(galleryMode){
+    $("intro").textContent="Общая галерея · Все гости по ссылке увидят ваш рисунок после нажатия «В галерею». Не рисуйте настоящую подпись.";
+    $("albumRefresh").hidden=false;
+    token=new URLSearchParams(location.hash.slice(1)).get("album")||"";
+    try{
+      if(token)sessionStorage.setItem(sessionKey,token);
+      else token=sessionStorage.getItem(sessionKey)||"";
+    }catch{}
+    history.replaceState(null,"",location.pathname);
+  }
+  const rgb=i=>"rgb("+hues[i].join(",")+")";
+  function paint(canvas,ink){
+    const ctx=canvas.getContext("2d"),size=canvas.width/16;
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    inkGrid(ink.points).forEach((v,i)=>{
+      const lit=Number.isFinite(v);
+      ctx.fillStyle=lit?rgb(ink.color):"#243746";
+      ctx.beginPath();ctx.arc((i%16+.5)*size,(Math.floor(i/16)+.5)*size,(lit ? .42 : .13)*size,0,TAU);ctx.fill();
+    });
+  }
+  function draw(){
+    paint(pad,{color,points});
+    $("inkLength").textContent=points.length+" / 50";
+    [...$("palette").children].forEach((b,i)=>b.setAttribute("aria-pressed",String(i===color)));
+    save.disabled=busy||!points.some(p=>p.x!==points[0].x||p.y!==points[0].y);
+  }
+  const encode=()=>"c"+color+" "+points.map(p=>p.x+(p.lift?"/":",")+p.y).join(" ");
+  function apply(){
+    haltStream();stopInput();clearCountdown();
+    $("args").value=points.length?encode():"пусто";
+    editing=true;
+    try{rebuild()}finally{editing=false}
+    if(current){$("step").value=current.frames-1;render()}
+  }
+  function sync(id,raw){
+    if(id!==238||editing)return;
+    pointer=null;fresh=true;
+    try{({color,points}=readInk(raw.trim().split(/\s+/)))}catch{points=[]}
+    draw();
+  }
+  ["Мятный","Синий","Фиолетовый","Золотой","Красный","Белый"].forEach((name,i)=>{
+    const b=document.createElement("button");
+    b.style.setProperty("--ink",rgb(i));b.setAttribute("aria-label",name);
+    b.onclick=()=>{color=i;draw();if(points.length)apply()};
+    $("palette").append(b);
+  });
+  function add(e,start=false){
+    const rect=pad.getBoundingClientRect(),last=points.at(-1);
+    const x=Math.max(0,Math.min(15,Math.floor((e.clientX-rect.left)*16/rect.width)));
+    const y=Math.max(0,Math.min(11,Math.floor((e.clientY-rect.top)*12/rect.height)));
+    if(last&&x===last.x&&y===last.y)return;
+    if(points.length===50){status.textContent="Достигнут предел в 50 точек. Сохраните рисунок или очистите холст.";return}
+    points.push({x,y,lift:start&&!!last});draw();
+  }
+  pad.onpointerdown=e=>{
+    if(pointer!==null||e.button!==0)return;
+    pad.setPointerCapture(e.pointerId);pointer=e.pointerId;
+    if(fresh)points=[];
+    fresh=false;status.textContent="";add(e,true);
+  };
+  pad.onpointermove=e=>{if(pointer===e.pointerId)add(e)};
+  pad.onpointerup=pad.onpointercancel=pad.onlostpointercapture=e=>{
+    if(pointer!==e.pointerId)return;
+    if(e.type==="pointerup")add(e);
+    pointer=null;apply();
+  };
+  $("inkClear").onclick=()=>{pointer=null;points=[];draw();apply();status.textContent=""};
+
+  function display(list){
+    demand(Array.isArray(list)&&list.length<=120);
+    if(JSON.stringify(list)===JSON.stringify(entries)&&$("albumCount").textContent)return;
+    const buttons=list.map((raw,i)=>{
+      const ink=readInk(raw.split(" ")),b=document.createElement("button"),thumb=document.createElement("canvas");
+      b.setAttribute("aria-label","Открыть рисунок № "+(i+1));
+      thumb.width=144;thumb.height=108;paint(thumb,ink);b.append(thumb);
+      b.onclick=()=>{sync(238,raw);apply();status.textContent="Открыт рисунок № "+(i+1)};
+      return b;
+    });
+    entries=list;$("album").replaceChildren(...buttons.reverse());
+    $("albumCount").textContent=entries.length+" / 120";
+  }
+  async function share(raw){
+    demand(token,"Откройте полную ссылку из окна сервера.");
+    const res=await fetch("/album",{method:raw?"POST":"GET",body:raw,redirect:"error",mode:"same-origin",
+      headers:{Authorization:"Bearer "+token},signal:AbortSignal.timeout(6000)});
+    demand(res.status!==403,"Откройте новую ссылку из окна сервера.");
+    demand(res.status!==409,"Галерея заполнена.");
+    demand(res.ok,"Сервер отклонил запрос.");
+    display(await res.json());
+    return res.status===201;
+  }
+  function local(raw){
+    if(!volatile){
+      try{display(JSON.parse(localStorage.getItem(localKey)||"[]"))}
+      catch{volatile=true;display(entries)}
+    }
+    const added=raw&&!entries.includes(raw);
+    if(added){
+      demand(entries.length<120,"Галерея заполнена.");
+      display([...entries,raw]);
+      if(!volatile){
+        try{localStorage.setItem(localKey,JSON.stringify(entries))}
+        catch{volatile=true}
+      }
+    }
+    return added;
+  }
+  async function refresh(raw){
+    if(busy||panel.hidden)return;
+    busy=true;draw();
+    try{
+      const added=galleryMode?await share(raw):local(raw);
+      $("albumInfo").textContent=galleryMode?"Общий альбом гостей":volatile?"Хранилище недоступно. Рисунки сохраняются только до закрытия вкладки.":"Альбом этого браузера";
+      if(raw)status.textContent=added?"Рисунок добавлен.":"Такой рисунок уже есть.";
+    }catch(e){
+      $("albumInfo").textContent=e.name==="Error"?e.message:"Нет связи с галереей. Проверьте сервер.";
+    }finally{busy=false;draw()}
+  }
+  save.onclick=()=>refresh(encode());
+  $("albumRefresh").onclick=()=>refresh();
+  if(galleryMode)setInterval(()=>{if(!document.hidden&&pointer===null)refresh()},5000);
+  else window.addEventListener("storage",e=>{if(e.key===localKey)refresh()});
+  return {sync,show(id){panel.hidden=id!==238;if(!panel.hidden)refresh()}};
+}
 // END STUDIO EVENTS
 const scenes=new Map(), drafts=new Map(), TAU=Math.PI*2;
 const dark=[0,0,0], mint=[38,238,180], blue=[62,144,255], violet=[181,84,255], gold=[255,163,42], red=[250,45,40], white=[250,250,245];
@@ -4121,7 +4311,8 @@ project(183,"Певучие трубки","Расположите восемь �
   return scene(8,12,40,(x,k,y)=>x===n&&12-y<=Math.min(12-x,k/2)?gold:dark);
 });
 project(186,"Город из пробирок","Над столбцами поместите пустые прозрачные трубки. Задержка огибающей возрастает слева направо.","Уровни 0–100 каждые 100 мс.","10 38 94 85 30 11",t=>{
-  const v=traceLine(t);
+  demand(t.length>=1&&t.length<=120);
+  const v=sequence(t,t.length,0,100);
   return scene(8,12,v.length+8,(x,k,y)=>12-y<=levels(v[k-x]||0,12)?hues[x%6]:dark);
 });
 project(187,"Два портрета","Нарисуйте два силуэта по восьми строкам шестнадцатеричных масок. Чередуйте столбцы под сдвижным экраном.","Две маски по 16 hex знаков.","3C42A58199A5423C 3C42A581A599423C",t=>{
@@ -4166,8 +4357,10 @@ project(210,"Компас звука","Разверните четыре мик�
   return strip(24,50,i=>circularGap(i,6*peaks(v),24)<2?gold:dark,"Сектор максимума, без точной пеленгации.",true);
 });
 project(211,"Раскрытие бутона","Закрепите линейку в плоскости цветка. На двух снимках с одной точки измерьте диаметр и длину эталона.","Два диаметра в пикселях и ширина 10 мм в пикселях.","45 108 60",t=>{
-  const [a,b,d]=sequence(t,3,1,10000);
-  return scene(40,2,50,(x,k,y)=>x<40*(y?b:a)/Math.max(a,b)?hues[y]:dark,"Изменение "+(10*(b-a)/d).toFixed(2)+" мм");
+  // Calibration may map the second measurement to a fraction of a pixel.
+  demand(t.length===3&&/^\d+(?:\.\d+)?$/.test(t[1])&&+t[1]>=1&&+t[1]<=10000);
+  const a=integer(t[0],1,10000),b=Number(t[1]),d=integer(t[2],1,10000);
+  return scene(40,2,50,(x,k,y)=>x<40*(y?b:a)/Math.max(a,b)?hues[y]:dark,StudioEvents.get(211).change(a,b,d));
 });
 project(215,"Птицы на ветках","Расположите восемь силуэтов. Каждый номер соответствует одному виду, повторные встречи усиливают свечение.","Номера встреченных видов.","1 3 5 1 5 5",t=>{
   const v=sequence(t,t.length,1,8);
@@ -4210,18 +4403,7 @@ project(236,"Тезисы лекции","Разместите экран 32 × 1
   const v=t.slice(1).join(" ").split("/");
   return ticker(v[integer(t[0],1,v.length)-1],32);
 });
-project(238,"Галерея росчерков","Повторите движения пера координатами на сетке 16 × 12. Каждый новый штрих открывается последовательно. Сохраняйте параметры отдельных подписей локально.","Точки x,y через пробел.","1,8 4,2 8,10 12,4 14,6",t=>{
-  demand(t.length>=2&&t.length<=50);
-  const grid=Array(192).fill(Infinity);
-  let a,b;
-  t.forEach((s,j)=>{
-    const [x,y]=sequence(s.split(","),2,0,15);demand(y<12);
-    if(!j){a=x;b=y}
-    for(let i=0;i<=24;i++)grid[16*Math.round(b+(y-b)*i/24)+Math.round(a+(x-a)*i/24)]=j;
-    a=x;b=y;
-  });
-  return scene(16,12,5*t.length,(x,k,y)=>grid[16*y+x]<=k/5?gold:dark);
-});
+project(238,"Галерея росчерков","Рисуйте пальцем или мышью. Первый штрих заменит пример или открытый рисунок. Выберите цвет и сохраните результат в галерее.","От 2 до 50 точек x,y через пробел. Новый штрих начните с x/y. Цвет c0–c5 можно указать в начале.","1,8 4,2 8,10 12,4 14,6",signatureScene);
 project(240,"Ручной генератор","На отдельной шкале покажите энергию генератора за минуту. Введите среднюю мощность за шесть десятисекундных интервалов по готовому журналу.","Шесть мощностей в мВт.","100 340 225 440 540 180",t=>{
   const energy=sequence(t,6,0,50000).reduce((a,b)=>a+b)/100;
   return strip(60,50,i=>i<energy?gold:dark,energy.toFixed(2)+" Дж, предел шкалы 60 Дж.");
@@ -4478,6 +4660,7 @@ function rebuild(setControls=true,fromLog=false){
   if(!fromLog)clearReplay();
   stop();
   const id=Number($("project").value),raw=$("args").value;
+  gallery.sync(id,raw);
   drafts.set(id,raw);
   current=null;ctx.clearRect(0,0,cv.width,cv.height);
   for(const key of ["issue","size","number","note","check"])$(key).textContent="";
@@ -4520,6 +4703,7 @@ function choose(reset){
   $("draftResult").textContent="";
   clearCountdown();tapTimes=[];haltStream();stopInput();
   const id=Number($("project").value),item=scenes.get(id);
+  gallery.show(id);
   eventPanel(id,reset);
   $("hint").textContent=item.hint;
   if($("category").value==="events")$("eventPanel").open=true;
@@ -4571,8 +4755,9 @@ $("draftOpen").onchange=async e=>{
     $("draftResult").textContent="Проверьте JSON параметров. Данные оставлены без изменений.";
   }
 };
+const gallery=makeGallery();
 listProjects();
-$("project").value="29";
+$("project").value=galleryMode?"238":"29";
 choose(true);
 </script>
 </body>

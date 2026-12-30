@@ -56,6 +56,7 @@ jobs:
       - run: python -B extra/tests/verification_test.py
       - run: python -B extra/tests/offline_kit_test.py
       - run: python -B extra/tests/pixel_relay_test.py
+      - run: python -B extra/tests/loopback.py ArtNet
       - run: python -B extra/tests/lamp_gateway_test.py
       - run: python -B extra/tests/family_test.py
       - run: python -B extra/tests/ci_matrix_test.py

@@ -14,8 +14,15 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
    const out={};
    act('launcher:access');$('[data-action="local:1"]').click();$('[data-action="local"]').click();
    out.switchLevel=data.bri;close();
-   act('tools:router');$('#routerBrand').value='MikroTik';$('#routerBrand').onchange();
-   out.router=$('#routerSteps').textContent;
+   act('tools:router');
+   const brand=$('#routerBrand'),steps=$('#routerSteps');
+   out.routers=Array.from(brand.options,option=>{
+    brand.value=option.value;brand.onchange();
+    const drawing=steps.querySelector('svg[role="img"]');
+    return {brand:brand.value,caption:drawing?.getAttribute('aria-label'),paths:drawing?.querySelector('path')?.getAttribute('d'),
+     labels:drawing?.textContent,width:drawing?.getBoundingClientRect().width,available:steps.clientWidth,
+     steps:Array.from(steps.querySelectorAll('strong'),el=>el.textContent)};
+   });
    act('tools:path');act('tools:record');close();nav('settings');act('project');
    $('#name').value='Private room';close();act('tools:path');out.path=$('ol').textContent;
    close();nav('home');act('edit');act('widget:1');
@@ -34,7 +41,14 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
    return out;
   });
   assert.equal(results.switchLevel,26);
-  assert.match(results.router,/Leases/);
+  const menus={'Keenetic':'Список устройств','TP-Link':'Клиенты',ASUS:'Карта сети',MikroTik:'Leases'};
+  assert.deepEqual(results.routers.map(r=>r.brand),Object.keys(menus));
+  for(const r of results.routers){
+   assert.ok(r.caption?.includes(r.brand),r.brand);
+   assert.ok(r.paths&&r.width>0&&r.width<=r.available+1,r.brand);
+   assert.ok(r.labels.includes(menus[r.brand])&&r.steps.length===3&&r.steps.join(' ').includes(menus[r.brand]));
+  }
+  assert.equal(new Set(results.routers.map(r=>r.paths)).size,4);
   assert.match(results.path,/Настройки/);assert.doesNotMatch(results.path,/Private/);
   assert.equal(results.changes,2);assert.equal(results.folder,'Редко');assert.equal(results.title,'Яркость');assert.ok(results.open);
   assert.deepEqual(results.keys,['on','bri','sx','ix','fx']);
@@ -65,6 +79,20 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
    $('[data-action="launcher:apply"]').click();
    await new Promise(resolve=>setTimeout(resolve,350));
    out.command=JSON.parse(calls.find(r=>r[0]==='POST')[1]);
+   out.power=[];
+   for(const on of [true,false]){
+    fixture['/state'].pwr=fixture['/json/state'].on=on;
+    calls.length=0;
+    incoming='review:'+id+':power';openRequestedRoom();
+    const opened=calls.length;
+    $('[data-action="launcher:read"]').click();
+    for(let i=0;i<100&&!$('[data-action="launcher:apply"]');i++)await new Promise(resolve=>setTimeout(resolve,50));
+    const question=overlay.innerText;
+    const verified=calls.some(r=>r[0]==='GET')&&!calls.some(r=>r[0]==='POST');
+    $('[data-action="launcher:apply"]').click();
+    await new Promise(resolve=>setTimeout(resolve,350));
+    out.power.push({opened,verified,question,sent:calls.filter(r=>r[0]==='POST').map(r=>JSON.parse(r[1]).on)});
+   }
    incoming='text:<a>Черновик';openRequestedRoom();out.draft=$('#signDraft').value;
    act('launcher:show');const root=$('#workshop-host').shadowRoot;
    out.sign=root.querySelector('#message').value;
@@ -76,6 +104,10 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),path
   assert.deepEqual(result.levels,[10,40,80]);assert.match(result.link,/^firelamp:\/\/project\/b{24}\/home$/);
   assert.match(result.leave,/First[\s\S]+Guard/);
   assert.equal(result.reads,0);assert.equal(result.writes,0);assert.equal(result.command.nl.dur,25);
+  for(const [n,r] of result.power.entries()){
+   assert.equal(r.opened,0);assert.ok(r.verified);assert.match(r.question,n===0?/Выключить/:/Включить/);
+   assert.deepEqual(r.sent,[n===1]);
+  }
   assert.equal(result.draft,'<a>Черновик');assert.equal(result.sign,result.draft);assert.equal(result.step,'394');
   assert.match(result.gone,/Проект недоступен/);
   const phone=await p.evaluate(async()=>{

@@ -118,7 +118,44 @@ static void powerCuts(){
              <<" selector byte cuts and single-byte corruptions OK\n";
 }
 
+static void resumeFiles(){
+    Disk disk;
+    assert(disk.select(panel::Index{}));
+    const uint8_t bytes[]={0x42,0x43};
+    const auto hash=panel::check(2166136261u,bytes,sizeof bytes);
+    {
+        panel::Transfer<Disk> upload(disk);
+        assert(upload.start(0,12));
+        for(unsigned i=0;i<4;i++){
+            assert(upload.begin(i,2,hash));
+            assert(upload.chunk(i,0,i==3?"42":"4243"));
+        }
+        upload.abort();
+    }
+    disk.files[0][1]="XX";  // same length, corrupt
+    panel::Transfer<Disk> retry(disk);
+    assert(retry.start(0,12));
+    bool reused=false;
+    assert(!retry.begin(1,2,hash,&reused));
+    for(unsigned i=0;i<panel::count;i++){
+        assert(retry.begin(i,2,hash,&reused));
+        assert(reused==(i==0||i==2));
+        if(reused)assert(!retry.chunk(i,0,"4243"));
+        else assert(retry.chunk(i,0,"4243"));
+        assert(disk.reboot()==0);
+    }
+    retry.abort();
+    // A legacy client must still receive a normal write request.
+    assert(retry.start(0,12)&&retry.begin(0,2,hash)&&retry.chunk(0,0,"4243"));
+    retry.abort();
+    assert(retry.start(0,12));
+    for(unsigned i=0;i<panel::count;i++)assert(retry.begin(i,2,hash,&reused)&&reused);
+    assert(retry.commit()&&disk.reboot()==1);
+    std::cout<<"Resume skips verified files only, keeps old client support and atomic activation OK\n";
+}
+
 int main(){
+    resumeFiles();
     powerCuts();
     const uint8_t bytes[]={0,1,255};
     const auto hash=panel::check(2166136261u,bytes,sizeof bytes);

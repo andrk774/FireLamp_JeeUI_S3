@@ -239,7 +239,7 @@
         steps.set(t-start,text==="пауза"?null:int(text,0,100));
       }
       const v=[];let level=0,target=0;
-      for(let t=0;t<=Math.max(100,events.at(-1).t-start);t+=100){
+      for(let t=0;t<=events.at(-1).t-start;t+=100){
         if(steps.has(t))target=steps.get(t);
         level=target===null?0:level+clamp(target-level,-10,25);
         v.push(level);
@@ -420,6 +420,7 @@
   });
 
   define(211,{
+    change(a,b,d){return "Изменение "+(10*(b-a)/d).toFixed(2)+" мм"},
     hint:"Диаметр бутона и длина эталона 10 мм в пикселях, затем координаты эталона X Y. Ноль означает отсутствие бутона. Сдвиг более 3 пикселей исключает кадр.",
     example:"0 30 60 20 30\n100 0 60 20 30\n200 80 60 40 30\n300 90 90 21 30",
     run(events){
@@ -434,9 +435,8 @@
       }
       const note="Принято кадров "+n+", без бутона "+missing+", со сдвигом "+shift+".";
       if(n<2)return result(blank,note+" Нужны два устойчивых кадра.");
-      const norm=Math.round(end);
-      need(norm>=1&&norm<=10000,"Проверьте масштаб эталона.");
-      return result([first.d,norm,first.r],note+" Изменение "+(10*(end-first.d)/first.r).toFixed(2)+" мм.");
+      need(end>=1&&end<=10000,"Проверьте масштаб эталона.");
+      return result([first.d,end,first.r],note+" "+this.change(first.d,end,first.r)+".");
     },
     checks:[["0 10 20 0 0\n1 50 20 4 0\n2 40 40 0 0",r=>r.raw==="10 20 20"&&has("со сдвигом 1")(r)],["0 0 1 3 4",raw(blank)],["0 10 0 1 1",null]]
   });
@@ -553,25 +553,31 @@
     hint:"Старт, длительность 2–20 секунд и задержка затвора 0–1000 мс. «Отмена» прерывает отсчёт, «итог» продвигает модель. Затвор имитируется.",
     example:"0 старт 2 80\n500 отмена\n1000 старт 5 100\n6000 итог\n6100 итог\n6100 итог",
     run(events){
-      let shot=null,frames=0,zeros=0,stops=0;
+      let shot=null,exposure=null,frames=0,zeros=0,stops=0;
       for(const {t,text,a} of events){
         if(shot&&!shot.zero&&t>=shot.due){zeros++;shot.zero=true}
-        if(shot&&t>=shot.due+shot.delay){frames++;shot=null}
+        if(shot&&t>=shot.due+shot.delay){frames++;exposure=shot;shot=null}
         if(text==="итог")continue;
         if(text==="отмена"){if(shot){shot=null;stops++}continue}
         fields(a,3);
         need(a[0]==="старт"&&!shot,"Дождитесь затвора или отмените отсчёт.");
         const sec=int(a[1],2,20);
-        shot={due:t+sec*1000,delay:int(a[2],0,1000),zero:false};
+        shot={start:t,sec,due:t+sec*1000,delay:int(a[2],0,1000),zero:false};
       }
       const now=events.at(-1).t;
-      return result(shot&&!shot.zero?Math.max(2,Math.ceil((shot.due-now)/1000)):blank,"Нулевых отметок "+zeros+", снимков "+frames+", отмен "+stops+"."+(shot?" До затвора "+(shot.due+shot.delay-now)+" мс.":""));
+      // Keep the single point through the shutter delay and at the exact exposure.
+      const active=shot||(exposure&&now===exposure.due+exposure.delay?exposure:null);
+      const note="Нулевых отметок "+zeros+", снимков "+frames+", отмен "+stops+"."+
+        (shot?" До затвора "+(shot.due+shot.delay-now)+" мс.":"");
+      if(!active)return result(blank,note);
+      const frame=Math.min(active.sec*10,Math.floor((now-active.start)/100));
+      return {...result(active.sec,note),frame};
     },
     checks:[["0 старт 2 100\n2000 итог\n2000 итог\n2099 итог",has("отметок 1, снимков 0")],["0 старт 2 0\n2000 итог\n2000 итог",has("отметок 1, снимков 1")],["0 старт 2 10\n1999 отмена\n3000 итог",has("снимков 0, отмен 1")],["0 старт 1 0",null]]
   });
 
   define(238,{
-    hint:"Координаты планшета X Y от 0 до 1000. «Готово» добавляет росчерк в локальную галерею. Повторы объединяются после приведения к 16 × 12.",
+    hint:"Координаты планшета X Y от 0 до 1000. «Готово» проверяет росчерк в этом журнале. Для сохранения нажмите «В галерею». Повторы объединяются после приведения к 16 × 12.",
     example:"0 0 800\n50 200 120\n90 480 900\n140 850 20\n200 готово\n250 готово",
     run(events){
       const gallery=new Set();

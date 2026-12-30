@@ -343,7 +343,7 @@ class Gateway:
         return receipt
 
 
-def run(config, args, gateway):
+def mqtt_client(args, gateway):
     import paho.mqtt.client as mqtt
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id='flgw_'+gateway.name)
     if args.tls_ca:
@@ -376,6 +376,12 @@ def run(config, args, gateway):
 
     client.on_connect = connected
     client.on_message = incoming
+    return client
+
+
+def run(config, args, gateway):
+    import paho.mqtt.client as mqtt
+    client = mqtt_client(args, gateway)
     server = serve(lambda: metrics(gateway.values.copy(), gateway.name)) if args.metrics else None
     try:
         client.connect(local(config['broker']), 8883 if args.tls_ca else 1883)

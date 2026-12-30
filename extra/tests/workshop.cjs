@@ -42,6 +42,7 @@ async function checkSigns(page){
   if(android)await page.locator('[data-action=workshop]').first().click();
   const L=id=>page.locator('#workshop-host').locator('#'+id);
   await L('surface').waitFor();
+  await require('./workshop_strokes.cjs')(page);
   const overflow=async()=>page.evaluate(()=>{const h=document.querySelector('#workshop-host');return h.scrollWidth-h.clientWidth});
   assert.ok(await overflow()<=1);
   if(shots)await page.screenshot({path:shots+'/workshop-'+(android?'app':'web')+'.png'});

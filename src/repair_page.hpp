@@ -11,7 +11,7 @@ button{background:#ffd782;color:#1e222b;font-weight:600}button+button{background
 button:disabled{opacity:.5}progress{width:100%;accent-color:#38d291}output{display:block}
 </style><strong>FIRELAMP PRO · S3 N16R8</strong><h1>Восстановление панели</h1>
 <p id="network">Сохраните <a href="/repair" download="FireLamp-repair.html">эту страницу</a> и откройте файл на компьютере в Chrome или Edge. Для работы нужен системный USB-порт S3 и кнопка энкодера.</p>
-<p>Закройте монитор порта. Создайте резервную копию настроек. Распакуйте проверенный архив своей версии и выберите все файлы из папки <b>ui</b>. Выбранные файлы будут записаны во второй каталог. Не отключайте питание.</p>
+<p>Закройте монитор порта. Создайте резервную копию настроек. Распакуйте проверенный архив своей версии и выберите все файлы из папки <b>ui</b>. Выбранные файлы будут записаны во второй каталог. Не отключайте питание. После обрыва снова выберите весь комплект. Новая прошивка проверит уже записанные файлы и пропустит совпадающие.</p>
 <label>Комплект панели 12<input type="file" id="files" multiple></label>
 <button id="send" disabled>Установить через USB</button>
 <button id="reset" disabled>Вернуться к корневому каталогу</button>
@@ -55,7 +55,7 @@ async function run(reset){
   await port.open({baudRate:115200});
   reader=port.readable.getReader();writer=port.writable.getWriter();
   const decoder=new TextDecoder(),encoder=new TextEncoder();
-  let pending='',seq=0;
+  let pending='',seq=0,skipped=0;
   const send=async(fl,body={})=>{
    const id=++seq;
    const timer=setTimeout(()=>{reader.cancel().catch(()=>{})},10000);
@@ -67,7 +67,8 @@ async function run(reset){
      const lines=(pending+decoder.decode(value,{stream:true})).split('\n');
      pending=lines.pop().slice(-512);
      for(const line of lines){
-      if(line.trim()==='FLUI '+id+' OK')return;
+      if(line.trim()==='FLUI '+id+' OK')return false;
+      if(fl==='ui-file'&&line.trim()==='FLUI '+id+' SKIP')return true;
       if(line.trim()==='FLUI '+id+' NO')throw Error('Отказ платы. Проверьте кнопку, блокировку и свободное место.');
      }
     }
@@ -81,7 +82,10 @@ async function run(reset){
    $('progress').max=bundle.reduce((sum,item)=>sum+item.length,0);
    for(let i=0;i<bundle.length;i++){
     const data=bundle[i];say('Запись '+(i+1)+' из '+bundle.length+' · '+names[i]);
-    await send('ui-file',{i,size:data.length,hash:hash(data)});
+    if(await send('ui-file',{i,size:data.length,hash:hash(data),reuse:true})){
+     skipped++;$('progress').value+=data.length;
+     continue;
+    }
     for(let at=0;at<data.length;at+=128){
      const part=data.subarray(at,at+128);
      await send('ui-data',{i,at,data:Array.from(part,x=>x.toString(16).padStart(2,'0')).join('')});
@@ -90,7 +94,7 @@ async function run(reset){
    }
    await send('ui-commit');
   }
-  say('Выбор сохранён. Перезапустите лампу и проверьте панель в новой вкладке.');
+  say('Выбор сохранён. '+(skipped?'Проверено без повторной записи файлов: '+skipped+'. ':'')+'Перезапустите лампу и проверьте панель в новой вкладке.');
  }catch(e){say(e.message||'Не удалось завершить перенос.')}
  finally{
   if(reader){await reader.cancel().catch(()=>{});reader.releaseLock()}

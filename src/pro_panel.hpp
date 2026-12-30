@@ -27,7 +27,9 @@ struct Storage {
     void close(){output.close();}
     bool valid(const Index &index,unsigned i){
         const auto &entry=index.entries[i];
-        auto input=LittleFS.open(path(index.slot,i),"r");
+        const auto filename=path(index.slot,i);
+        if(!LittleFS.exists(filename))return false;
+        auto input=LittleFS.open(filename,"r");
         if(!entry.size||entry.size>131072||!input||input.size()!=entry.size)return false;
         uint8_t bytes[512];
         uint32_t hash=2166136261u;
@@ -113,7 +115,7 @@ inline uint32_t lastActivity=0;
 inline void tick(){
     if(transfer.active() && (gear::childLocked.load() || millis()-lastActivity>30000))transfer.abort();
 }
-inline bool command(const char *op,JsonObjectConst o){
+inline bool command(const char *op,JsonObjectConst o,bool &reused){
     if(gear::childLocked.load()||health::recovery.load())return false;
     lastActivity=millis();
     if(!strcmp(op,"ui-arm")){
@@ -128,7 +130,7 @@ inline bool command(const char *op,JsonObjectConst o){
     if(!o["i"].is<uint32_t>())return false;
     unsigned i=o["i"].as<uint32_t>();
     if(!strcmp(op,"ui-file")&&o["size"].is<uint32_t>()&&o["hash"].is<uint32_t>())
-        return transfer.begin(i,o["size"],o["hash"]);
+        return transfer.begin(i,o["size"],o["hash"],(o["reuse"]|false)?&reused:nullptr);
     if(!strcmp(op,"ui-data")&&o["at"].is<uint32_t>())
         return transfer.chunk(i,o["at"],o["data"]|"");
     return false;

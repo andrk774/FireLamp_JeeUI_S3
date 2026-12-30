@@ -77,8 +77,9 @@ struct Trial {
     const char *op=o["fl"]|"";
 #ifdef FIRELAMP_PRO
     if(!strncmp(op,"ui-",3)){
-      const bool ok=!testing && panel::command(op,o);
-      Serial.printf("FLUI %u %s\n",unsigned(o["id"]|0u),ok?"OK":"NO");
+      bool reused=false;
+      const bool ok=!testing && panel::command(op,o,reused);
+      Serial.printf("FLUI %u %s\n",unsigned(o["id"]|0u),!ok?"NO":reused?"SKIP":"OK");
       return;
     }
     if(!strcmp(op,"owner-arm")){

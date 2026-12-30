@@ -16,7 +16,7 @@ def commands(host, data):
     for item in data:
         if item['topic'] not in ('flgw/desk/state', 'flgw/desk/errors') or item['qos'] != 1:
             raise ValueError('Unexpected subscription')
-        result.append(['mqttx', 'sub', '-h', str(ip), '-t', item['topic'], '-q', '1'])
+        result.append(['mqttx', 'sub', '-h', str(ip), '-t', item['topic'], '-q', '1', '-V', '3.1.1'])
     return result
 
 

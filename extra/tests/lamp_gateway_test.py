@@ -239,6 +239,7 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual([p['topic'] for p in profile], ['flgw/desk/state', 'flgw/desk/errors'])
         commands = mqttx_read.commands('127.0.0.1', profile)
         self.assertTrue(all(command[:2] == ['mqttx', 'sub'] for command in commands))
+        self.assertTrue(all(command[command.index('-V')+1] == '3.1.1' for command in commands))
         with self.assertRaises(ValueError):
             mqttx_read.commands('127.0.0.1', [dict(topic='flgw/desk/in/scene', qos=1)])
         nodes = json.loads((FILES/'node-red.json').read_text())

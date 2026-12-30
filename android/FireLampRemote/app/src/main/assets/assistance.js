@@ -442,6 +442,32 @@ const SetupTools=(()=>{
   'ASUS':['Карта сети','Клиенты','Просмотр списка'],
   'MikroTik':['IP','DHCP Server','Leases']
  };
+ // Local schematics rather than screenshots of a router containing names or addresses.
+ function routerGuide(brand){
+  const [first,second,third]=routers[brand];
+  const text=(x,y,value,ink='var(--text)')=>`<text x="${x}" y="${y}" fill="${ink}">${value}</text>`;
+  const active=(x,y,w,value)=>`<rect x="${x}" y="${y}" width="${w}" height="24" rx="6" fill="var(--mint)"/>${text(x+7,y+17,value,'#10232a')}`;
+  const guide=(path,content)=>`<svg role="img" aria-label="Схема меню ${brand}" viewBox="0 0 300 124" width="100%" style="display:block;margin-top:12px;border-radius:14px;background:var(--bg);font-size:14px;font-weight:600">
+   <path d="${path}" fill="none" stroke="var(--muted)" stroke-width="1.5"/>${content}</svg>`;
+  switch(brand){
+   case 'Keenetic':
+    return guide('M161 0V124 M16 83H82 M16 102H119 M172 71H284',
+     text(12,25,first)+active(9,37,143,second)+text(173,52,'FireLamp')+text(173,96,third,'var(--mint)'));
+   case 'TP-Link':
+    return guide('M0 34H300 M51 68H92 M184 68H212 M256 80V93',
+     text(13,23,first)+ '<circle cx="36" cy="68" r="15" stroke="var(--muted)" fill="none"/>'+
+     active(92,56,92,second)+text(215,73,'FireLamp')+text(215,111,third,'var(--mint)'));
+   case 'ASUS':
+    return guide('M14 34H286 M97 34V124 M48 56V72 M34 88H62 M124 98H226',
+     text(12,23,first)+text(16,54,second)+'<circle cx="48" cy="88" r="16" stroke="var(--mint)" fill="none"/>'+
+     active(115,50,171,third)+text(123,90,'FireLamp'));
+   case 'MikroTik':
+    return guide('M0 36H300 M0 76H300 M160 76V124 M0 100H300 M40 11L46 18L40 25',
+     text(13,23,first)+text(58,23,second)+text(12,61,'DHCP')+text(81,61,'Networks')+
+     active(175,44,81,third)+text(12,94,'Host Name')+text(172,94,'Address')+
+     text(12,117,'FireLamp')+text(172,117,'IP-адрес','var(--mint)'));
+  }
+ }
  function router(){
   return '<button type="button" class="link" id="toggleRouter" aria-expanded="false">Как найти IP в роутере</button><div id="routerHelp" hidden><label>Марка<select id="routerBrand">'+Object.keys(routers).map(k=>'<option>'+k+'</option>').join('')+'</select></label><div id="routerSteps"></div><small>Откройте панель своего роутера в доверенной сети. Сверьте устройство по имени и MAC. На разных версиях меню может отличаться.</small></div>';
  }
@@ -454,7 +480,8 @@ const SetupTools=(()=>{
  function bindForm(){
   const brand=$('#routerBrand'),nodes=$('#routerSteps');
   $('#toggleRouter').onclick=()=>{const box=$('#routerHelp');box.hidden=!box.hidden;$('#toggleRouter').setAttribute('aria-expanded',String(!box.hidden))};
-  brand.onchange=()=>nodes.innerHTML=routers[brand.value].map((t,i)=>'<div class="move">'+icon(['wifi','projects','info'][i])+'<strong>'+ (i+1)+' · '+t+'</strong></div>').join('');
+  brand.onchange=()=>nodes.innerHTML=routerGuide(brand.value)+routers[brand.value]
+   .map((t,i)=>'<div class="move"><strong>'+ (i+1)+' · '+t+'</strong></div>').join('');
   brand.onchange();
   const qr=$('#labelQR');
   let revision=0;
@@ -931,7 +958,7 @@ const Launcher=(()=>{
    $('[data-action="launcher:program"]').onclick=()=>{loadProject(p);Routines.act('edit',s.id)};
    return;
   }
-  const label=({home:'Пульт',settings:'Настройки',ir:'ИК-пульты',workshop:'Мастерская',extend:'Продлить сон на 10 минут',sleep:'Таймер сна',fx:'Выбор эффекта',on:'Включить',off:'Выключить'})[op]||
+  const label=({home:'Пульт',power:'Переключить свет',settings:'Настройки',ir:'ИК-пульты',workshop:'Мастерская',extend:'Продлить сон на 10 минут',sleep:'Таймер сна',fx:'Выбор эффекта',on:'Включить',off:'Выключить'})[op]||
    (/^bri\d{1,3}$/.test(op)?'Яркость '+Number(op.slice(3))+'%':/^shade[0-9a-f]{6}$/.test(op)?'Цвет #'+op.slice(5):'');
   if(!label)return;
   sheet('Открыть «'+p.name+'»?','<p>'+esc(label)+'</p><small>Сначала откроем пульт и проверим данные. Для изменения света потребуется отдельное нажатие.</small>'+primary('launcher:read','Открыть','right'));
@@ -946,12 +973,15 @@ const Launcher=(()=>{
    if(!wait.isConnected||rev!==revision)return;
    if(!connected)return sheet('Нет ответа',btn('cfg:'+p.id,'Проверить подключение','outline'));
    if(['sleep','fx'].includes(op))return choose(widget(op));
+   if(op==='power'&&typeof data.on!=='boolean')
+    return sheet('Не удалось проверить свет',btn('cfg:'+p.id,'Проверить подключение','outline'));
    const color=op.startsWith('shade');
    if(color&&(!data.on||!('color' in data)))return sheet('Цвет недоступен','<p>Нужна включённая FireLamp Pro со Studio.</p>');
    if(op==='extend'&&(!data.sleep||data.sleep>1430))return sheet('Продлить нельзя','<p>Нужен активный таймер до 1430 минут.</p>'+btn('launcher:timer','Выбрать время','outline'));
    const key=color?'color':op==='extend'?'sleep':op.startsWith('bri')?'bri':'on';
-   const value=color?'#'+op.slice(5):key==='sleep'?data.sleep+10:key==='bri'?Math.round(Number(op.slice(3))*255/100):op==='on';
-   sheet(p.name,'<p>'+esc(label)+(key==='sleep'?' · новое время '+value+' мин':'')+'</p>'+primary('launcher:apply','Подтвердить','check'));
+   const value=color?'#'+op.slice(5):key==='sleep'?data.sleep+10:key==='bri'?Math.round(Number(op.slice(3))*255/100):op==='power'?!data.on:op==='on';
+   const command=op==='power'?(value?'Включить':'Выключить'):label;
+   sheet(p.name,'<p>'+esc(command)+(key==='sleep'?' · новое время '+value+' мин':'')+'</p>'+primary('launcher:apply','Подтвердить','check'));
    $('[data-action="launcher:apply"]').onclick=()=>{if(rev===revision&&p===current)send(key,value)};
   };
  }

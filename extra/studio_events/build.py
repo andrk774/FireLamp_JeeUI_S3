@@ -14,6 +14,7 @@ def render(page):
     before, after = page.split(START)
     _, after = after.split(END)
     core = (HERE / "core.js").read_text(encoding="utf-8")
+    core += "\n" + (HERE / "gallery.js").read_text(encoding="utf-8")
     models = "\n".join((HERE / f"models{i}.js").read_text(encoding="utf-8") for i in range(3))
     if core.count("// @models") != 1 or "</script" in (core + models).lower():
         raise ValueError("Invalid inline script")

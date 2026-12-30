@@ -25,7 +25,8 @@ assert.ok(read('main.cpp').indexOf('owner::begin();')<read('main.cpp').indexOf('
      if(line.length>383)throw Error('line too long');
      const json=JSON.parse(line);
      window.sent.push(json);
-     response=new TextEncoder().encode('FLUI '+json.id+' OK\r\n');
+     const code=window.retry&&json.fl==='ui-file'&&json.reuse===true&&json.i<3?'SKIP':'OK';
+     response=new TextEncoder().encode('FLUI '+json.id+' '+code+'\r\n');
     },releaseLock(){}})},
     readable:{getReader:()=>({read:async()=>({value:response,done:false}),cancel:async()=>{},releaseLock(){}})}};
    Object.defineProperty(navigator,'serial',{value:{requestPort:async()=>port}});
@@ -56,6 +57,14 @@ assert.ok(read('main.cpp').indexOf('owner::begin();')<read('main.cpp').indexOf('
    assert.equal(file.hash,bytes.reduce((v,d)=>Math.imul(v^d,16777619)>>>0,2166136261));
    if(real)assert.deepEqual(bytes,fs.readFileSync(path.join(real,name)));
   }
+  await p.evaluate(()=>{window.sent=[];window.retry=true;document.querySelector('#message').textContent=''});
+  await p.click('#send');
+  await p.getByText(/Выбор сохранён/).waitFor({timeout:25000});
+  const retry=await p.evaluate(()=>sent);
+  assert.ok(retry.every(r=>r.fl!=='ui-data'||r.i>=3));
+  assert.equal(retry.filter(r=>r.fl==='ui-file').length,names.length);
+  assert.equal(retry.at(-1).fl,'ui-commit');
+  assert.equal(await p.locator('#progress').evaluate(p=>p.value===p.max),true);
   assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   assert.deepEqual(errors,[]);
   console.log('Offline repair page, mock serial:',names.length,'files,',records.length,'requests');

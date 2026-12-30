@@ -7,13 +7,16 @@ window.LampSigns=(()=>{
  <label>Акценты через пробел <input id="keywords" value="свет дом"></label>
  <div class="row"><label>Зона 1 <input id="zoneA" value="Asia/Yekaterinburg"></label><label>Зона 2 <input id="zoneB" value="Europe/Moscow"></label></div>
  <div class="row"><label><input type="checkbox" id="hZero"> ЧЧ</label><label><input type="checkbox" id="mZero" checked> ММ</label><label><input type="checkbox" id="sZero" checked> СС</label><button id="resetTime">Обнулить секундомер</button></div>
+ <div class="row"><label><input type="checkbox" id="showDate" checked> Дата под часами</label><label><input type="checkbox" id="dayZero" checked> ДД</label><label><input type="checkbox" id="monthZero" checked> ММ (месяц)</label></div>
  <div class="row"><label>Показание <input id="measure" type="number" step=".1" value="21"></label><button id="capture">Записать</button><label>Шаг тренда <input type="number" min="1" max="59" id="backSteps" value="1"></label></div>
  <label>Отрицательная / ноль / положительная <input type="color" value="#4991ff" id="cold"><input type="color" value="#def9ff" id="neutral"><input type="color" value="#ff7844" id="hot"></label>
  <label>Занято, часы <input id="occupied" value="9-11,14-15,17-19"></label>
  <label>Счёт <input id="scores" value="Аня 8,Иван 4,Лена 6"></label>
  <div class="row"><label>Шаг, мм <input type="number" id="pitch" value="12" min="1" max="80"></label><label>Дистанция, м <input id="viewer" type="number" value="3" min=".2" max="50" step=".1"></label></div>
  <output id="signValue"></output>
- <details><summary>Собственный знак · 5 × 7</summary><p>Нижняя строка отмечена как базовая линия.</p><div id="glyph"></div></details>`;
+ <details><summary>Собственный знак · 5 × 7</summary><p>Выберите букву и нарисуйте её по точкам. Замена действует во всех словах с этой буквой с учётом регистра. Нижняя строка — базовая линия.</p>
+ <div class="row"><label>Буква <input id="glyphLetter" size="3" maxlength="2" value="А"></label><button id="glyphClear">Вернуть обычный знак</button></div>
+ <div id="glyph"></div></details>`;
  const pad=(x,zero)=>String(x).padStart(zero?2:1,'0');
  function elapsed(seconds,zeros){
   const fields=[Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60];
@@ -33,11 +36,36 @@ window.LampSigns=(()=>{
   const value=id=>+$(id).value;
   const dataKey='firelamp.sign.day';
   function today(){return new Date().toDateString()}
+  const glyphKey='firelamp.sign.glyphs',letters=new Map();
+  try{
+   for(const [ch,mask] of Object.entries(JSON.parse(localStorage.getItem(glyphKey))||{})){
+    if([...ch].length===1&&typeof mask==='string'&&/^[01]{35}$/.test(mask))letters.set(ch,mask);
+   }
+  }catch{}
+  const letter=()=>Array.from($('glyphLetter').value.trim())[0]||'';
+  function loadLetter(){
+   const mask=letters.get(letter());
+   glyph.forEach((b,i)=>{b.disabled=!letter();b.setAttribute('aria-pressed',mask?.[i]==='1')});
+   $('glyphClear').disabled=!mask;
+  }
+  let version=0;
+  function saveLetter(mask){
+   version++;
+   if(mask.includes('1'))letters.set(letter(),mask);else letters.delete(letter());
+   try{localStorage.setItem(glyphKey,JSON.stringify(Object.fromEntries(letters)))}catch{say('Замена действует до закрытия панели')}
+   loadLetter();
+  }
   const glyph=Array.from({length:35},(_,i)=>{
    const b=document.createElement('button');b.setAttribute('aria-label','Точка '+(i+1));
-   b.setAttribute('aria-pressed','false');b.onclick=()=>b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true');
+   b.onclick=()=>{
+    b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true');
+    saveLetter(glyph.map(dot=>dot.getAttribute('aria-pressed')==='true'?'1':'0').join(''));
+   };
    $('glyph').append(b);return b;
   });
+  $('glyphLetter').oninput=loadLetter;
+  $('glyphLetter').onchange=()=>{$('glyphLetter').value=letter();loadLetter()};
+  $('glyphClear').onclick=()=>saveLetter('');loadLetter();
   let day={};
   try{day=JSON.parse(localStorage.getItem(dataKey))||{}}catch{}
   function recordedToday(){
@@ -52,8 +80,58 @@ window.LampSigns=(()=>{
    try{localStorage.setItem(dataKey,JSON.stringify(day))}catch{}
   }
   $('capture').onclick=record;$('resetTime').onclick=()=>started=Date.now();
-  function text(t,x,y,s,color='#ecf8ff',align='center'){
-   ctx.font='bold '+s+'px sans-serif';ctx.fillStyle=color;ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillText(t,x,y);
+  function layout(t,s,compact=false){
+   ctx.font='bold '+s+'px sans-serif';
+   const runs=[];
+   let plain='',width=0;
+   function flush(){
+    if(!plain)return;
+    const w=ctx.measureText(plain).width;runs.push({plain,w});width+=w;plain='';
+   }
+   for(const c of String(t)){
+    const mask=letters.get(c);
+    if(compact&&!mask&&(c==='℃'||c==='℉')){
+     // Draw the two ordinary characters tightly even on devices missing the Unicode ligature.
+     flush();const unit=c==='℃'?'°C':'°F',w=ctx.measureText(unit).width*.78;
+     runs.push({plain:unit,w});width+=w;continue;
+    }
+    if(!mask){plain+=c;continue}
+    flush();const w=6*s/7;runs.push({mask,w});width+=w;
+   }
+   flush();
+   return {runs,width};
+  }
+  function text(t,x,y,s,color='#ecf8ff',align='center',line,target=ctx){
+   target.font='bold '+s+'px sans-serif';target.fillStyle=color;target.textAlign=align;target.textBaseline='middle';
+   if(!line&&!letters.size){target.fillText(t,x,y);return}
+   const {runs,width}=line||layout(t,s);
+   x-=align==='center'?width/2:align==='right'?width:0;target.textAlign='left';
+   for(const run of runs){
+    if(run.mask){
+     const d=s/7;
+     for(let i=0;i<35;i++)if(run.mask[i]==='1')target.fillRect(x+i%5*d,y-s/2+Math.floor(i/5)*d,d,d);
+    }else target.fillText(run.plain,x,y,run.w);
+    x+=run.w;
+   }
+  }
+  // Stop when the leading edge of a period or trailing edge of a dash reaches the centre.
+  let scroll;
+  function punctuation(msg,t){
+   if(!scroll||scroll.msg!==msg||scroll.version!==version){
+    const line=layout(msg,23),stops=[];
+    for(const m of msg.matchAll(/[.—]/g)){
+     const end=m.index+(m[0]==='—'?1:0);
+     stops.push({at:50+layout(msg.slice(0,end),23).width,pause:m[0]==='.' ? .4 : .9});
+    }
+    scroll={msg,version,line,stops,period:(100+line.width)/55+stops.reduce((sum,s)=>sum+s.pause,0)};
+   }
+   let time=t%scroll.period;
+   for(const stop of scroll.stops){
+    if(time<stop.at/55)break;
+    if(time<stop.at/55+stop.pause)return 100-stop.at;
+    time-=stop.pause;
+   }
+   return 100-time*55;
   }
   const box=(x,y,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(x,y,w,h)};
   const accent='#69ffcc',gold='#ffc671',blue='#77a5ff',dark='#061226';
@@ -63,6 +141,7 @@ window.LampSigns=(()=>{
    let now=new Date(),q=now.getSeconds(),m=now.getMinutes(),h=now.getHours();
    const words=$('message').value.trim().split(/\s+/),msg=words.join(' ');
    const x=readings[readings.length-1]??value('measure'),zeros=['hZero','mZero','sZero'].map(k=>$(k).checked);
+   const dateLabel=()=>pad(now.getDate(),$('dayZero').checked)+'.'+pad(now.getMonth()+1,$('monthZero').checked);
    const hhmm=pad(h,zeros[0])+':'+pad(m,zeros[1]),sw=elapsed(Math.floor((Date.now()-started)/1000),zeros);
    title='';
    switch(id){
@@ -103,7 +182,7 @@ window.LampSigns=(()=>{
      for(let i=1;i<=new Date(year,month+1,0).getDate();i++){
       const j=start+i-1;
       box(2+j%7*14,5+Math.floor(j/7)*15,11,12,now.getDate()===i?gold:j%7>4?blue:'#287371');
-     }title=now.toLocaleDateString('ru-RU');break;
+     }title=dateLabel()+'.'+year;break;
     }
     case 381:
      readings.slice(-4).forEach((v,i)=>{let [l,r]=String(v).split('.');text(l,53,15+23*i,20,accent,'right');if(r)text(','+r,53,15+23*i,20,gold,'left')});break;
@@ -159,26 +238,40 @@ window.LampSigns=(()=>{
      title='Желательная высота от '+dots+' пикселей';text('ABC',50,50,Math.min(46,100*dots/value('size')),gold);break;
     }
     case 391:{
-     font.fillStyle=dark;font.fillRect(0,0,160,160);font.fillStyle=accent;font.font='bold 49px sans-serif';font.fillText(msg,155-t*28%(msg.length*32+160),99);
+     const line=layout(msg,49);
+     font.fillStyle=dark;font.fillRect(0,0,160,160);
+     text(msg,155-t*28%(line.width+160),82,49,accent,'left',line,font);
      for(let i=0;i<100;i++)ctx.drawImage(live,Math.floor(79+79*Math.sin((i-50)*.03)),0,2,160,i,0,1,100);break;
     }
-    case 392:
-     title=msg.replaceAll('->','→').replaceAll('...','…').replaceAll('<=','≤').replaceAll('>=','≥').replaceAll('1/2','½').replaceAll('+/-','±');
-     text(title,100-t*18%(title.length*14+100),50,22,gold,'left');break;
+    case 392:{
+     title=msg.replaceAll('->','→').replaceAll('...','…').replaceAll('<=','≤').replaceAll('>=','≥').replaceAll('1/2','½').replaceAll('+/-','±')
+      .replace(/°[CС]/g,'℃').replaceAll('°F','℉');
+     const line=layout(title,22,true);
+     text(title,100-t*18%(line.width+100),50,22,gold,'left',line);break;
+    }
     case 393:{
      const accents=$('keywords').value.toLowerCase().split(/\s+/),w=words[Math.floor(t)%words.length];
      text(w,50,50,Math.min(36,155/w.length),accents.includes(w.toLowerCase())?gold:blue);title=w;break;
     }
-    case 394:{
-     let time=t%(msg.length*.18+4.5+(msg.match(/[.—]/g)||[]).length*.65),x=100;
-     for(const c of msg){const dt='.—'.includes(c)?.83:.18;x-=14*Math.min(1,Math.max(0,time/dt));time-=dt}
-     text(msg,x,50,23,gold,'left');break;
-    }
+    case 394:
+     text(msg,punctuation(msg,t),50,23,gold,'left',scroll.line);break;
     case 395:
      words.slice(0,6).forEach((w,i)=>{let a=2*Math.PI*i/Math.min(6,words.length)+t*.4;text(w,50+32*Math.sin(a),50+34*Math.cos(a),11+3*Math.cos(a),Math.cos(a)>.7?gold:accent)});break;
-    case 396:
-     glyph.forEach((b,i)=>{if(b.getAttribute('aria-pressed')==='true')box(17+i%5*14,1+14*Math.floor(i/5),12,12,accent)});break;
-    case 397:case 398:title=id===397?sw:hhmm+':'+pad(q,zeros[2]);text(title,50,50,Math.min(23,146/title.length),accent);break;
+    case 396:{
+     const sample=msg||letter(),line=layout(sample,29);
+     text(letter(),50,29,46,accent);
+     text(sample,line.width>100?100-t*22%(100+line.width):50,76,29,gold,line.width>100?'left':'center',line);
+     title=sample;break;
+    }
+    case 397:case 398:{
+     const date=id===398&&$('showDate').checked;
+     title=id===397?sw:hhmm+':'+pad(q,zeros[2]);text(title,50,date?34:50,Math.min(23,146/title.length),accent);
+     if(date){
+      const d=dateLabel();
+      text(d,50,71,19,blue);title+=' · '+d;
+     }
+     break;
+    }
     case 399:
      for(let i=0;i<24;i++){const busy=$('occupied').value.split(',').some(s=>{let [a,b]=s.split('-').map(Number);return i>=a&&i<b});box(2+i%6*16,10+Math.floor(i/6)*20,13,17,busy?'#8d3956':accent)}
      title='Часы 0–23 · мята означает свободный час';break;

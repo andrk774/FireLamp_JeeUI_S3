@@ -1,6 +1,9 @@
 package ru.firelamp.remote;
 
+import android.app.AlarmManager;
 import android.app.PendingIntent;
+import android.graphics.Color;
+import android.os.SystemClock;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
@@ -26,6 +29,8 @@ import org.json.JSONObject;
 public final class RoomWidget extends AppWidgetProvider {
     private static final String WIDGET="ru.firelamp.remote.WIDGET";
     private static final String SHORTCUT="ru.firelamp.remote.SHORTCUT";
+    private static final long FRESH_MS=30*60_000L;
+    private static final String REFRESH="ru.firelamp.remote.REFRESH_WIDGET";
     private static final String PROJECT="projectId";
     private static SharedPreferences prefs(Context c){
         return c.getSharedPreferences("room-widgets",Context.MODE_PRIVATE);
@@ -60,6 +65,12 @@ public final class RoomWidget extends AppWidgetProvider {
         if(WIDGET.equals(intent.getAction())){
             String id=room(c,intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,-1));
             if(id.isEmpty())return "settings";
+            String column=intent.getStringExtra(PROJECT);
+            if(column!=null){
+                Set<String> active=prefs(c).getStringSet("summary",Collections.emptySet());
+                if(!valid(column)||!active.contains(id)||!active.contains(column))return "invalid";
+                id=column;
+            }
             return action(id,intent);
         }
         if(SHORTCUT.equals(intent.getAction())){
@@ -72,24 +83,26 @@ public final class RoomWidget extends AppWidgetProvider {
     private static String action(String id,Intent intent){
         String key=intent.getStringExtra("control");
         if(key==null)return id;
-        if(!key.matches("bri[0-9]{1,3}|extend|shade[0-9a-f]{6}|away|on|off|sleep|fx|home"))return "invalid";
+        if(!key.matches("bri[0-9]{1,3}|extend|shade[0-9a-f]{6}|away|on|off|sleep|fx|home|power"))return "invalid";
         return "review:"+id+":"+key;
     }
-    private static PendingIntent launch(Context c,int slot,String control){
+    private static PendingIntent launch(Context c,int slot,String project,String control){
         Intent route=new Intent(c,MainActivity.class).setAction(WIDGET)
             .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,slot)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        if(control!=null){
-            route.putExtra("control",control);
-            route.setData(android.net.Uri.parse("firelamp-widget://controls/"+slot+"/"+control));
+        // Extras do not distinguish PendingIntents. Include the column even for its title.
+        if(project!=null){
+            route.putExtra(PROJECT,project);
+            route.setData(android.net.Uri.parse("firelamp-widget://controls/"+slot+"/"+project+"/"+(control==null?"open":control)));
         }
+        if(control!=null)route.putExtra("control",control);
         return PendingIntent.getActivity(c,slot,route,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
     }
-    private static void button(Context c,RemoteViews v,int slot,String key,String label,String operation){
+    private static void button(Context c,RemoteViews v,int slot,String id,String key,String label,String operation){
         int view=resource(c,"id",key);
         v.setTextViewText(view,label);
         v.setContentDescription(view,label);
-        v.setOnClickPendingIntent(view,launch(c,slot,operation));
+        v.setOnClickPendingIntent(view,launch(c,slot,id,operation));
     }
     static void scope(Context c,JSONArray ids) throws JSONException{
         Set<String> active=new HashSet<>();
@@ -101,65 +114,124 @@ public final class RoomWidget extends AppWidgetProvider {
         prefs(c).edit().putStringSet("summary",active).apply();
         for(int n:slots(c))paint(c,n);
     }
-    static void paint(Context c,int slot){
+    private static boolean fresh(long stamp,long now){
+        return stamp>0&&now>=stamp&&now-stamp<FRESH_MS;
+    }
+    // Compare the two WCAG ratios for opaque sRGB, including mid-tone shades.
+    private static int ink(int background){
+        float luminance=Color.luminance(background)+0.05f;
+        return luminance/0.05f>=1.05f/luminance?Color.BLACK:Color.WHITE;
+    }
+    private static RemoteViews column(Context c,int slot,String id,String name,boolean enabled,
+            int width,int height,int accent,long now){
         SharedPreferences p=prefs(c);
-        String id=room(c,slot);
-        long now=System.currentTimeMillis(),readAt=p.getLong("time."+id,0);
-        String text=id.isEmpty()?"Настроить · № "+slot:"Открыть пульт";
-        boolean fresh=readAt>0&&now>=readAt&&now-readAt<1800000L;
-        if(!id.isEmpty() && readAt>0){
-            String time=android.text.format.DateFormat.getTimeFormat(c).format(new java.util.Date(readAt));
-            text=(fresh?p.getString("state."+id,""):"Устарело")+" · "+time;
-            if(fresh&&p.getLong("until."+id,0)>now)
-                text+=" · сон до "+android.text.format.DateFormat.getTimeFormat(c).format(new java.util.Date(p.getLong("until."+id,0)));
+        RemoteViews v=new RemoteViews(c.getPackageName(),resource(c,"layout","room_column"));
+        long readAt=p.getLong("time."+id,0),until=p.getLong("until."+id,0);
+        boolean known=fresh(readAt,now);
+        String state=id.isEmpty()?"Настроить · № "+slot:readAt==0?"Открыть пульт":
+                known?p.getString("state."+id,""):"Устарело";
+        v.setTextViewText(resource(c,"id","room_label"),name);
+        v.setTextViewText(resource(c,"id","room_state"),state);
+        v.setOnClickPendingIntent(resource(c,"id","open_room"),launch(c,slot,enabled?id:null,null));
+        boolean sleeping=known&&until>now;
+        int timer=resource(c,"id","sleep_remaining"),stamp=resource(c,"id","room_stamp");
+        v.setViewVisibility(stamp,!sleeping&&readAt>0?View.VISIBLE:View.GONE);
+        if(!sleeping&&readAt>0)v.setTextViewText(stamp,android.text.format.DateFormat.getTimeFormat(c)
+                .format(new java.util.Date(readAt)));
+        if(sleeping){
+            v.setChronometerCountDown(timer,true);
+            v.setChronometer(timer,SystemClock.elapsedRealtime()+(until-now),"Сон · %s",true);
+            v.setViewVisibility(timer,View.VISIBLE);
         }
-        AppWidgetManager manager=AppWidgetManager.getInstance(c);
-        Bundle config=manager.getAppWidgetOptions(slot);
-        int height=config.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT);
-        int width=config.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH);
-        boolean enabled=p.getStringSet("summary",Collections.emptySet()).contains(id);
-        RemoteViews v=new RemoteViews(c.getPackageName(),resource(c,"layout","room_widget"));
-        v.setTextViewText(resource(c,"id","room_label"),id.isEmpty()?"Выбрать пульт":p.getString("title."+slot,"FireLamp"));
-        v.setTextViewText(resource(c,"id","room_state"),text);
-        v.setOnClickPendingIntent(resource(c,"id","launch_room"),launch(c,slot,null));
-        int lit=0,unknown=0;
-        String other=null;
-        for(String k:p.getStringSet("summary",Collections.emptySet())){
-            long stamp=p.getLong("time."+k,0);
-            if(stamp==0||stamp>now||now-stamp>=1800000L)unknown++;
-            else if(p.getBoolean("on."+k,false))lit++;
-            if(!id.equals(k)&&other==null)other=k;
-        }
-        String title=enabled?"Вкл. "+lit+" · нет данных "+unknown:"FIRELAMP";
-        v.setTextViewText(resource(c,"id","widget_brand"),title);
-        boolean steps=enabled&&height>=144&&width>=180;
-        v.setViewVisibility(resource(c,"id","steps"),steps?View.VISIBLE:View.GONE);
-        v.setViewVisibility(resource(c,"id","extras"),steps&&height>=194?View.VISIBLE:View.GONE);
+        if(!enabled)return v;
+        int power=resource(c,"id","power");
+        v.setViewVisibility(power,View.VISIBLE);
+        v.setContentDescription(power,"Переключить свет · "+name);
+        v.setOnClickPendingIntent(power,launch(c,slot,id,"power"));
+        v.setTextColor(timer,accent);
+        if(height<144||width<180)return v;
+        v.setViewVisibility(resource(c,"id","steps"),View.VISIBLE);
         String[] levels=p.getString("levels."+id,"10,40,80").split(",");
         String[] keys={"low","normal","high"};
-        for(int i=0;i<3;i++)button(c,v,slot,keys[i],levels[i]+"%","bri"+levels[i]);
-        button(c,v,slot,"extend","+10 м","extend");
-        String color=p.getString("shade."+id,"ffa966");
-        button(c,v,slot,"shade","● Цвет","shade"+color);
-        button(c,v,slot,"away","Ухожу","away");
-        v.setViewVisibility(resource(c,"id","another"),other!=null&&width>=300?View.VISIBLE:View.GONE);
-        if(other!=null){
-            int view=resource(c,"id","another");
-            v.setTextViewText(view,p.getString("name."+other,"Комната"));
-            Intent next=new Intent(c,MainActivity.class).setAction(SHORTCUT).putExtra(PROJECT,other)
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            v.setOnClickPendingIntent(view,PendingIntent.getActivity(c,slot,next,
-                    PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT));
+        for(int i=0;i<3;i++)button(c,v,slot,id,keys[i],levels[i]+"%","bri"+levels[i]);
+        button(c,v,slot,id,"extend","+10 м","extend");
+        for(String key:new String[]{"low","normal","high","extend","away"})
+            v.setTextColor(resource(c,"id",key),accent);
+        if(height>=194){
+            v.setViewVisibility(resource(c,"id","extras"),View.VISIBLE);
+            String color=p.getString("shade."+id,"ffa966");
+            button(c,v,slot,id,"shade","● Цвет","shade"+color);
+            button(c,v,slot,id,"away","Ухожу","away");
+            int background=Color.parseColor("#"+color);
+            v.setInt(resource(c,"id","shade"),"setBackgroundColor",background);
+            v.setTextColor(resource(c,"id","shade"),ink(background));
         }
+        return v;
+    }
+    // A Chronometer runs inside the launcher. Repaint at expiry or at the freshness
+    // boundary without starting a service, waking the phone or requesting exact alarms.
+    private static void schedule(Context c,int slot,long deadline){
+        AlarmManager alarms=c.getSystemService(AlarmManager.class);
+        if(alarms==null)return;
+        Intent i=new Intent(c,RoomWidget.class).setAction(REFRESH).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,slot);
+        PendingIntent event=PendingIntent.getBroadcast(c,slot,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+        if(deadline==Long.MAX_VALUE)alarms.cancel(event);
+        else alarms.setAndAllowWhileIdle(AlarmManager.RTC,deadline,event);
+    }
+    @Override public void onReceive(Context c,Intent intent){
+        if(!REFRESH.equals(intent.getAction())){super.onReceive(c,intent);return;}
+        int slot=intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,-1);
+        for(int current:slots(c))if(current==slot)paint(c,slot);
+    }
+    static RemoteViews render(Context c,int slot){
+        SharedPreferences p=prefs(c);
+        String id=room(c,slot);
+        long now=System.currentTimeMillis(),deadline=Long.MAX_VALUE;
+        Bundle config=AppWidgetManager.getInstance(c).getAppWidgetOptions(slot);
+        int height=config.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT);
+        int width=config.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH);
+        Set<String> summary=p.getStringSet("summary",Collections.emptySet());
+        boolean enabled=summary.contains(id);
+        RemoteViews v=new RemoteViews(c.getPackageName(),resource(c,"layout","room_widget"));
+        v.setOnClickPendingIntent(resource(c,"id","launch_room"),launch(c,slot,null,null));
+        int lit=0,unknown=0;
+        List<String> others=new ArrayList<>();
+        if(enabled)for(String k:summary){
+            long stamp=p.getLong("time."+k,0);
+            if(!fresh(stamp,now))unknown++;
+            else{
+                if(p.getBoolean("on."+k,false))lit++;
+                deadline=Math.min(deadline,stamp+FRESH_MS);
+            }
+            if(!id.equals(k))others.add(k);
+        }
+        Collections.sort(others);
+        int count=Math.min(1+others.size(),Math.max(1,Math.min(4,width/150)));
+        String title=enabled?"Вкл. "+lit+" · нет данных "+unknown:"FIRELAMP";
+        v.setTextViewText(resource(c,"id","widget_brand"),title);
         boolean dynamic=p.getBoolean("dynamic."+id,false)&&android.os.Build.VERSION.SDK_INT>=31;
         int dark=dynamic?c.getColor(android.R.color.system_neutral1_900):0xff182631;
-        int foreground=dynamic?c.getColor(android.R.color.system_accent1_100):0xff68ebbd;
+        int accent=dynamic?c.getColor(android.R.color.system_accent1_100):0xff68ebbd;
         v.setInt(resource(c,"id","launch_room"),"setBackgroundColor",dark);
-        for(String key:new String[]{"widget_brand","low","normal","high","extend","away","another"})
-            v.setTextColor(resource(c,"id",key),foreground);
-        v.setInt(resource(c,"id","shade"),"setBackgroundColor",android.graphics.Color.parseColor("#"+color));
-        v.setTextColor(resource(c,"id","shade"),android.graphics.Color.luminance(android.graphics.Color.parseColor("#"+color))>.35f?0xff000000:0xffffffff);
-        manager.updateAppWidget(slot,v);
+        v.setTextColor(resource(c,"id","widget_brand"),accent);
+        int rooms=resource(c,"id","rooms");
+        v.removeAllViews(rooms);
+        for(int i=0;i<count;i++){
+            String key=i==0?id:others.get(i-1);
+            String label=i==0?(id.isEmpty()?"Выбрать пульт":p.getString("title."+slot,"FireLamp")):
+                    p.getString("name."+key,"Комната");
+            v.addView(rooms,column(c,slot,key,label,enabled,width/count,height,accent,now));
+            long stamp=p.getLong("time."+key,0),until=p.getLong("until."+key,0);
+            if(fresh(stamp,now)){
+                deadline=Math.min(deadline,stamp+FRESH_MS);
+                if(until>now)deadline=Math.min(deadline,until);
+            }
+        }
+        schedule(c,slot,deadline);
+        return v;
+    }
+    static void paint(Context c,int slot){
+        AppWidgetManager.getInstance(c).updateAppWidget(slot,render(c,slot));
     }
     @Override public void onAppWidgetOptionsChanged(Context c,AppWidgetManager m,int slot,Bundle options){
         paint(c,slot);
@@ -198,9 +270,16 @@ public final class RoomWidget extends AppWidgetProvider {
     static void report(Context c,String id,String title,boolean on,int brightness,int sleep){
         if(!valid(id)||title==null||title.length()>28||brightness<0||brightness>255||sleep<0||sleep>1440)return;
         SharedPreferences p=prefs(c);
-        SharedPreferences.Editor edit=p.edit().putLong("time."+id,System.currentTimeMillis())
-            .putBoolean("on."+id,on).putLong("until."+id,sleep==0?0:System.currentTimeMillis()+sleep*60000L)
+        long now=System.currentTimeMillis(),previous=p.getLong("until."+id,0);
+        // Lamp::getSleepTimer rounds up. Repeated reads within a minute must not
+        // restart the countdown. A changed duration or stale sample resets the estimate.
+        long until=sleep==0?0:now+sleep*60_000L;
+        if(previous>now&&fresh(p.getLong("time."+id,0),now)&&(previous-now+59_999L)/60_000L==sleep)
+            until=previous;
+        SharedPreferences.Editor edit=p.edit().putLong("time."+id,now)
+            .putBoolean("on."+id,on).putLong("until."+id,until)
             .putString("state."+id,on?"Свет "+Math.round(brightness*100f/255)+"%":"Выключено");
+        if(p.getBoolean("advanced."+id,false))edit.putString("name."+id,title);
         int[] widgets=slots(c);
         for(int n:widgets)if(id.equals(room(c,n)))edit.putString("title."+n,title);
         edit.apply();
@@ -321,7 +400,10 @@ public final class RoomWidget extends AppWidgetProvider {
     }
     @Override public void onDeleted(Context c,int[] ids){
         SharedPreferences.Editor editor=prefs(c).edit();
-        for(int n:ids)editor.remove("room."+n).remove("title."+n);
+        for(int n:ids){
+            schedule(c,n,Long.MAX_VALUE);
+            editor.remove("room."+n).remove("title."+n);
+        }
         editor.apply();
     }
 }

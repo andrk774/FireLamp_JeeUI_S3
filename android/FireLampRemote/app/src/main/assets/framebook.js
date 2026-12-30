@@ -53,8 +53,11 @@ window.FrameBook=(()=>{
  <label><input type="checkbox" id="fault"> Дефекты</label><label><input type="checkbox" id="blink"> Инверсии</label></div>
  <canvas id="repeat" hidden></canvas>
  <output id="cursor"></output>
+ <div class="row" id="pickLayers" hidden></div>
+ <div class="row" id="faultList" aria-label="Одиночные отличия" hidden></div>
  <details><summary>Выделение, движение и кисти</summary>
  <p>Выберите инструмент «Выделение» и протяните прямоугольник. Без выделения используется весь кадр. Координаты с нуля.</p>
+ <label><input type="checkbox" id="stampHoles" checked> Чёрный в штампе прозрачный</label>
  <div class="row"><button id="deselect">Весь кадр</button><button id="outline">Обводка</button><button id="pickStamp">Запомнить штамп</button><button id="quarter">Плитка ↻</button></div>
  <div class="row">Центр X <input id="cx" type="number" value="7" min="-64" max="64"> Y <input id="cy" type="number" value="7" min="-64" max="64"><button id="pivot">Вращать ↻</button></div>
  <div class="row">Сдвиг X <input id="dx" type="number" value="1" min="-64" max="64"> Y <input id="dy" type="number" value="0" min="-64" max="64"><button id="moveFrame">Сдвинуть</button></div>
@@ -155,7 +158,76 @@ window.FrameBook=(()=>{
    c.forEach((v,i)=>{g.fillStyle=v;g.fillRect(i%w,Math.floor(i/w),1,1)});
   }
   const both=(a,b)=>Array.from({length:n},(_,i)=>a.slice(i*n,i*n+n).concat(b.slice(i*n,i*n+n))).flat();
+  let inversions=null,faultPage=0;
+  function single(j,i){
+   const len=frames.length,prev=frames[(j+len-1)%len].c[i];
+   return len>=3&&prev!==frames[j].c[i]&&prev===frames[(j+1)%len].c[i];
+  }
+  function showFaults(){
+   const list=$('faultList');list.hidden=!$('fault').checked;
+   list.replaceChildren();if(list.hidden)return;
+   const hits=[],size=6;
+   frames.forEach((f,j)=>f.c.forEach((_,i)=>{if(single(j,i))hits.push(j*n*n+i)}));
+   faultPage=clamp(faultPage,0,Math.max(0,Math.ceil(hits.length/size)-1));
+   const start=faultPage*size;
+   list.append(hits.length?'Отличий '+hits.length:'Одиночных отличий нет');
+   function add(label,fn){
+    const b=document.createElement('button');b.textContent=label;b.onclick=fn;list.append(b);
+   }
+   for(const hit of hits.slice(start,start+size)){
+    const j=Math.floor(hit/(n*n)),x=hit%n,y=Math.floor(hit/n)%n;
+    add('Кадр '+(j+1)+' · '+x+', '+y,()=>{index=j;play=false;area=null;refresh()});
+   }
+   if(start)add('Назад',()=>{faultPage--;showFaults()});
+   if(start+size<hits.length)add('Ещё',()=>{faultPage++;showFaults()});
+  }
+  $('fault').onchange=()=>{faultPage=0;showFaults()};
+  function blinkMap(){
+   const period=total();
+   return now().c.map((_,i)=>{
+    let count=0,previous=frames[frames.length-1].c[i];
+    for(const frame of frames){
+     const current=frame.c[i];
+     if(current!==previous){
+      const a=rgb(current),b=rgb(previous);
+      if(a.some((v,k)=>Math.abs(v-b[k])>120))count++;
+     }
+     previous=current;
+    }
+    // Include the loop seam. Mark at least three strong changes per second.
+    return count>=2&&count*1000>=3*period;
+   });
+  }
+  function clearLayers(){$('pickLayers').hidden=true;$('pickLayers').replaceChildren()}
+  $('ghost').onchange=$('brush').onchange=clearLayers;
+  function pick(x,y){
+   const at=y*n+x,len=frames.length,list=$('pickLayers');
+   clearLayers();
+   const labels=['Текущий','Предыдущий','Следующий'];
+   const sources=[index,(index+len-1)%len,(index+1)%len];
+   const show=$('ghost').checked&&len>1;
+   function select(j){
+    lastColor=frames[j].c[at];$('ink').value=lastColor;
+    $('cursor').textContent='Кадр '+(j+1)+' · '+x+', '+y+' · '+lastColor+' · RGB332 '+pack(lastColor);
+    Array.from(list.children).forEach((b,k)=>b.setAttribute('aria-pressed',sources[k]===j));
+   }
+   if(show){
+    list.hidden=false;
+    sources.slice(0,Math.min(len,3)).forEach((j,k)=>{
+     const b=document.createElement('button'),v=frames[j].c[at];
+     b.textContent=labels[k]+' · '+(j+1)+' · '+v;b.style.borderBottom='5px solid '+v;
+     b.onclick=()=>select(j);list.append(b);
+    });
+   }
+   let source=index;
+   if(show&&now().c[at]===black){
+    if(frames[sources[2]].c[at]!==black)source=sources[2];
+    else if(frames[sources[1]].c[at]!==black)source=sources[1];
+   }
+   select(source);
+  }
   function refresh(){
+   inversions=null;showFaults();clearLayers();
    const f=now();$('ms').value=f.ms;$('lock').checked=!!f.lock;
    const flash=frames.length>1&&frames.some((frame,i)=>{
     if(frame.ms>200)return false;
@@ -190,17 +262,14 @@ window.FrameBook=(()=>{
    const c=copy(now().c);
    if(!overlays)return c;
    const prev=frames[(index+frames.length-1)%frames.length].c,next=frames[(index+1)%frames.length].c;
+   const ghost=$('ghost').checked,fault=$('fault').checked,blink=$('blink').checked;
+   if(blink&&!inversions)inversions=blinkMap();
    for(let i=0;i<n*n;i++){
-    if($('ghost').checked&&c[i]===black){
+    if(ghost&&c[i]===black){
      if(prev[i]!==black)c[i]='#1d6675';if(next[i]!==black)c[i]=prev[i]===black?'#903973':'#85559f';
     }
-    if($('fault').checked&&frames.length>=3&&prev[i]===next[i]&&prev[i]!==now().c[i])c[i]='#ff0022';
-    if($('blink').checked&&frames.length>=3){
-     const light=v=>parseInt(v.slice(3,5),16)*.7+parseInt(v.slice(1,3),16)*.3;
-     let count=0;
-     frames.forEach((f,j)=>{if(Math.abs(light(f.c[i])-light(frames[(j+1)%frames.length].c[i]))>120)count++});
-     if(count>=3)c[i]='#ffe544';
-    }
+    if(fault&&single(index,i))c[i]='#ff0022';
+    if(blink&&inversions[i])c[i]='#ffe544';
    }
    if(area)each((i,x,y)=>{if(x===area[0]||x===area[2]||y===area[1]||y===area[3])c[i]='#58ffe8'});
    return c;
@@ -232,46 +301,52 @@ window.FrameBook=(()=>{
   $('ms').onchange=()=>{backup();now().ms=num('ms');refresh()};
   $('lock').onchange=()=>{backup();now().lock=$('lock').checked;refresh()};
   $('wrap').onchange=refresh;
-  function touch(x,y,e,first){
+  function touch(x,y,e,first,column){
    x=clamp(Math.floor(x*n),0,n-1);y=clamp(Math.floor(y*n),0,n-1);
    const brush=$('brush').value,ink=$('ink').value,c=now().c,at=y*n+x;
+   // Keep the unwrapped column for interpolation across the two copies.
+   if(column===undefined)column=x;
    if(first){
-    play=false;drag=[x,y];
+    if(play){play=false;refresh()}
+    drag=[x,y,column];
     if(brush!=='pick'&&brush!=='region')backup();
    }else if(!drag)return;
    if(brush==='region'){
     area=[Math.min(drag[0],x),Math.min(drag[1],y),Math.max(drag[0],x),Math.max(drag[1],y)];return;
    }
-   if(brush==='pick'){
-    lastColor=c[at];$('ink').value=lastColor;
-    $('cursor').textContent='Кадр '+(index+1)+' · '+x+', '+y+' · '+lastColor+' · RGB332 '+pack(lastColor);return;
-   }
-   const put=(x,y,v)=>{if(x>=0&&y>=0&&x<n&&y<n&&(!mask||mask[y*n+x]))c[y*n+x]=v};
+   if(brush==='pick')return pick(x,y);
+   inversions=null;
+   const put=(x,y,v)=>{
+    if($('wrap').checked)x=((x%n)+n)%n;
+    if(x>=0&&y>=0&&x<n&&y<n&&(!mask||mask[y*n+x]))c[y*n+x]=v;
+   };
    if(brush==='pour'){
     const tmp=copy(c);fill(tmp,n,at,ink,$('wrap').checked);
     tmp.forEach((v,i)=>{if(!mask||mask[i])c[i]=v});
    }else if(brush==='stamp'){
     if(!stamp)return say('Сначала запомните штамп');
-    stamp.forEach(([a,b,v])=>put(x+a,y+b,v));
+    const holes=$('stampHoles').checked;
+    stamp.forEach(([a,b,v])=>{if(!holes||v!==black)put(x+a,y+b,v)});
    }else if(brush==='pen'){
     const q=Math.atan2(e.tiltY||0,e.tiltX||0);
     for(let k=-2;k<=2;k++)put(x+Math.round(k*Math.cos(q)),y+Math.round(k*Math.sin(q)),ink);
    }else{
     const m=$('mirror').selectedIndex;
-    const steps=Math.max(1,Math.abs(drag[0]-x),Math.abs(drag[1]-y));
+    const steps=Math.max(1,Math.abs(drag[2]-column),Math.abs(drag[1]-y));
     for(let k=1;k<=steps;k++){
-     let a=Math.round(drag[0]+(x-drag[0])*k/steps),b=Math.round(drag[1]+(y-drag[1])*k/steps);
+     let a=Math.round(drag[2]+(column-drag[2])*k/steps)%n,b=Math.round(drag[1]+(y-drag[1])*k/steps);
      for(let i of m&1?[a,n-1-a]:[a])for(let j of m&2?[b,n-1-b]:[b]){
       if(brush==='erase'){if(c[j*n+i]===ink)put(i,j,black)}else put(i,j,ink);
      }
     }
    }
-   drag=[x,y];
+   drag=[x,y,column];
   }
-  function end(){drag=null;refresh()}
+  function end(){const picked=drag&&$('brush').value==='pick';drag=null;if(!picked)refresh()}
   const repeat=$('repeat');
   function repeatPen(e,first){
-   let rect=repeat.getBoundingClientRect();touch((((e.clientX-rect.x)/rect.width)*2+1)%1,(e.clientY-rect.y)/rect.height,e,first);
+   const rect=repeat.getBoundingClientRect(),column=clamp(Math.floor((e.clientX-rect.x)/rect.width*2*n),0,2*n-1);
+   touch((column%n+.5)/n,(e.clientY-rect.y)/rect.height,e,first,column);
   }
   repeat.onpointerdown=e=>{repeat.setPointerCapture(e.pointerId);repeatPen(e,true)};
   repeat.onpointermove=e=>{if(drag)repeatPen(e,false)};repeat.onpointerup=repeat.onpointercancel=end;

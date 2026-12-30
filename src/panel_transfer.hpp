@@ -81,10 +81,20 @@ public:
         target.slot=dest;target.revision=revision;
         return true;
     }
-    bool begin(uint32_t file,uint32_t size,uint32_t checksum){
+    // A legacy sender always follows OK with data. Reuse only on explicit
+    // opt-in and verify from flash, never from a previous session's metadata.
+    bool begin(uint32_t file,uint32_t size,uint32_t checksum,bool *reused=nullptr){
+        if(reused)*reused=false;
         if(!active()||writing||file!=next||file>=count||!size||size>131072||
-           size+budget>1024*1024||!store.create(target.slot,file))return false;
+           size+budget>1024*1024)return false;
         target.entries[file]={size,checksum};
+        if(reused&&store.valid(target,file)){
+            *reused=true;
+            budget+=size;
+            ++next;
+            return true;
+        }
+        if(!store.create(target.slot,file))return false;
         budget+=size;writing=true;offset=0;
         return true;
     }

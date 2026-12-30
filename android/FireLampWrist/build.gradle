@@ -3,6 +3,9 @@ plugins {
 }
 subprojects {
     apply plugin: 'com.android.application'
+    tasks.withType(JavaCompile).configureEach {
+        options.compilerArgs += ['-Xlint:deprecation', '-Werror']
+    }
     android {
         namespace 'ru.firelamp.wrist'
         compileSdk 35

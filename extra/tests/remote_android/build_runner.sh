@@ -18,7 +18,7 @@ out=$(mktemp -d "$1/runner.XXXXXX")
 mkdir "$out/classes" "$out/dex"
 "$tools/aapt2" link -I "$platform" --manifest "$src/AndroidManifest.xml" \
   --version-code 1 --version-name 1.0 -o "$out/runner.apk"
-javac --release 8 -encoding UTF-8 -cp "$platform" -d "$out/classes" "$src/UpgradeRunner.java"
+javac --release 11 -Xlint:deprecation -Werror -encoding UTF-8 -cp "$platform" -d "$out/classes" "$src/UpgradeRunner.java"
 jar cf "$out/classes.jar" -C "$out/classes" .
 "$tools/d8" --release --min-api 26 --lib "$platform" --output "$out/dex" "$out/classes.jar"
 jar uf "$out/runner.apk" -C "$out/dex" classes.dex

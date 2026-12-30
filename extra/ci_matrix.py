@@ -15,7 +15,7 @@ def name(value):
     return value
 
 
-def matrices(root=ROOT, targets=TARGETS):
+def matrices(root=ROOT, targets=TARGETS, *, all_profiles=False):
     project = configparser.ConfigParser(interpolation=None)
     aliases = configparser.ConfigParser(interpolation=None)
     project.read_string((root/'platformio.ini').read_text(encoding='utf8'))
@@ -54,6 +54,10 @@ def matrices(root=ROOT, targets=TARGETS):
             raise ValueError(f'Invalid flash size or boot offset for {env}')
         release.append(dict(env=env, chip=chip, flash=flash, boot_offset=hex(boot), partitions=csv))
     compatible = sorted(parents.symmetric_difference(targets))
+    if all_profiles:
+        profiles = {name(section[4:]) for config in (project, aliases)
+                    for section in config if section.startswith('env:')}
+        compatible = sorted(profiles - {row['env'] for row in release})
     if not compatible or PRO not in parents or PRO not in targets or chips != set(CHIPS.values()):
         raise ValueError('Missing compatibility profiles or release targets')
     return {'build': {'include': release}, 'compatibility': {'env': compatible}}
@@ -62,8 +66,9 @@ def matrices(root=ROOT, targets=TARGETS):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--github-output', action='store_true', help='print one NAME=JSON line per matrix')
+    parser.add_argument('--all-profiles', action='store_true', help='also compile debug and factory profiles')
     args = parser.parse_args()
-    result = matrices()
+    result = matrices(all_profiles=args.all_profiles)
     if args.github_output:
         for key, matrix in result.items():
             print(key + '=' + json.dumps(matrix, separators=(',', ':')))

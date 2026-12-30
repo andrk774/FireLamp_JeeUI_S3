@@ -20,6 +20,7 @@ public final class NativeBridge {
     private final WebView view;
     private final SecretStore secrets;
     private final Context app;
+    private final WifiMonitor wifi;
     private final Set<Job> jobs=ConcurrentHashMap.newKeySet();
     private final ThreadPoolExecutor workers=new ThreadPoolExecutor(4,4,15,TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(24));
@@ -35,6 +36,7 @@ public final class NativeBridge {
         view.getViewTreeObserver().addOnWindowFocusChangeListener(focused -> windowFocused=focused);
         app=view.getContext().getApplicationContext();
         secrets=new SecretStore(app);
+        wifi=new WifiMonitor(app);
         workers.allowCoreThreadTimeOut(true);
         deadlines.setRemoveOnCancelPolicy(true);
     }
@@ -419,17 +421,7 @@ public final class NativeBridge {
 
     /** Report local Wi-Fi even if the AP has no internet uplink. */
     @JavascriptInterface public String wifiState() {
-        try {
-            android.net.ConnectivityManager cm=app.getSystemService(android.net.ConnectivityManager.class);
-            if (cm==null) return "unknown";
-            for (android.net.Network n:cm.getAllNetworks()) {
-                android.net.NetworkCapabilities c=cm.getNetworkCapabilities(n);
-                if (c!=null && c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)) return "wifi";
-            }
-            return "offline";
-        } catch (RuntimeException unavailable) {
-            return "unknown";
-        }
+        return wifi.state();
     }
 
     @JavascriptInterface public void request(String id,String method,String url,String body,String secretKey) {
@@ -448,6 +440,7 @@ public final class NativeBridge {
         RoomWidget.dismiss(app);
         if(printPage!=null){printPage.destroy();printPage=null;}
         closed=true;
+        wifi.close();
         closeSound();
         directory.close();
         workers.shutdownNow();

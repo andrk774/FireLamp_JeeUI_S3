@@ -11,7 +11,7 @@ mkdir -p "$out/classes" "$out/dex"
 "$A/aapt2" compile --dir "$src/res" -o "$out/res.zip"
 python3 tools/city_slices.py "$out/assets"
 "$A/aapt2" link -0 dat -I "$J" --manifest "$src/AndroidManifest.xml" --version-name 1.9 --version-code 11 -o "$out/app.apk" "$out/res.zip" -A "$out/assets"
-javac --release 8 -encoding UTF-8 -cp "$J" -d "$out/classes" "$src"/java/ru/firelamp/remote/*.java
+javac --release 11 -Xlint:deprecation -Werror -encoding UTF-8 -cp "$J" -d "$out/classes" "$src"/java/ru/firelamp/remote/*.java
 jar cf "$out/classes.jar" -C "$out/classes" .
 "$A/d8" --release --min-api 26 --lib "$J" --output "$out/dex" "$out/classes.jar"
 jar uf "$out/app.apk" -C "$out/dex" classes.dex

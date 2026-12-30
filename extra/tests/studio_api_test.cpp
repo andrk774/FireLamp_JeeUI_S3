@@ -3,6 +3,7 @@
 #include <cassert>
 #include <memory>
 #include <mutex>
+#include <string_view>
 #include <vector>
 #include <cstdio>
 #include <ctime>
@@ -31,16 +32,32 @@ struct AsyncWebServerRequest {
   void send(AsyncWebServerRequest*){code=200;}
   void send(int c,const char* =nullptr,const char* =nullptr){code=c;}
 };
+enum {HTTP_GET,HTTP_POST,TASK_FOREVER};
 struct AsyncCallbackJsonWebHandler{
-  template<class T>AsyncCallbackJsonWebHandler(const char*,T){}
-  void setMethod(int){}
-  void setMaxContentLength(int){}
+  using Handler=void(*)(AsyncWebServerRequest*,JsonVariant&);
+  Handler callback;
+  int method=-1,limit=0;
+  AsyncCallbackJsonWebHandler(std::string_view path,Handler fn):callback(fn){assert(path=="/studio");}
+  void setMethod(int value){method=value;}
+  void setMaxContentLength(int value){limit=value;}
 };
-enum {HTTP_GET,HTTP_POST,TASK_FOREVER}; int ts;
-struct Task {template<class T> Task(int,int,T,int*,bool){}};
+struct Task;
+std::unique_ptr<Task> ts;
+struct Task {
+  void (*callback)();
+  Task(int ms,int repeat,void (*fn)(),std::unique_ptr<Task>* scheduler,bool enabled):callback(fn){
+    assert(ms==250 && repeat==TASK_FOREVER && enabled);
+    scheduler->reset(this);
+  }
+};
 struct Server{
-  void addHandler(AsyncCallbackJsonWebHandler*){}
-  template<class T> void on(const char*,int,T){}
+  AsyncCallbackJsonWebHandler* post=nullptr;
+  void (*get)(AsyncWebServerRequest*)=nullptr;
+  void addHandler(AsyncCallbackJsonWebHandler* handler){post=handler;}
+  void on(std::string_view path,int method,void (*fn)(AsyncWebServerRequest*)){
+    assert(path=="/frame" && method==HTTP_GET);
+    get=fn;
+  }
 };
 struct {Server server;} embui;
 namespace evt {enum class lamp_t {demo,effSwitchTo,brightness,pwron,pwroff};}
@@ -202,7 +219,10 @@ int main(){
   assert(request(R"({"op":"startup","id":2,"before":0,"beforeLevel":20,"level":35})")==200);
   assert(request(R"({"op":"startup","id":0,"before":0,"beforeLevel":20,"level":35})")==409);
   lastDay=-1;alarmConfig=Alarm{};calendar=Calendar{};collection=Collection{};startup=Startup{};
-  loadStudio();
+  studio::start();
+  auto* post=embui.server.post;
+  assert(post && post->callback==command && post->method==HTTP_POST && post->limit==8192);
+  assert(embui.server.get==preview && ts && ts->callback==tick);
   assert(lastDay==50509 && !claimDay(50509) && alarmConfig.minute==421 && !calendar.skip);
   assert(collection.size==1 && collection.ids[0]==2 && collection.revision==2);
   nowMs=4000;selected=0;tick();assert(selected==2 && lastBri==35 && !pendingStartup);

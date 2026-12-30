@@ -103,5 +103,5 @@ with tempfile.TemporaryDirectory() as temp:
         path=Path(temp)/(short+'.java')
         path.write_text('package '+package+';\n'+body)
         files.append(str(path))
-    subprocess.run(['javac','--release','8','-d',temp,*files],check=True)
+    subprocess.run(['javac','--release','11','-d',temp,*files],check=True)
     subprocess.run(['java','-ea','-cp',temp,'ru.firelamp.remote.DiscoveryCheck'],check=True)

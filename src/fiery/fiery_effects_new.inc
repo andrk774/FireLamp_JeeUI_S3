@@ -3889,7 +3889,7 @@ void butterflyRoutine() {
 
 // ================== НОВЫЕ ЗВЁЗДЫ ===================
 #define MAX_STARS 30
-#define TWO_PI 6.28318530718
+constexpr double kTwoPi = 6.28318530718;
 
 void StarsEffect() {
   static uint32_t lastUpdateTime = 0;
@@ -3947,8 +3947,8 @@ void StarsEffect() {
   for (uint8_t i = 0; i < MAX_STARS; i++) {
     if (stars[i].active) {
       stars[i].brightness += stars[i].speed * deltaTime * (0.8 + speedFactor * 2.5);
-      if (stars[i].brightness > TWO_PI) {
-        stars[i].brightness -= TWO_PI;
+      if (stars[i].brightness > kTwoPi) {
+        stars[i].brightness -= kTwoPi;
       }
       float bright = (sin(stars[i].brightness) * 0.5 + 0.5) * (sin(stars[i].brightness * 1.5) * 0.5 + 0.5);
       bright = constrain(bright, 0.0, 1.0);
@@ -3993,7 +3993,7 @@ void StarsEffect() {
           stars[i].x = random8(WIDTH);
           stars[i].y = random8(HEIGHT);
           stars[i].hue = baseHue + random8(32);
-          stars[i].brightness = random8() / 255.0 * TWO_PI;
+          stars[i].brightness = random8() / 255.0 * kTwoPi;
           stars[i].speed = random(600, 1800) / 1000.0;
           stars[i].size = random8(100) < 20 ? 2.0 : 1.0;
           stars[i].lifetime = random(2000, 5000) / 1000.0;
@@ -4058,7 +4058,7 @@ void FlagRoutine() {
 
   for (uint8_t x = 0; x < WIDTH; x++) {
     for (uint8_t y = 0; y < HEIGHT; y++) {
-      float waveOffset = waveAmplitude * sin(((float)x + xOffset) / WIDTH * TWO_PI + currentTime / 1000.0 * waveSpeed);
+      float waveOffset = waveAmplitude * sin(((float)x + xOffset) / WIDTH * kTwoPi + currentTime / 1000.0 * waveSpeed);
       float adjustedY = (float)y + offset + waveOffset;
       if (adjustedY >= flagHeight) {
         adjustedY -= flagHeight;

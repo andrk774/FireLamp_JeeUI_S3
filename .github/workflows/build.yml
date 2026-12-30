@@ -8,6 +8,10 @@ name: Build firmware
 on:
   workflow_dispatch:
     inputs:
+      all_profiles:
+        description: 'Also compile and link debug and legacy factory profiles'
+        type: boolean
+        default: false
       remote_upgrade:
         description: 'Check Remote 1.3 → 1.4 → 1.6 → 1.7 → 1.8 → current on a new emulator'
         type: boolean
@@ -40,7 +44,12 @@ jobs:
           python-version: '3.13'
       - name: Resolve PlatformIO profiles
         id: profiles
-        run: python -B extra/ci_matrix.py --github-output >> "$GITHUB_OUTPUT"
+        env:
+          ALL_PROFILES: ${{ inputs.all_profiles || contains(github.event.head_commit.message, '[test-all-profiles]') }}
+        run: |
+          flags=()
+          if [[ "$ALL_PROFILES" == true ]]; then flags+=(--all-profiles); fi
+          python -B extra/ci_matrix.py --github-output "${flags[@]}" >> "$GITHUB_OUTPUT"
       - run: bash extra/tests/fresh_install.sh
       - run: python -m pip install -r extra/requirements-host.txt
       - run: python -B extra/tests/verify_tools.py
@@ -92,7 +101,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
       - run: npm install --no-save playwright
@@ -143,6 +152,8 @@ jobs:
           done
 
   compatibility:
+    env:
+      PLATFORMIO_BUILD_FLAGS: -Werror
     needs: host
     runs-on: ubuntu-latest
     strategy:
@@ -154,7 +165,17 @@ jobs:
         with:
           python-version: '3.13'
       - run: pip install platformio zopfli
-      - run: pio run -e ${{ matrix.env }}
+      - name: Compile firmware and check flash size
+        env:
+          PROFILE: ${{ matrix.env }}
+        run: |
+          # Legacy profiles have separate USB factory packaging hooks.
+          # Link and check the ELF without invoking filesystem or upload hooks.
+          if grep -Fxq "[env:$PROFILE]" ci_envs.ini; then
+            pio run -e "$PROFILE" -t checkprogsize
+          else
+            pio run -e "$PROFILE"
+          fi
       - name: Check LedFB and firmware C++ modes
         run: |
           pio run -e ${{ matrix.env }} -t compiledb
@@ -175,6 +196,8 @@ jobs:
           echo "cron · $PROFILE · $CHECK $reason" >> "$GITHUB_STEP_SUMMARY"
 
   build:
+    env:
+      PLATFORMIO_BUILD_FLAGS: -Werror
     needs: [host, browser]
     runs-on: ubuntu-latest
     strategy:
@@ -291,6 +314,32 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "${GITHUB_REF_NAME}" out/*.bin --title "${GITHUB_REF_NAME}" --generate-notes
 
+  wrist:
+    if: >-
+      inputs.all_profiles ||
+      (github.event_name == 'push' && contains(github.event.head_commit.message, '[test-all-profiles]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          gradle-version: '8.10.2'
+          cache-disabled: true
+      - name: Compile and test both phone and watch applications
+        working-directory: android/FireLampWrist
+        run: |
+          if [[ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" || ! -x "$ANDROID_HOME/build-tools/35.0.0/aapt2" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          fi
+          gradle --no-daemon --max-workers=2 assembleDebug assembleRelease testDebugUnitTest testReleaseUnitTest
+
   remote_upgrade:
     if: >-
       (github.event_name == 'workflow_dispatch' && inputs.remote_upgrade) ||
@@ -327,7 +376,7 @@ jobs:
 
   summary:
     if: always()
-    needs: [host, browser, compatibility, build, release, remote_upgrade]
+    needs: [host, browser, compatibility, build, release, remote_upgrade, wrist]
     runs-on: ubuntu-latest
     permissions:
       contents: read

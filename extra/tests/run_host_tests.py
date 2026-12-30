@@ -11,7 +11,7 @@ build.mkdir(parents=True, exist_ok=True)
 
 def run(name, sources, *flags):
     binary = build / name
-    subprocess.run(["g++", "-std=c++17", "-Wall", "-Wextra", *flags,
+    subprocess.run(["g++", "-std=c++17", "-Wall", "-Wextra", "-Werror", *flags,
                     *map(str, sources), "-o", str(binary)], check=True)
     subprocess.run([str(binary)], check=True)
 

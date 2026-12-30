@@ -15,12 +15,13 @@ export ASAN_OPTIONS=detect_leaks=1:halt_on_error=1
 export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
 
 compile() {
-    "$cxx" -std=c++17 -O1 -g -Wall -Wextra -fno-omit-frame-pointer -no-pie \
+    "$cxx" -std=c++17 -O1 -g -Wall -Wextra -Werror -fno-omit-frame-pointer -no-pie \
         -fsanitize=address,undefined -pthread -DFIRELAMP_PRO -DLAMP_FEATURE_RADIO -Isrc "$@"
 }
 compile -Itests/radio_net_mocks src/radio_net.cpp tests/radio_net_test.cpp -o "$tmp/network"
 "$tmp/network"
-compile -I"$json" tests/radio_logic_test.cpp -o "$tmp/logic"
+python3 -B extra/compat_sources.py "$json" "$tmp/include"
+compile -I"$tmp/include" -I"$json" tests/radio_logic_test.cpp -o "$tmp/logic"
 
 generate() {
     file=$1

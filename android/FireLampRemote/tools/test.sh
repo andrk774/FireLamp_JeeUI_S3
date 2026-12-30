@@ -5,7 +5,7 @@ if [[ -z "${FIRELAMP_WEB:-}" && -f ../../data/radio.html ]]; then
   export FIRELAMP_WEB="$PWD/../../data"
 fi
 mkdir -p build/tests
-javac --release 8 -encoding UTF-8 -d build/tests app/src/main/java/ru/firelamp/remote/{TagWriteGuard,LocalHttp,TilePower,StudioPayload,TvOptics,TvStream,GarlandRenderer,GarlandStream,PublicHttp,CatalogApi,RadioFeed}.java tests/*.java
+javac --release 11 -encoding UTF-8 -d build/tests app/src/main/java/ru/firelamp/remote/{TagWriteGuard,LocalHttp,TilePower,StudioPayload,TvOptics,TvStream,GarlandRenderer,GarlandStream,PublicHttp,CatalogApi,RadioFeed}.java tests/*.java
 for test in TagWriteGuardTest LocalHttpTest TilePowerTest StudioPayloadTest TvOpticsTest TvStreamTest GarlandRendererTest GarlandStreamTest RadioFeedTest CatalogApiTest; do
   java -cp build/tests ru.firelamp.remote.$test
 done
@@ -17,6 +17,7 @@ node tests/ui.cjs
 node tests/mobile.cjs
 node tests/discovery.cjs
 python3 -B tests/discovery_test.py
+python3 -B tests/wifi_test.py
 node tests/welcome.cjs
 node tests/personas.cjs
 if [ -f ../../extra/family/panel.js ]; then python3 -B tools/household.py --check; fi

@@ -28,6 +28,14 @@ class Matrix(unittest.TestCase):
             baseline = ROOT/'profiles'/'baseline'/(row['env']+'.json')
             self.assertEqual(json.loads(baseline.read_text())['env'], row['env'])
 
+    def test_all_profiles(self):
+        result = ci.matrices(all_profiles=True)
+        self.assertEqual(result['build'], ci.matrices()['build'])
+        self.assertEqual(set(result['compatibility']['env']), {
+            'esp32debug', 'esp32S3', 'huidu_hdwf2', 'esp32_lite',
+            'esp32_4M', 'esp32_16M', 'esp32S3_4M', 'esp32S3_16M', 'hdwf2',
+        })
+
     def test_invalid_layout(self):
         for params in [(9, 16, 0, 'esp32_4MiB'), (9, 16, 0x9000, 'default_16MB'),
                        (0, 16, 0, 'default_16MB'), (9, 16, 0, '../unsafe')]:

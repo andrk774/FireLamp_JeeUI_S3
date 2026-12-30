@@ -1,6 +1,6 @@
 # FireLamp Pro · ESP32-S3 N16R8
 
-**[Установщик по USB](extra/autoinstall/README.md)** · [ESP8266 с OLED](firmware/mini8266/README.md) · [Алиса, Маруся и Google Home](deploy/home-assistant/VOICE.md)
+**[Установщик по USB](extra/autoinstall/README.md)** · [Памятка в PDF](extra/autoinstall/FireLamp-USB-RU.pdf) · [ESP8266 с OLED](firmware/mini8266/README.md) · [Алиса, Маруся и Google Home](deploy/home-assistant/VOICE.md)
 
 [Первый запуск и обновление 1.9](doc/UPDATE-19.md) · [92 сценария Studio](doc/balcony/STUDIO.md#сигналы-без-платы) · [Семейный доступ](extra/family/README.md) · [Мастер USB](extra/usb/README.md) · [Проверки версии 1.6](doc/CHECKS-16.md) · [Проверка 1 000 предложений](doc/ROADMAP-1000.md)
 

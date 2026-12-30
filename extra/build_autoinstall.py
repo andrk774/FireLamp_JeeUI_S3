@@ -85,7 +85,7 @@ def build(inputs, output, revision):
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         folder = Path(tmp)
-        for name in ('installer.py', 'requirements.txt', 'start.cmd', 'README.md'):
+        for name in ('installer.py', 'requirements.txt', 'start.cmd', 'README.md', 'FireLamp-USB-RU.pdf'):
             shutil.copyfile(installer.ROOT / name, folder / name)
         for profile, env, suffix in PROFILES:
             (folder / profile.filename).write_bytes(prepare_esp32(inputs, profile, env, suffix, revision))

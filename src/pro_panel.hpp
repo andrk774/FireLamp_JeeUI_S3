@@ -1,5 +1,6 @@
 #pragma once
 #include "panel_transfer.hpp"
+#include "settings_journal.hpp"
 #include "repair_page.hpp"
 #include <LittleFS.h>
 #include <Preferences.h>
@@ -12,6 +13,7 @@ inline const char *folder(unsigned slot){return slot==1?"/panelA":"/panelB";}
 inline String path(unsigned slot,unsigned i){return String(folder(slot))+"/"+files[i];}
 struct Storage {
     File output;
+    lamp_storage::Journal<Index> journal;
     bool prepare(unsigned slot){
         return LittleFS.totalBytes()>=6*1024*1024 &&
             (LittleFS.exists(folder(slot))||LittleFS.mkdir(folder(slot)));
@@ -47,7 +49,7 @@ struct Storage {
     }
     bool select(const Index &index){
         Preferences p;
-        return p.begin("fl-panel",false)&&p.putBytes("active",&index,sizeof index)==sizeof index;
+        return p.begin("fl-panel",false)&&journal.save(p,index);
     }
 };
 inline Storage disk;
@@ -55,14 +57,21 @@ inline Transfer<Storage> transfer(disk);
 inline void load(){
     Preferences p;
     Index index;
-    if(!p.begin("fl-panel",true)||p.getBytesLength("active")!=sizeof index||
-       p.getBytes("active",&index,sizeof index)!=sizeof index||index.revision!=health::uiVersion||
-       (index.slot!=1&&index.slot!=2))return;
-    p.end();
-    for(unsigned i=0;i<count;++i){
-        if(!disk.valid(index,i))return;
-        delay(1);
-    }
+    if(!p.begin("fl-panel",true))return;
+    auto valid=[](const Index &candidate){
+        if(!candidate.slot)return candidate.revision==0; // explicit root selection
+        if(candidate.slot>2||candidate.revision!=health::uiVersion)return false;
+        for(unsigned i=0;i<count;++i){
+            if(!disk.valid(candidate,i))return false;
+            delay(1);
+        }
+        return true;
+    };
+    // Existing installations have only "active". Leave that record intact.
+    if(!disk.journal.load(p,index,valid) &&
+       (p.getBytesLength("active")!=sizeof index ||
+        p.getBytes("active",&index,sizeof index)!=sizeof index || !valid(index)))return;
+    if(!index.slot)return;
     health::installedUi=index.revision;
     selected=index.slot;
 }

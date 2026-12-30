@@ -202,6 +202,24 @@ const {fixtures}=require('./device.cjs');
   assert.equal(await p.evaluate(()=>states[22]['/json/state'].bri),12);
   assert.equal(await p.evaluate(()=>JSON.parse(localStorage['firelamp.v1']).projects.find(v=>v.id===current.id).firstLimit),undefined);
   await tap('close');await tap('nav:home');await on();
+  // Without a first-use limit, preserve the previewed intensity in the same
+  // request, even if a second remote changed brightness in the meantime.
+  await p.evaluate(()=>{
+   writes=[];window.ignoreLevel=true;
+   Object.assign(states[22]['/json/state'],{on:false,bri:5});
+  });
+  await tap('nav:projects');await tap('groups');await put('[data-room="'+id(2)+'"]');
+  await read();await choose('#groupOp','on');await fill('#ceiling',5);await g('review');
+  await p.evaluate(()=>states[22]['/json/state'].bri=200);
+  await g('send');await wait('[data-action="group:back"]');
+  assert.deepEqual((await recorded())[0].values,{v:false,on:true,bri:5});
+  assert.match(await p.innerText('#groupPanel'),/Значение отличается/);
+  await p.evaluate(()=>window.ignoreLevel=false);
+  await put('[data-retry]');await g('retry');await g('send');await wait('[data-action="group:back"]');
+  assert.deepEqual((await recorded())[1].values,{v:false,on:true,bri:5});
+  assert.match(await p.innerText('#groupPanel'),/Подтверждено/);
+  assert.equal(await p.evaluate(()=>states[22]['/json/state'].bri),5);
+  await tap('close');await tap('nav:home');await on();
   // A second remote switches off the lamp during the delay before a child runs.
   await p.evaluate(()=>{
    writes=[];

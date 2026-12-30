@@ -141,47 +141,94 @@ def compare(old,new):
     return '\n'.join(lines+['</g></svg>'])
 
 
+def _stage(fs,size,files):
+    """Apply a complete, validated plan only inside a disposable LittleFS copy."""
+    def exists(name):
+        folder,_,basename=name.rpartition('/')
+        return basename in fs.listdir(folder or '/')
+    free=lambda:size-fs.used_block_count*4096
+    initial=free()
+    for folder in sorted({name.rpartition('/')[0] for name in files}-{''}):
+        fs.makedirs(folder,exist_ok=True)
+    if any(exists(key+suffix) for key in files for suffix in ('.prior','.stage')):
+        raise ValueError('previous recovery files')
+    for key,value in files.items():
+        with fs.open(key+'.stage','wb') as f:
+            f.write(value)
+        with fs.open(key+'.stage','rb') as f:
+            if f.read()!=value:
+                raise ValueError('readback failed')
+    staged=free()
+    for key in files:
+        if exists(key):
+            fs.rename(key,key+'.prior')
+        fs.rename(key+'.stage',key)
+    committed=free()
+    for key in files:
+        if exists(key+'.prior'):
+            fs.remove(key+'.prior')
+    # Unmount and read committed names again to verify directory metadata too.
+    fs.unmount()
+    fs.mount()
+    for key,expected in files.items():
+        with fs.open(key,'rb') as f:
+            if f.read()!=expected:
+                raise ValueError('committed readback failed')
+    return {'files':len(files),'verified':len(files),'initialFree':initial,'stagingFree':staged,
+            'commitFree':committed,'finalFree':free()}
+
+
 def restore(image,backup):
+    import portable
+    from migrate_check import SETTING
     from littlefs import LittleFS
     size=image.stat().st_size
-    if size%4096 or not 16384<=size<=16*1024*1024 or backup.stat().st_size>262144:
+    if size%4096 or not 16384<=size<=16*1024*1024 or backup.stat().st_size>portable.MAX_SIZE:
         raise ValueError('invalid size')
+    files=portable.files_of(portable.load(backup))
+    if not files:
+        raise ValueError('invalid backup')
+    for key,value in files.items():
+        if not SETTING.fullmatch(key) or key=='/eff/controls.json' or len(key)>190:
+            raise ValueError('invalid destination')
+        if not isinstance(value,str) or len(value.encode())>portable.FILE_LIMIT or not isinstance(portable.loads(value),(dict,list)):
+            raise ValueError('invalid setting')
     fs=LittleFS(block_size=4096,block_count=size//4096,read_size=256,prog_size=256,cache_size=256,mount=False)
     fs.context.buffer[:]=image.read_bytes()
     fs.mount()
     try:
-        def exists(name):
-            folder,_,basename=name.rpartition('/')
-            return basename in fs.listdir(folder or '/')
-        free=lambda:size-fs.used_block_count*4096
-        initial=free()
-        files=json.loads(backup.read_text(encoding='utf-8'))['files']
-        if not isinstance(files,dict) or not files:
-            raise ValueError('invalid backup')
-        for key,value in files.items():
-            if not re.fullmatch(r'/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.json',key) or key=='/eff/controls.json' or len(key)>190:
-                raise ValueError('invalid destination '+key)
-            if not isinstance(value,str) or len(value.encode())>32768 or not isinstance(json.loads(value),(dict,list)):
-                raise ValueError('invalid setting '+key)
-            if any(exists(key+suffix) for suffix in ('.prior','.stage')):
-                raise ValueError('previous recovery files')
-            with fs.open(key+'.stage','wb') as f:
-                f.write(value.encode())
-            with fs.open(key+'.stage','rb') as f:
-                if f.read()!=value.encode():
-                    raise ValueError('readback failed')
-        staged=free()
-        for key in files:
-            if exists(key):
-                fs.rename(key,key+'.prior')
-            fs.rename(key+'.stage',key)
-        committed=free()
-        for key in files:
-            if exists(key+'.prior'):
-                fs.remove(key+'.prior')
-        return {'files':len(files),'initialFree':initial,'stagingFree':staged,'commitFree':committed,'finalFree':free()}
+        return _stage(fs,size,{key:value.encode() for key,value in files.items()})
     finally:
         fs.unmount()
+
+
+def rehearse(backup,resources,links,profile):
+    """Test a blank partition, with no dependency on a connected or installed lamp."""
+    import portable
+    from migrate_check import portable_plan
+    from littlefs import LittleFS,LittleFSError
+    if profile not in PROFILES:
+        raise ValueError('unknown profile')
+    size=next(b-a for n,a,b in layout(HERE/(PROFILES[profile]+'.csv')) if n=='spiffs')
+    try:
+        if backup.is_symlink() or not backup.is_file() or backup.stat().st_size>portable.MAX_SIZE:
+            raise ValueError('invalid backup')
+        if links.is_symlink() or not links.is_file():
+            raise ValueError('missing scene links')
+        report,payload=portable_plan(portable.load(backup),portable.load(links),resources,size)
+    except (OSError,ValueError,RecursionError):
+        return {'ready':False,'errors':['invalid or inaccessible archive, link map or resources'],'missing':[]}
+    report.update(profile=profile,capacity=size)
+    if report['ready']:
+        fs=LittleFS(block_size=4096,block_count=size//4096,read_size=256,prog_size=256,cache_size=256)
+        try:
+            report['image']=_stage(fs,size,payload)
+        except (ValueError,OSError,LittleFSError):
+            report['ready']=False
+            report['errors'].append('LittleFS capacity or readback failure')
+        finally:
+            fs.unmount()
+    return report
 
 
 def verify(folder,profile):
@@ -229,14 +276,29 @@ if __name__=='__main__':
             cmd.add_argument('--page',action='append',default=[])
         elif key=='verify':
             cmd.add_argument('profile',choices=sorted(PROFILES))
+    trial=sub.add_parser('rehearse',help='Check dependencies, stage on a blank in-memory volume and verify',
+                         description='Эмуляция в памяти. Полной копии нужен /omnicron.json. '
+                         'Укажите корень локальных файлов с подкаталогом animations и карту связей из '
+                         'profiles/scene-links.json или {} без назначений. В сцене поле schedule задаёт '
+                         'номер события с нуля. Для внешних данных можно добавить в карту объект resources '
+                         'с ключами вида /fonts/face.bin и значениями SHA-256 в нижнем регистре. '
+                         'Сетевые ресурсы считаются недоступными. Проверка не моделирует NVS и GPIO.')
+    trial.add_argument('backup',type=Path)
+    trial.add_argument('resources',type=Path,help='Local asset tree, including animations/')
+    trial.add_argument('--links',type=Path,required=True,help='Project scene map or {} if no external bindings')
+    trial.add_argument('--profile',choices=sorted(PROFILES),default='esp32S3_16MiB')
     args=cli.parse_args()
     if args.task=='ui':
         data=transfer(args.source,args.target,args.page,args.copy)
     elif args.task=='flash-map':
         print(compare(args.old,args.new))
         raise SystemExit(0)
+    elif args.task=='rehearse':
+        data=rehearse(args.backup,args.resources,args.links,args.profile)
     elif args.task=='verify':
         data=verify(args.folder,args.profile)
     else:
         data=restore(args.image,args.backup)
     print(json.dumps(data,indent=2,ensure_ascii=False))
+    if args.task=='rehearse' and not data['ready']:
+        raise SystemExit(2)

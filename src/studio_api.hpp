@@ -1,8 +1,11 @@
 #pragma once
 // Included once in http_api.cpp to reuse the normal event queue.
 #include "studio_frame.hpp"
+#include "row_clip.hpp"
+#include <LittleFS.h>
 #include "gear_logic.hpp"
 #include "studio_logic.hpp"
+#include "settings_journal.hpp"
 #include "light_show.hpp"
 #include "remote_rgb.hpp"
 #include <Preferences.h>
@@ -19,6 +22,17 @@ static unsigned paintW=0,paintH=0;
 static unsigned frames=0,scrollWidth=0,periodMs=0;
 static uint32_t loopStart=0;
 static unsigned loopMax=255;
+// Only the main loop / command handler access the file under scheduleMutex.
+// The render task sees a complete RGB surface swapped under imageMutex.
+static File clipFile;
+static RowClip clip;
+static unsigned clipIndex=0;
+static bool clipError=false;
+static std::unique_ptr<uint8_t[]> nextClip;
+static void closeClip(){
+  if(clip.frames)clipFile.close();
+  clip={};nextClip.reset();
+}
 static uint8_t ink[3];
 static std::unique_ptr<uint8_t[]> previous;
 static uint32_t blendStart=0;
@@ -45,6 +59,7 @@ static Alarm alarmConfig;
 static int lastDay=-1;
 static Calendar calendar;
 static unsigned alarmWrites=0;
+static lamp_storage::Journal<Schedule> alarmJournal;
 static bool alarmError=false;
 static uint32_t alarmRevision=1;
 static Startup startup;
@@ -71,7 +86,10 @@ static bool commitSchedule(const Alarm& a,const Calendar& c,int day){
   Schedule plan{};
   plan.revision=alarmRevision==UINT32_MAX?1:alarmRevision+1;
   plan.alarm=a;plan.policy=c;plan.day=day;
-  if(!plan.valid() || !persist("sched2",plan)){alarmError=true;return false;}
+  Preferences prefs;
+  if(!plan.valid() || !prefs.begin("fl-studio",false) || !alarmJournal.save(prefs,plan)){
+    alarmError=true;return false;
+  }
   ++alarmWrites;
   alarmRevision=plan.revision;alarmConfig=a;calendar=c;lastDay=day;alarmError=false;
   return true;
@@ -238,12 +256,12 @@ void remoteAction(Remote key){
     next.mode=6;
   }else remoteColor=change(remoteColor,key);
   next.tint={uint8_t(remoteColor>>16),uint8_t(remoteColor>>8),uint8_t(remoteColor)};
-  show=next;painted=true;
+  closeClip();show=next;painted=true;
 }
 #endif
 static void cancel(){
   std::lock_guard<std::mutex> lock(scheduleMutex);
-  pendingStartup=false;count=indexNext=0;rising=false;painted=live=false;
+  closeClip();pendingStartup=false;count=indexNext=0;rising=false;painted=live=false;
 }
 static void level(unsigned pct){
   post_cmd(evt::lamp_t::brightness,int((myLamp.getBrightnessScale()*pct+99)/100));
@@ -256,6 +274,18 @@ static void tick(){
   std::unique_lock<std::mutex> lock(scheduleMutex,std::try_to_lock);
   if(!lock.owns_lock())return;
   if(painted && (!myLamp.getPwr() || (live && now-liveAt>3000)))painted=live=false;
+  if(clip.frames){
+    const unsigned frame=uint32_t(now-loopStart)/periodMs%clip.frames;
+    if(!painted)closeClip();
+    else if(frame!=clipIndex){
+      if(!clip.decode(clipFile,frame,nextClip.get(),paintW*paintH*3,paintW,paintH,loopMax)){
+        closeClip();clipError=true;painted=false;
+      }else{
+        std::lock_guard<std::mutex> image(imageMutex);
+        painting.swap(nextClip);clipIndex=frame;
+      }
+    }
+  }
   if(painted && show.finished(now)){
     painted=false;
     if(show.mode==8)post_cmd(evt::lamp_t::pwroff);
@@ -288,7 +318,7 @@ static void tick(){
     retry=false;
     const unsigned late=(minute-alarmConfig.minute)*60000u+t.tm_sec*1000u;
     riseStart=now-std::min(late,alarmConfig.duration*60000u);
-    rising=true;count=indexNext=0;painted=live=false;
+    closeClip();rising=true;count=indexNext=0;painted=live=false;
     lastLevel=alarmConfig.brightness(now-riseStart);
     post_cmd(evt::lamp_t::demo,uint32_t(0));
     post_cmd(evt::lamp_t::effSwitchTo,uint32_t(effect_t::dawn));
@@ -326,8 +356,9 @@ static void status(JsonObject o){
   o["position"]=indexNext;o["rising"]=rising;o["clockOk"]=time(nullptr)>1600000000;
   o["pocket"]=1;
   bool looping=painted&&!show.mode&&!segmented&&frames;
-  o["loopFrames"]=looping?frames:0;
-  o["source"]=looping?(scrollWidth?"ticker":"reel"):rising?"dawn":count?"playlist":live?"live":painted?"studio":"effect";
+  o["loopFrames"]=clip.frames?clip.frames:looping?frames:0;
+  o["clipError"]=clipError;
+  o["source"]=clip.frames?"clip":looping?(scrollWidth?"ticker":"reel"):rising?"dawn":count?"playlist":live?"live":painted?"studio":"effect";
   o["alarmWrites"]=alarmWrites;o["alarmError"]=alarmError;
   auto pinned=o["catalogPins"].to<JsonArray>();
   for(unsigned i=0;i<collection.size;i++)pinned.add(collection.ids[i]);
@@ -419,7 +450,7 @@ static void command(AsyncWebServerRequest *r,JsonVariant &json){
       next[i].mode=v["mode"].as<uint8_t>();next[i].speed=v["speed"].as<uint8_t>();
     }
     std::lock_guard<std::mutex> schedule(scheduleMutex);
-    count=indexNext=0;rising=live=false;
+    closeClip();count=indexNext=0;rising=live=false;
     std::lock_guard<std::mutex> lock(imageMutex);
     show.mode=0;
     std::copy_n(next,2,zones);segmented=true;painted=true;
@@ -428,6 +459,7 @@ static void command(AsyncWebServerRequest *r,JsonVariant &json){
     if(live)painted=live=false;
   }else if(!strcmp(op,"endLoop")){
     std::lock_guard<std::mutex> lock(scheduleMutex);
+    if(clip.frames){closeClip();painted=false;}
     if(frames && !segmented && !show.mode)painted=false;
   }else if(!strcmp(op,"endShow")){
     std::lock_guard<std::mutex> lock(scheduleMutex);
@@ -458,8 +490,35 @@ static void command(AsyncWebServerRequest *r,JsonVariant &json){
 #ifdef FIRELAMP_PRO
     if(next.mode==7)remoteColor=(c[0]<<16)|(c[1]<<8)|c[2];
 #endif
-    show=next;show.start=millis();live=false;segmented=false;
+    closeClip();show=next;show.start=millis();live=false;segmented=false;
     painting.swap(image);paintW=w;paintH=h;painted=true;
+  }else if(!strcmp(op,"clip")){
+    const auto name=json["file"].as<JsonString>();
+    const unsigned bytes=clipFormat(name.c_str(),name.size());
+    if(!bytes||!json["ms"].is<uint16_t>()||json["ms"]<250||json["ms"]>60000||
+       (!json["peak"].isNull()&&!json["peak"].is<uint8_t>()))return error();
+    const uint8_t peak=json["peak"]|255u;
+    char path[110];
+    snprintf(path,sizeof path,"/animations/%s",name.c_str());
+    File file=LittleFS.open(path,"r");
+    if(!file)return r->send(404);
+    RowClip incoming;
+    if(!incoming.open(file,bytes))return error();
+    const unsigned w=std::min(side,incoming.width),h=std::min(side,incoming.height);
+    const unsigned size=w*h*3;
+    std::unique_ptr<uint8_t[]> first(new(std::nothrow) uint8_t[size]),second;
+    if(incoming.frames>1)second.reset(new(std::nothrow) uint8_t[size]);
+    if(!first||(incoming.frames>1&&!second))return r->send(503);
+    if(!incoming.decode(file,0,first.get(),size,w,h,peak))return error();
+    std::lock_guard<std::mutex> schedule(scheduleMutex);
+    if(rising||count||!myLamp.getPwr())return r->send(409);
+    closeClip();
+    std::lock_guard<std::mutex> lock(imageMutex);
+    clip=incoming;clipFile=file;clipIndex=0;clipError=false;
+    previous.reset();blendMs=0;painting.swap(first);nextClip.swap(second);
+    frames=0;paintW=w;paintH=h;loopMax=peak;
+    periodMs=json["ms"];loopStart=millis();
+    live=segmented=false;show.mode=0;painted=true;
   }else if(!strcmp(op,"reel")||!strcmp(op,"ticker")){
     const bool scroll=!strcmp(op,"ticker");
     for(auto k:{"w","h","ms","n"})if(!json[k].is<uint16_t>())return error();
@@ -478,7 +537,7 @@ static void command(AsyncWebServerRequest *r,JsonVariant &json){
     std::lock_guard<std::mutex> schedule(scheduleMutex);
     if(rising||count||!myLamp.getPwr())return r->send(409);
     std::lock_guard<std::mutex> lock(imageMutex);
-    previous.reset();blendMs=0;painting.swap(buf);paintW=w;paintH=h;
+    closeClip();previous.reset();blendMs=0;painting.swap(buf);paintW=w;paintH=h;
     loopMax=json["peak"]|255u;
     frames=scroll?1:n;scrollWidth=scroll?n:0;periodMs=ms;loopStart=millis();
     std::copy_n(color,3,ink);
@@ -499,7 +558,7 @@ static void command(AsyncWebServerRequest *r,JsonVariant &json){
     if(personal && (shared||!stream))return r->send(403);
     const bool blend=stream && live && painted && !personal && !livePersonal;
     if(stream && (rising||count||!myLamp.getPwr()))return r->send(409);
-    livePersonal=stream && personal;
+    closeClip();livePersonal=stream && personal;
     live=stream;liveAt=millis();
     count=indexNext=0;rising=false;
     std::lock_guard<std::mutex> lock(imageMutex);
@@ -522,7 +581,7 @@ static void command(AsyncWebServerRequest *r,JsonVariant &json){
       plan[n++]={v["id"].as<unsigned>(),v["sec"].as<uint16_t>(),v["bri"].as<uint8_t>()};
     }
     std::lock_guard<std::mutex> lock(scheduleMutex);
-    std::copy_n(plan,n,steps);count=n;indexNext=0;rising=false;painted=live=false;
+    closeClip();std::copy_n(plan,n,steps);count=n;indexNext=0;rising=false;painted=live=false;
   }else if(!strcmp(op,"calendar")||!strcmp(op,"alarm")||!strcmp(op,"schedule")){
     const bool both=!strcmp(op,"schedule");
     std::lock_guard<std::mutex> lock(scheduleMutex);
@@ -575,7 +634,8 @@ static void loadStudio(){
   Preferences store;
   if(!store.begin("fl-studio",true))return;
   Schedule loaded;
-  if(store.getBytes("sched2",&loaded,sizeof(loaded))==sizeof(loaded)&&loaded.valid()){
+  if(alarmJournal.load(store,loaded,[](const Schedule &s){return s.valid();}) ||
+     (store.getBytes("sched2",&loaded,sizeof(loaded))==sizeof(loaded)&&loaded.valid())){
     alarmConfig=loaded.alarm;calendar=loaded.policy;lastDay=loaded.day;alarmRevision=loaded.revision;
   }else{
     Alarm a;

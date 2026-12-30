@@ -447,7 +447,8 @@ const SetupTools=(()=>{
  }
  function connect(p){
   return '<label>Первая команда включения с пульта<select id="tryLimit">'+[0,5,10,15,25].map(n=>'<option value="'+n+'" '+(p?.firstLimit===n?'selected':'')+'>'+(n?'Установить '+n+'%':'Оставить яркость лампы')+'</option>').join('')+'</select></label><small>Для вечерней пробы можно установить низкую яркость. До первого включения с пульта ползунок учитывает этот предел. Другие приложения и автоматика его не применяют.</small>'+
-   ('BarcodeDetector' in window?'<label>QR с локальным IP<input type="file" id="labelQR" accept="image/png,image/jpeg"></label>':'')+
+   '<label>Считать QR наклейки<input type="file" id="labelQR" accept="image/png,image/jpeg"></label>'+
+   '<small>Фото останется на телефоне. Сверьте адрес и нажмите «Проверить лампу».</small>'+
    '<div id="connectSteps" role="status"></div><div id="clockCheck"></div>';
  }
  function bindForm(){
@@ -456,35 +457,91 @@ const SetupTools=(()=>{
   brand.onchange=()=>nodes.innerHTML=routers[brand.value].map((t,i)=>'<div class="move">'+icon(['wifi','projects','info'][i])+'<strong>'+ (i+1)+' · '+t+'</strong></div>').join('');
   brand.onchange();
   const qr=$('#labelQR');
+  let revision=0;
   if(qr)qr.onchange=async()=>{
-   const image=qr.files[0];if(!image)return;
+   const image=qr.files[0],ip=$('#ip'),old=ip.value,turn=++revision;
+   if(!image)return;
    let bitmap;
    try{
-    if(image.size>8000000)throw Error();
+    if(image.size>8000000||!['image/png','image/jpeg'].includes(image.type))throw Error();
     bitmap=await createImageBitmap(image);
-    const codes=await new BarcodeDetector({formats:['qr_code']}).detect(bitmap);
-    if(!qr.isConnected)return;
-    const raw=codes.length===1?codes[0].rawValue.trim():'';
+    const raw=(await readLabel(bitmap)).trim();
+    if(!qr.isConnected||turn!==revision||ip.value!==old)return;
     if(!/^(https?:\/\/)?[0-9.]+(:\d+)?\/?$/.test(raw))throw Error();
-    const ip=$('#ip'),old=ip.value;
     ip.value=raw;
-    if(!localAddress()){ip.value=old;return}
-    ip.dispatchEvent(new Event('input',{bubbles:true}));toast('Адрес считан. Сверьте его перед подключением');
-   }catch{if(qr.isConnected)toast('Выберите снимок одного QR с локальным IP или введите адрес вручную')}
-   finally{bitmap?.close()}
+    if(!localAddress()){ip.value=old;throw Error()}
+    ip.dispatchEvent(new Event('input',{bubbles:true}));
+    toast('Адрес считан. Сверьте его перед подключением');
+   }catch{
+    if(qr.isConnected&&turn===revision)toast('Нужен один читаемый QR с локальным IP. Попробуйте другое фото или введите адрес.');
+   }finally{
+    bitmap?.close();
+    if(turn===revision)qr.value='';
+   }
   };
  }
- function progress(step){
+ async function readLabel(image){
+  let native=[];
+  if(typeof BarcodeDetector==='function'){
+   try{native=await new BarcodeDetector({formats:['qr_code']}).detect(image)}catch{}
+   if(native.length>1)throw Error();
+   if(native.length===1)return native[0].rawValue;
+  }
+  // Keep memory bounded on mobile. jsQR finds only one symbol per pass.
+  // Mask that region and scan again so two labels never select a random IP.
+  const canvas=document.createElement('canvas'),k=Math.min(1,1440/Math.max(image.width,image.height));
+  const w=canvas.width=Math.round(image.width*k),h=canvas.height=Math.round(image.height*k);
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});
+  ctx.fillStyle='white';ctx.fillRect(0,0,w,h);ctx.drawImage(image,0,0,w,h);
+  const decode=()=>jsQR(ctx.getImageData(0,0,w,h).data,w,h);
+  const result=decode();
+  if(!result)throw Error();
+  ctx.beginPath();
+  for(const corner of ['topLeftCorner','topRightCorner','bottomRightCorner','bottomLeftCorner']){
+   const {x,y}=result.location[corner];ctx.lineTo(x,y);
+  }
+  ctx.closePath();ctx.fill();
+  if(decode())throw Error();
+  return result.data;
+ }
+ function wifi(){
+  try{return window.Native?.wifiState?.()||'unknown'}catch{return 'unknown'}
+ }
+ function progress(step,network){
   const box=$('#connectSteps');if(!box)return;
-  if(step==='clear'){$('#clockCheck').replaceChildren();box.replaceChildren();return}
-  const lines=['Адрес проверен',step==='done'||step==='format'?'Получен ответ':'Ожидаем ответ',step==='done'?'Профиль прочитан':'Проверка профиля'];
-  box.innerHTML=lines.map((label,i)=>'<span class="'+((step==='error'&&i===1||step==='format'&&i===2)?'failed':'')+'">'+(i+1)+' · '+label+'</span>').join('')+'<small>Вход с паролем только после сохранения.</small>';
+  $('#clockCheck').replaceChildren();
+  if(step==='clear'){box.replaceChildren();return}
+  const failures={offline:0,timeout:1,error:1,login:2,denied:2,format:3};
+  const index=failures[step]??(step==='waiting'?1:4);
+  const lines=[
+   step==='offline'?'Нет подключения к Wi-Fi':network==='wifi'?'Wi-Fi подключён':'Wi-Fi · проверьте сеть телефона',
+   step==='timeout'?'Нет ответа за время ожидания':step==='error'?'Ошибка ответа лампы':step==='waiting'||index===0?'Ожидание ответа':'Ответ получен',
+   step==='login'?'Вход · требуется пароль (401)':step==='denied'?'Вход · доступ запрещён (403)':index<2?'Проверка доступа':'Профиль доступен без входа',
+   step==='format'?'Профиль не распознан':step==='done'?'Профиль прочитан':'Чтение профиля'
+  ];
+  box.innerHTML=lines.map((text,i)=>'<span class="'+(i===failures[step]?'failed':i<index?'passed':'')+'">'+(i+1)+' · '+text+'</span>').join('')+
+   '<small>Пароль проверяется только после сохранения проекта.</small>';
  }
  function clock(info){
   const box=$('#clockCheck');if(!box)return;
-  if(!Number.isInteger(info.clock_s)||info.clock_s<1600000000){box.textContent='Проверьте синхронизацию часов на лампе до настройки будильника.';return}
-  const date=new Date(),delta=Math.round((info.clock_s*1000-date.getTime())/60000);
-  box.innerHTML='<small>Телефон · '+date.toLocaleTimeString('ru-RU')+' · разница системных часов '+delta+' мин. Для проверки пояса укажите время на дисплее лампы.</small><label>Местное время лампы<input id="lampTime" type="time"></label><strong id="timeGap" role="status"></strong>';
+  if(info.clockSynced===false||!Number.isInteger(info.clock_s)||info.clock_s<1600000000){
+   box.textContent='Сначала синхронизируйте часы лампы. Проверьте время до настройки будильника.';return;
+  }
+  const epoch=info.clock_s*1000,now=new Date(),delta=Math.round((epoch-now.getTime())/60000);
+  const offset=info.utcOffsetMin;
+  if(info.clockSynced===true&&Number.isInteger(offset)&&Math.abs(offset)<=14*60){
+   // Compare UTC offsets at the same instant, including the DST transition.
+   // Comparing only wall-clock hours would lose an entire date at midnight.
+   const gap=offset+new Date(epoch).getTimezoneOffset();
+   const lamp=new Date(epoch+offset*60000).toLocaleTimeString('ru-RU',{timeZone:'UTC'});
+   const note=gap||Math.abs(delta)>2?'До настройки будильника проверьте '+[
+    gap?'часовой пояс · разница '+Math.abs(gap)+' мин':'',Math.abs(delta)>2?'часы · отклонение '+Math.abs(delta)+' мин':''
+   ].filter(Boolean).join(' и '):'Время и часовой пояс совпадают';
+   box.innerHTML='<small>Телефон · '+esc(now.toLocaleTimeString('ru-RU'))+' · лампа · '+esc(lamp)+'</small>'+
+    '<strong id="timeGap" role="status">'+note+'</strong>';
+   return;
+  }
+  box.innerHTML='<small>Телефон · '+esc(now.toLocaleTimeString('ru-RU'))+' · разница системных часов '+delta+' мин. Старая прошивка не сообщает часовой пояс. Укажите время на дисплее лампы.</small><label>Местное время лампы<input id="lampTime" type="time"></label><strong id="timeGap" role="status"></strong>';
   const el=$('#lampTime');
   el.oninput=()=>{
    if(!el.value)return;
@@ -566,6 +623,7 @@ const SetupTools=(()=>{
   }
  }
  function dirty(){
+  if(cancelTrial())return true;
   if(!tracked.length||!tracked[0].el.isConnected)return false;
   if($('#leaveWidget'))return true;
   const changes=tracked.filter(({el,old})=>(el.type==='checkbox'?el.checked:el.value)!==old);
@@ -590,16 +648,26 @@ const SetupTools=(()=>{
    '<ol>'+trail.map(label=>'<li>'+esc(label)+'</li>').join('')+'</ol>');
  }
  function check(){
-  const supported=current.widgets.filter(w=>['bri','sx','ix'].includes(w.key)&&data[w.key]!=null);
+  const supported=current.widgets.filter((w,i,items)=>['bri','sx','ix'].includes(w.key)&&data[w.key]!=null&&items.findIndex(other=>other.key===w.key)===i);
   if(!connected||!supported.length)return sheet('Проверка регуляторов','<p>Нужно подтверждённое состояние лампы и доступные регуляторы.</p>'+btn('recheck','Проверить подключение','outline'));
   sheet('Проверка регуляторов','<p>Репетиция на копии состояния без отправки команд и без изменения лампы.</p>'+
    supported.map(w=>'<label class="check"><input type="checkbox" checked data-testkey="'+w.key+'"> '+esc(w.title)+'</label>').join('')+
-   '<div id="trial" role="status"></div>'+primary('tools:trial','Начать','play'));
+   '<div id="trial" role="status"></div>'+primary('tools:trial','Репетиция без лампы','play')+
+   (current.kind==='fire'?'<div id="deviceTest"><h3>Проверка с записью</h3>'+
+    '<p>На включённой лампе каждый регулятор изменится на один шаг. После проверки или отмены пульт вернёт значения и сверит ответ. При разрыве связи восстановление может не завершиться.</p>'+
+    '<label>Лампа для проверки<select id="testDevice"><option value="">Выберите устройство</option>'+
+    '<option value="'+esc(current.id)+'">'+esc(current.name+' · '+current.base)+'</option></select></label>'+
+    '<label class="check"><input type="checkbox" id="testConsent"> Разрешаю временно изменить выбранные настройки этой лампы</label>'+
+    btn('tools:deviceTrial','Проверить на лампе','outline','',true)+'</div>':''));
+  if($('#deviceTest'))$('#deviceTest').onchange=()=>{
+   $('[data-action="tools:deviceTrial"]').disabled=!confirmedDevice();
+  };
  }
  function trial(){
   const keys=Array.from(overlay.querySelectorAll('[data-testkey]:checked'),e=>e.dataset.testkey);
   if(!keys.length)return toast('Отметьте регуляторы');
   const initial=Object.fromEntries(keys.map(k=>[k,data[k]])),copy={...initial};
+  $('#deviceTest')?.remove();
   const next=$('[data-action="tools:trial"]');
   let i=0;
   next.dataset.action='local';
@@ -613,12 +681,118 @@ const SetupTools=(()=>{
   };
   next.onclick=step;step();
  }
+ let testing=null;
+ function confirmedDevice(){
+  return current.kind==='fire'&&$('#testDevice')?.value===current.id&&$('#testConsent')?.checked;
+ }
+ function cancelTrial(){
+  if(!testing)return false;
+  testing.cancel=true;
+  const cancel=$('[data-action="tools:cancelTrial"]');
+  if(cancel){cancel.disabled=true;cancel.textContent='Возвращаем настройки…'}
+  return true;
+ }
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelTrial()});
+ async function deviceTrial(){
+  if(testing||!confirmedDevice())return;
+  if(busy||calls.size||Routines.hasCapture())return toast('Дождитесь ответа лампы и завершите запись сценария');
+  const keys=Array.from(overlay.querySelectorAll('[data-testkey]:checked'),el=>el.dataset.testkey);
+  if(!keys.length)return toast('Отметьте регуляторы');
+  const p=current,base=p.base,job=testing={cancel:false},pending=[];
+  sheet('Проверка регуляторов','<p>'+esc(p.name)+'</p><div id="deviceTestLog" role="status"></div>'+
+   btn('tools:cancelTrial','Отменить и восстановить','outline'));
+  const log=$('#deviceTestLog');
+  const note=text=>{
+   const line=document.createElement('p');line.textContent=text;log.append(line);
+  };
+  busy=true;clearTimeout(timerId);
+  let state,error='',lost=false;
+  const observe=async()=>{
+   if(!db.projects.includes(p)||p.base!==base)throw Error('Проект изменился');
+   state=await Device.read(p,request);
+   if(current===p){data=state;connected=true}
+   lost=false;
+  };
+  const guard=()=>{
+   if(job.cancel||!log.isConnected||document.hidden||current!==p)throw Error('Проверка отменена');
+   if(!state.on)throw Error('Сначала включите лампу');
+  };
+  const matches=(change,value)=>change.compatible()&&(
+   change.key==='bri'?Device.sameBrightness(p,value,state.bri):state[change.key]===value);
+  const write=async(change,amount)=>{
+   await Device.write(p,change.key,amount,request);
+   await new Promise(resolve=>setTimeout(resolve,280));
+   await observe();
+   if(!matches(change,amount))throw Error('Лампа не подтвердила значение');
+  };
+  const failed=[];
+  try{
+   note('Читаем начальные значения');
+   await observe();guard();
+   const changes=keys.map(key=>Device.trialStep(p,key,state));
+   for(const change of changes){
+    guard();
+    if(!matches(change,change.before))throw Error('Параметры лампы изменились');
+    note(library[change.key][0]+' · '+change.before+' → '+change.step);
+    // Even a failed request may have reached the lamp. Re-read it in finally.
+    pending.push(change);
+    await write(change,change.step);
+    guard();
+    note('Изменение подтверждено');
+   }
+  }catch(e){
+   error=job.cancel?'Проверка отменена':'Проверка остановлена. '+e.message;
+  }finally{
+   for(const change of pending.reverse()){
+    try{
+     lost=true;await observe();
+     if(matches(change,change.before))continue;
+     // Respect another controller's change. Never switch power, effects or
+     // devices just to undo a diagnostic action.
+     if(!state.on||!matches(change,change.step))throw Error();
+     await write(change,change.before);
+    }catch{
+     failed.push(library[change.key][0]+' · '+change.before);
+    }
+   }
+   const result=document.createElement('p');result.id='deviceTestResult';result.setAttribute('role','status');
+   result.textContent=[error,failed.length?'Возврат не подтверждён. Проверьте вручную · '+failed.join(', '):
+    pending.length?'Начальные значения восстановлены и проверены.':'Команды не отправлялись.'].filter(Boolean).join(' ');
+   if(failed.length)result.className='alert';
+   if(log.isConnected){log.after(result);$('[data-action="tools:cancelTrial"]')?.remove();result.scrollIntoView({block:'nearest'})}
+   else toast(result.textContent);
+   testing=null;
+   if(current===p){
+    busy=false;
+    if(lost||!state)connected=false;
+    if(page==='home')render();
+    schedule();
+   }
+  }
+ }
  function version(){
-  const info=Device.profile(current),pro=info.studio===1;
-  const intro=current.kind==='legacy'?'Пульт Legacy. Используйте «Добавить виджет» и номер виртуального канала.':current.kind==='demo'?'Пробный пульт работает без подключения.':!info.profile?'Для подбора инструкции подключитесь к лампе.':
-   pro?'В этой сборке есть Studio. Откройте «Пиксельный экран» для рисунков и анимации.':'На обычной панели откройте выбор эффекта и ползунок яркости. Расширенный редактор на контроллере не обнаружен.';
-  sheet('Руководство для моей версии','<p>Remote 1.8 · '+esc(info.profile||pretty(current))+' · '+esc(info.fw||'версия прошивки неизвестна')+'</p><p>'+intro+'</p>'+
-   (pro?btn('pocket','Открыть пиксельный экран','outline'):'')+btn('helpIndex','К справке','link'));
+  const remoteVersion=window.Native?.appVersion?.()??'1.9';
+  const info=Device.profile(current),panel=info.uiInstalled;
+  const platform={'FireLamp Pro':'s3','FireLamp S3':'s3','FireLamp ESP32':'esp32','FireLamp Lite':'lite'}[info.profile];
+  const supported=remoteVersion==='1.9'&&[11,12].includes(panel)&&
+   (info.uiExpected===undefined||info.uiExpected===panel)&&['s3','esp32','lite'].includes(platform);
+  const badges=['Remote '+remoteVersion,info.profile||pretty(current),Number.isInteger(panel)?'Панель '+panel:'Версия панели неизвестна',info.fw];
+  let text,action='';
+  if(current.kind==='legacy')text='Пульт Legacy. Используйте «Добавить виджет» и номер виртуального канала.';
+  else if(current.kind==='demo')text='Демопульт работает без подключения. Выберите лампу и обновите состояние для подбора руководства.';
+  else if(!supported)text='Общая справка. Сверьте модель платы и совместимость версий прошивки и панели. Проверьте Wi-Fi и обновите состояние лампы, прежде чем менять настройки.';
+  else{
+   text=panel===11?'Панель 11. В браузере откройте адрес лампы, затем «Эффекты». Выберите рисунок и отрегулируйте яркость.':
+    'Панель 12. В браузере откройте адрес лампы и /pro.html. В разделе «Первый запуск» выберите «Проверка», затем откройте «Эффекты».';
+   text+=' '+({
+    s3:'ESP32-S3. Выберите схему N16R8 и сверьте назначение контактов перед подключением модулей.',
+    esp32:'Обычная ESP32. Используйте схемы ESP32 WROOM. Проверьте доступность выбранного GPIO.',
+    lite:'Lite. Начните с питания и яркости. В облегчённом профиле часть модулей отсутствует.'
+   })[platform];
+   if(platform==='s3'&&info.studio===1)action=btn('pocket','Открыть пиксельный экран','outline');
+  }
+  sheet('Руководство для моей версии','<small>'+badges.filter(Boolean).map(esc).join(' · ')+'</small><p>'+text+'</p>'+
+   action+btn('helpIndex','К справке','link'));
  }
  let hold;
  document.addEventListener('pointerdown',e=>{
@@ -658,10 +832,12 @@ const SetupTools=(()=>{
    case 'erase':recording=false;trail=[];path();break;
    case 'check':check();break;
    case 'trial':trial();break;
+   case 'deviceTrial':return deviceTrial();
+   case 'cancelTrial':cancelTrial();break;
    case 'version':version();break;
   }
  }
- return {visit,log,act,limits,kit,router,connect,bindForm,progress,clock,trackWidget,dirty,isOpen};
+ return {visit,log,act,limits,kit,router,connect,bindForm,wifi,progress,clock,trackWidget,dirty,isOpen};
 })();
 
 // Launcher payloads are only suggestions. A received intent never sends a lamp command.

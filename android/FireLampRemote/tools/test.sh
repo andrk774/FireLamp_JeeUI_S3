@@ -22,6 +22,9 @@ node tests/personas.cjs
 if [ -f ../../extra/family/panel.js ]; then python3 -B tools/household.py --check; fi
 node tests/transfer.cjs
 node tests/setup.cjs
+node tests/advanced_setup.cjs
+node tests/remote_controls.cjs
+node tests/remote_photo.cjs
 node tests/groups.cjs
 node tests/radio_sound.cjs
 python3 -B tests/radio_vote_test.py

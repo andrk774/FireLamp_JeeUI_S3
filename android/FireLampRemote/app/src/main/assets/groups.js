@@ -190,8 +190,7 @@ const Groups=(()=>{
    case 'sleep':key='sleep';value=amount;break;
    case 'on':case 'off':
     key='on';value=op==='on';
-    if(value&&aboveCap)return {...row,note:'Сначала снизьте яркость до предела'};
-    if(value&&Device.firstLevel(p,limit)===0)return {...row,note:'Предел ниже первого шага яркости лампы'};
+    if(value&&Device.firstLevel(p,limit,s.bri)===0)return {...row,note:'Яркость или предел ниже первого шага лампы'};
     break;
    case 'color':
     if(!('color' in s)||!s.on||aboveCap)return {...row,note:'Нужны Studio, питание и допустимая яркость'};
@@ -214,7 +213,7 @@ const Groups=(()=>{
   if(!r.key)return 'Пропуск · '+r.note;
   if(r.key==='bri')return 'Яркость · '+pct(r.state.bri)+'% → '+pct(r.value)+'%';
   if(r.key==='on'){
-   const level=Device.firstLevel(r.p,limit);
+   const level=Device.firstLevel(r.p,limit,r.state.bri);
    return !r.value?'Выключить свет':level===undefined?'Включить свет':'Включить свет · '+pct(level)+'%';
   }
   if(r.key==='sleep')return 'Таймер · '+r.value+' мин';
@@ -255,7 +254,7 @@ const Groups=(()=>{
    const entry=record(p,r.key);
    let accepted=false;
    try{
-    const firstLevel=await Device.write(p,r.key,r.value,request,limit);accepted=true;
+    const firstLevel=await Device.write(p,r.key,r.value,request,limit,r.state.bri);accepted=true;
     await new Promise(resolve=>setTimeout(resolve,260));
     const s=await Device.read(p,request);
     r.ok=confirmed(p,r.key,r.value,s,firstLevel);r.report=r.ok?'Подтверждено':'Значение отличается';

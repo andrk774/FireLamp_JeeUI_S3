@@ -103,16 +103,46 @@ with patch.object(fleet, 'request', side_effect=request), \
         sent.clear()
         pair.Pair(a, b, root).rollout(b'bin', 'new')
         assert not sent and transfer.call_count == 2
+    # A failed first promotion must be recoverable too, including a process
+    # exit after the command and a dropped OFF acknowledged with HTTP 200.
+    for interrupted in (False, True):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            state = {a:base.copy(), b:dict(base,pwr=False,brtpct=10)}
+            sent, ignore = [], False
+            def partial(host,path,**kwargs):
+                if host == b and path.startswith('/cmd?effect='):
+                    state[b]['pwr'] = True
+                    if interrupted:
+                        raise SystemExit('simulated restart')
+                    return
+                if host == b and path == '/cmd?off':
+                    return
+                return request(host,path,**kwargs)
+            with patch.object(fleet, 'request',side_effect=partial):
+                try:
+                    pair.Pair(a,b,root).move(b)
+                except (SystemExit, RuntimeError):
+                    pass
+                else:
+                    raise AssertionError('accepted a partially applied scene')
+            resumed=pair.Pair(a,b,root)
+            assert state[b]['pwr'] and resumed.active==a and resumed.pending_off
+            resumed.move(a)
+            assert not state[b]['pwr'] and not pair.Pair(a,b,root).pending_off
+            assert sent==[(b,'/cmd?off')] and transfer.call_count==2
     for trouble in ({'stream': True}, {'pwr': True}, {'syncActive': True},
                     {'width': 8}, {'uptime_s': 4}, {'uiMatch': False}, {}):
         with TemporaryDirectory() as folder:
             ignore = not trouble
             state = {a: base.copy(), b: {**base, 'pwr': False, **trouble}}
+            sent.clear()
             service = pair.Pair(a, b, Path(folder))
             expect_failure(lambda: service.rollout(b'bin', 'new'))
             assert service.active == a and transfer.call_count == 2
             if ignore:
-                assert sent[-1] == (b, '/cmd?off')
+                assert not state[b]['pwr'] and not service.pending_off
+                assert len(sent)==1 and sent[0][1].startswith('/cmd?effect=')
     with TemporaryDirectory() as folder:
         path = Path(folder) / 'minutes.json'
         path.write_text(json.dumps({a: 'broken timestamp'}))

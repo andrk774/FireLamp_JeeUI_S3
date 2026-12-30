@@ -118,7 +118,7 @@ void labPoll(){
 static void fill_state(JsonObject o){
   o["profile"] = lamp_profile;
   health::uiStatus(o);
-  o["clock_s"]=time(nullptr);
+  health::clockStatus(o);
 #ifdef LAMP_FEATURE_PWRLIMIT
   o["current_limited"]=display.currentLimited();
 #endif

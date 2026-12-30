@@ -68,7 +68,8 @@
         }
       }
     }
-    profiles.set(p, Object.fromEntries(['profile','fw','studio','clock_s','mic','width','height','bright','brtscale','engine_bri','current_limited'].map(k=>[k,native[k]])));
+    profiles.set(p, Object.fromEntries(['profile','fw','studio','clock_s','clockSynced','utcOffsetMin','uiInstalled','uiExpected',
+      'mic','width','height','bright','brtscale','engine_bri','current_limited'].map(k=>[k,native[k]])));
     controls.set(p, cache);
     return state;
   }
@@ -88,11 +89,17 @@
     const n = scale(p);
     return sent === received || Math.round(Math.round(sent*n/255)*255/n) === received;
   }
-  function firstLevel(p, limit=100) {
+  function firstLevel(p, limit=100, preview) {
     if (integer(p.firstLimit,100) && p.firstLimit > 0) return ceiling(p, Math.min(limit,p.firstLimit));
+    // A group switch-on must not inherit a different controller's brightness
+    // set between review and send. Never increase the previewed brightness.
+    if (preview !== undefined) {
+      check(integer(preview,255), 'Проверьте яркость группы');
+      return Math.min(preview,ceiling(p,limit));
+    }
   }
 
-  async function writeFire(p, send, key, value, limit) {
+  async function writeFire(p, send, key, value, limit, preview) {
     const cached = controls.get(p);
     const meta = cached && cached.base === p.base && cached.id === p.id ? cached : null;
     const command = {v:false};
@@ -102,7 +109,7 @@
         check(typeof value === 'boolean' || integer(value, 1), invalid);
         command.on = Boolean(value);
         if (command.on) {
-          const level = firstLevel(p,limit);
+          const level = firstLevel(p,limit,preview);
           check(level !== 0, 'Предел ниже первого шага яркости лампы');
           if (level !== undefined) command.bri = level;
         }
@@ -226,9 +233,9 @@
     const send = transport(p, request);
     return p.kind === 'fire' ? readFire(p, send) : readLegacy(p, send);
   }
-  async function write(p, key, value, request, limit) {
+  async function write(p, key, value, request, limit, preview) {
     const send = transport(p, request);
-    return p.kind === 'fire' ? writeFire(p, send, key, value, limit) : writeLegacy(p, send, key, value);
+    return p.kind === 'fire' ? writeFire(p, send, key, value, limit, preview) : writeLegacy(p, send, key, value);
   }
   async function effects(p, request) {
     if (p.kind === 'legacy') return [];
@@ -251,5 +258,25 @@
     }
     return {count:info.leds.count, realtime};
   }
-  root.Device = Object.freeze({read, effects, write, tvInfo, ceiling, sameBrightness, firstLevel, profile:p=>profiles.get(p)||{}});
+  // Only try values that round-trip through the phone's 0..255 scale.
+  // One native step is enough to tell a real write from a successful HTTP echo.
+  function trialStep(p,key,state) {
+    const cached=controls.get(p),bri=key==='bri',c=cached?.[key];
+    check(bri||(['sx','ix'].includes(key)&&c),'Регулятор недоступен');
+    const span=bri?scale(p):c.max-c.min;
+    const before=state[key],raw=bri?Math.round(before*span/255):c.value-c.min;
+    const next=raw>0?raw-1:raw+1;
+    const step=Math.round(next*255/span);
+    check(integer(before,255)&&integer(step,255)&&before!==step&&(!bri||next>0)&&
+      Math.round(before*span/255)===raw&&Math.round(step*span/255)===next,
+      'Нет безопасного шага. Измените исходное значение или снимите отметку.');
+    // A new effect can reuse the same slider name with different bounds.
+    const compatible=()=>{
+      if(bri)return scale(p)===span;
+      const meta=controls.get(p),actual=meta?.[key];
+      return actual&&meta.effect===cached.effect&&actual.id===c.id&&actual.min===c.min&&actual.max===c.max;
+    };
+    return {key,before,step,compatible};
+  }
+  root.Device = Object.freeze({read, effects, write, tvInfo, ceiling, sameBrightness, firstLevel, trialStep, profile:p=>profiles.get(p)||{}});
 })(typeof window === 'undefined' ? globalThis : window);

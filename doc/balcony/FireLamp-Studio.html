@@ -34,7 +34,16 @@ section{min-width:0;overflow-wrap:anywhere}
 button#transmit[aria-pressed="true"]{background:#ffb973;color:#0b121c}
 button#save{background:var(--mint);color:#0c2220}
 nav,.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:10px 0}
-#issue{color:#ffb973}
+#issue,#eventError{color:#ffb973}
+#eventPanel{border:1px solid var(--edge);background:#142938;border-radius:12px;padding:0 12px}
+#eventPanel summary{font-size:15px;font-weight:650;padding:12px 0}
+#eventPanel p{font-size:14px}
+#eventPanel p:empty{display:none}
+#eventPanel .row{justify-content:flex-start}
+#eventPanel small{display:block}
+#eventRun{background:var(--mint);color:#0b121c}
+#eventNote{font-variant-numeric:tabular-nums;color:var(--fg)}
+#eventPanel:focus-within{border-color:var(--mint)}
 summary{cursor:pointer;color:var(--mint)}
 details{margin:14px 0}
 #issue:empty{margin:0}
@@ -70,6 +79,19 @@ code{display:block;overflow-wrap:anywhere;background:#0f1925;border-radius:10px;
   <label for="project">Проект</label>
   <select id="project"></select>
   <p id="assembly"></p>
+  <details id="eventPanel" hidden>
+    <summary>Проверить сигналы без платы</summary>
+    <label for="eventLog" id="eventHint"></label>
+    <textarea id="eventLog" rows="6" maxlength="16000" spellcheck="false" aria-describedby="eventFormat"></textarea>
+    <small id="eventFormat">В каждой строке укажите время в мс и сигнал через пробел. До 256 строк. Расчёт выполняется на этом устройстве.</small>
+    <div class="row">
+      <button id="eventRun">Применить все</button>
+      <button id="eventStep">По шагам</button>
+      <button id="eventReset">Пример</button>
+    </div>
+    <p role="status" id="eventNote"></p>
+    <p role="alert" id="eventError"></p>
+  </details>
   <label for="args" id="hint"></label>
   <textarea id="args" rows="3" maxlength="12000" spellcheck="false"></textarea>
   <div class="row"><button id="sample">Вернуть пример</button><button id="update">Пересчитать</button></div>
@@ -117,6 +139,1831 @@ code{display:block;overflow-wrap:anywhere;background:#0f1925;border-radius:10px;
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
+// BEGIN STUDIO EVENTS
+// Standalone replay engine. A model translates a deterministic input log to normal Studio parameters.
+(()=>{
+"use strict";
+const models=new Map();
+function need(ok,msg="Проверьте значения сигнала и порядок событий."){
+  if(!ok)throw new Error(msg);
+}
+function num(s,min=-Number.MAX_VALUE,max=Number.MAX_VALUE){
+  need(/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(String(s))&&Number.isFinite(+s)&&+s>=min&&+s<=max,
+    "Значение вне диапазона или неверный формат числа.");
+  return +s;
+}
+function int(s,min=Number.MIN_SAFE_INTEGER,max=Number.MAX_SAFE_INTEGER){
+  const n=num(s,min,max);
+  need(Number.isSafeInteger(n),"Нужно целое число.");
+  return n;
+}
+const clamp=(n,min,max)=>Math.max(min,Math.min(n,max));
+function define(id,model){
+  need(Number.isInteger(id)&&!models.has(id)&&model.hint&&model.example&&typeof model.run==="function"
+    && Array.isArray(model.checks)&&model.checks.length>=2,"Проверьте описание сценария №"+id);
+  models.set(id,Object.freeze(model));
+}
+function parse(log){
+  need(typeof log==="string"&&log.length<=16000,"Журнал слишком длинный.");
+  const lines=log.split(/\r\n?|\n/);
+  const events=[];
+  lines.forEach((line,i)=>{
+    if(!line.trim())return;
+    const parts=/^(\d+)\s+(.+)$/u.exec(line.trim());
+    need(parts,"Строка "+(i+1)+". Сначала укажите время в мс, затем сигнал.");
+    const t=int(parts[1],0,1e13);
+    need(!events.length||events[events.length-1].t<=t,"Время уменьшилось в строке "+(i+1)+".");
+    events.push({t,a:parts[2].split(/\s+/u),text:parts[2]});
+  });
+  need(events.length&&events.length<=256,"Введите от 1 до 256 событий.");
+  return events;
+}
+function evaluate(id,log,count){
+  const m=models.get(id),events=parse(log);
+  need(m,"Для этого проекта нет сценария.");
+  const n=count===undefined?events.length:int(count,1,events.length);
+  const t=events[n-1].t;
+  const result=m.run(events.slice(0,n));
+  need(typeof result?.raw==="string"&&result.raw.trim()&&typeof result.note==="string"&&result.note.trim(),
+    "Недостаточно данных для результата.");
+  return {...result,count:n,total:events.length,t};
+}
+(()=>{
+const off='пусто';
+const fields=(a,n)=>need(a.length===n,'Неверное количество значений.');
+const bit=s=>int(s,0,1);
+const last=list=>list[list.length-1];
+const tick=a=>a.length===1&&a[0]==='ждать';
+const result=(raw,note)=>({raw:String(raw),note});
+const trace=list=>list.slice(-5).join(' · ');
+function date(s){
+ const ms=Date.parse(s+'T00:00:00Z');
+ need(/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(ms)&&new Date(ms).toISOString().slice(0,10)===s,'Проверьте дату.');
+ return ms;
+}
+function register(id,hint,example,run,checks){define(id,{hint,example,run,checks})}
+
+register(5,'Угол колбы 0–180°. Горизонталь 90°, зоны срабатывания до 65° и от 115°. Одна песчинка за 200 мс.',
+ '0 0\n100 116\n130 114\n150 117\n3200 179\n12900 180',events=>{
+ let orientation,cycles=0,top=64,anchor=events[0].t;
+ for(const {a,t} of events){
+  fields(a,1);
+  const angle=num(a[0],0,180);
+  if(cycles){
+   const moved=Math.floor((t-anchor)/200);
+   top=clamp(top+(orientation?-moved:moved),0,64);anchor+=200*moved;
+  }
+  const next=angle>=115?1:angle<=65?0:orientation;
+  if(next===undefined||next===orientation)continue;
+  if(orientation===undefined)top=next?0:64;
+  else cycles++;
+  orientation=next;anchor=t;
+ }
+ // Chamber A is the bottom matrix. Seek to the exact grain count
+ // even on a partial turn back, without changing the exported movie format.
+ const moved=orientation?64-top:top;
+ return {...result(orientation??0,'Переворотов '+cycles+'. В камерах '+top+' + '+(64-top)+' = 64 песчинки.'),
+   frame:Math.ceil(moved*127/64)};
+},[['0 0\n10 115\n20 114\n210 116',r=>r.raw==='1'&&r.note.includes('Переворотов 1')&&r.note.includes('63 + 1')],
+ ['0 180\n100 0\n12900 0',r=>r.raw==='0'&&r.note.includes('64 + 0')],['0 181',null]]);
+
+register(6,'Два контакта, 1 — тапочек на месте. Уберите оба, чтобы на 8 с включить дорожку. Для повтора верните пару.',
+ '0 1 1\n300 0 1\n800 0 0\n2700 0 0',events=>{
+ let armed=false,end=0,count=0;
+ for(const {a,t} of events){
+  fields(a,2);
+  const [left,right]=a.map(bit);
+  if(left&&right)armed=true;
+  if(!left&&!right&&armed){count++;armed=false;end=t+8000}
+ }
+ const left=Math.max(0,end-last(events).t);
+ return result(left?'0 0':'1 1','Запусков '+count+'. До выключения '+left+' мс.');
+},[['0 1 1\n50 1 0\n120 0 0\n600 0 0',r=>r.raw==='0 0'&&r.note.includes('Запусков 1')],
+ ['0 1 1\n120 0 0\n8120 0 0',r=>r.raw==='1 1'],['0 0 2',null]]);
+
+register(9,'Длительность 1–1800 с, два контакта (1 — кружка на полке), номер кольца 1 или 2. Возврат сбрасывает только своё кольцо.',
+ '0 180 1 1 1\n500 180 0 1 1\n12000 180 0 0 2\n45000 180 1 0 2',events=>{
+ const starts=[null,null];let total,selected;
+ for(const {a,t} of events){
+  fields(a,4);
+  const duration=int(a[0],1,1800);
+  need(!total||duration===total,'Задайте одну длительность для всего опыта.');
+  total=duration;selected=int(a[3],1,2)-1;
+  for(let i=0;i<2;i++){
+   if(bit(a[i+1]))starts[i]=null;
+   else if(starts[i]===null)starts[i]=t;
+  }
+ }
+ const elapsed=starts.map(t=>t===null?null:Math.min(total,Math.floor((last(events).t-t)/1000)));
+ return result(elapsed[selected]===null?off:total+' '+elapsed[selected],
+  elapsed.map((n,i)=>'Кружка '+(i+1)+' — '+(n===null?'на месте':(total-n)+' с до конца')).join(' · '));
+},[['0 10 0 1 1\n500 10 0 0 2\n2500 10 1 0 2',r=>r.raw==='10 2'],
+ ['0 10 0 0 1\n10 10 1 0 1',r=>r.raw===off],['0 0 1 1 1',null]]);
+
+register(20,'Сообщение телефона — прогноз, целые °C, вероятность осадков в %, срок действия в секундах. Команда «ждать» проверяет свежесть.',
+ '0 прогноз 4 70 600\n100000 ждать',events=>{
+ let raw,end;
+ for(const {a,t} of events){
+  if(tick(a))continue;
+  fields(a,4);need(a[0]==='прогноз','Ожидается прогноз или ожидание.');
+  raw=int(a[1],-60,60)+' '+int(a[2],0,100);end=t+1000*int(a[3],1,86400);
+ }
+ if(!raw||end<=last(events).t)return result(off,raw?'Нет свежих данных. Прогноз устарел.':'Нет данных от телефона.');
+ return result(raw,'Прогноз действует ещё '+Math.ceil((end-last(events).t)/1000)+' с.');
+},[['0 прогноз 0 60 1\n999 ждать',r=>r.raw==='0 60'],['0 прогноз 4 70 1\n1000 ждать',r=>r.raw===off],
+ ['0 ждать',r=>r.raw===off],['0 прогноз 0 101 5',null]]);
+
+register(21,'Угол крена от −45° до 45°. Сглаживание с постоянной времени 220 мс. В пределах ±3° поднос считается ровным.',
+ '0 0\n25 8\n60 -8\n100 7\n130 -7\n480 -11',events=>{
+ let filtered,then=0;
+ for(const {t,a} of events){
+  fields(a,1);
+  const x=num(a[0],-45,45);
+  filtered=filtered===undefined?x:filtered+(x-filtered)*(-Math.expm1(-(t-then)/220));then=t;
+ }
+ const raw=Math.abs(filtered)<=3?0:Math.round(filtered);
+ return result(raw,'Средний крен '+filtered.toFixed(1)+'°. '+(raw>0?'Ниже правая сторона.':raw<0?'Ниже левая сторона.':'Поднос ровно.'));
+},[['0 0\n10 45\n20 -45',r=>r.raw==='0'],['0 15\n2000 -15',r=>r.raw==='-15'],['0 4',r=>r.raw==='4'],['0 46',null]]);
+
+register(24,'Чёрный и белый эталоны, затем карточки. Три отсчёта RGB от 0 до 4095. «нет» означает пустой слот.',
+ '0 чёрный 20 30 40\n500 белый 820 830 840\n800 карта 420 30 840\n1100 карта 220 630 440',events=>{
+ let lo,hi,raw=off;const colors=[];
+ for(const {a} of events){
+  if(a[0]==='нет'){fields(a,1);raw=off;continue}
+  fields(a,4);
+  const rgb=a.slice(1).map(v=>num(v,0,4095));
+  if(a[0]==='чёрный'||a[0]==='черный'){lo=rgb;hi=null;raw=off;continue}
+  if(a[0]==='белый'){
+   need(lo&&rgb.every((x,i)=>x>lo[i]),'Нужен чёрный эталон ниже белого по всем каналам.');
+   hi=rgb;raw=off;continue;
+  }
+  need(a[0]==='карта'&&hi,'Сначала откалибруйте чёрный и белый.');
+  const c=rgb.map((x,i)=>Math.round(255*clamp((x-lo[i])/(hi[i]-lo[i]),0,1)));
+  raw=c.join(' ');colors.push(c.map(x=>255-x).join('/'));
+ }
+ return result(raw,(raw===off?'Слот пуст. ':'')+(colors.length?'Дополнительные RGB по порядку — '+trace(colors):'Карточек нет.'));
+},[['0 черный 1 1 1\n1 белый 3 3 3\n2 карта 3 2 1',r=>r.raw==='255 128 0'&&r.note.includes('0/127/255')],
+ ['0 нет',r=>r.raw===off],['0 чёрный 0 0 9\n1 белый 5 5 9',null]]);
+
+register(28,'Курс флюгера 0–359°. При переходе через север учитывается кратчайший поворот.',
+ '0 347\n200 359\n300 1\n500 8',events=>{
+ let prev,arc=0;const deltas=[];
+ for(const {a} of events){
+  fields(a,1);const angle=int(a[0],0,359);
+  if(prev!==undefined){
+   const change=(angle-prev+540)%360-180;
+   deltas.push((change>0?'+':'')+change+'°');arc+=Math.abs(change);
+  }
+  prev=angle;
+ }
+ return result(prev,'Пройдено '+arc+'°. '+trace(deltas));
+},[['0 359\n20 1',r=>r.raw==='1'&&r.note.includes('+2°')],['0 1\n20 359',r=>r.note.includes('-2°')],['0 360',null]]);
+
+register(33,'Дата ГГГГ-ММ-ДД, час 0–23 и новые импульсы по 0,2 мм. «старт» перезапускает модуль, «нет 2» — два импульса без времени.',
+ '0 2026-12-30 23 12\n200 старт\n400 2026-12-30 23 2\n600 2026-12-31 0 4\n800 нет 1\n1000 2026-12-31 1 3',events=>{
+ const archive=new Map();let active=null,lost=0,restarts=0;
+ for(const {a} of events){
+  if(a[0]==='старт'){fields(a,1);active=null;restarts++;continue}
+  if(a[0]==='нет'){fields(a,2);lost+=int(a[1],0,65535);active=null;continue}
+  fields(a,3);date(a[0]);active=a[0];
+  const hour=int(a[1],0,23),bucket=archive.get(active)||Array(24).fill(0);
+  bucket[hour]+=int(a[2],0,65535);archive.set(active,bucket);
+ }
+ const status='Без времени '+lost+'. Перезапусков '+restarts+'.';
+ if(!active)return result(off,'Нет точного времени. '+status);
+ const hours=archive.get(active),sum=hours.reduce((s,v)=>s+v,0);
+ need(sum<=65535,'Суточный счётчик переполнен.');
+ return result('20 '+sum,active+' · '+(sum/5).toFixed(1)+' мм. '+hours.map((v,i)=>v?i+' ч — '+(v/5).toFixed(1):'').filter(Boolean).join(' · ')+' '+status);
+},[['0 2026-11-30 23 7\n9 старт\n20 2026-11-30 23 1',r=>r.raw==='20 8'],
+ ['0 2026-11-30 23 7\n10 2026-12-01 0 1',r=>r.raw==='20 1'],['0 нет 3',r=>r.raw===off],['0 2025-02-29 1 1',null]]);
+
+register(37,'Температура от −60 до 50 °C. Новый луч через каждые 5° от нуля. Для выключения требуется потепление более чем на 0,3° выше порога.',
+ '0 -4.8\n100 -5\n200 -4.9\n300 -5.1\n400 -4.9',events=>{
+ let count=0,temp;
+ for(const {a} of events){
+  fields(a,1);temp=num(a[0],-60,50);
+  while(count<6&&temp<=-5*count)count++;
+  while(count&&temp>-5*(count-1)+.3)count--;
+ }
+ return result(count?-5*(count-1):1,temp+' °C. Горит лучей — '+count+'.');
+},[['0 -5\n1 -4.9',r=>r.raw==='-5'],['0 -5\n1 -4.6',r=>r.raw==='0'],
+ ['0 -60',r=>r.raw==='-25'],['0 51',null]]);
+
+register(41,'Давление в гПа. «нет» отмечает пропуск. Точка три часа назад вычисляется между соседними измерениями при разрыве не более часа.',
+ '0 1000\n1800000 нет\n3600000 1004\n12600000 1009',events=>{
+ const points=new Map(),end=last(events).t,from=end-10800000;
+ for(const {t,a} of events){
+  fields(a,1);if(a[0]!=='нет')points.set(t,int(a[0],300,1100));
+ }
+ const xs=[...points.keys()],left=last(xs.filter(t=>t<=from)),right=xs.find(t=>t>=from);
+ if(!points.has(end)||left===undefined||right===undefined||right-left>3600000)
+  return result(off,'Недостаточно истории за 3 часа или нет текущего замера.');
+ const before=left===right?points.get(left):points.get(left)+(points.get(right)-points.get(left))*(from-left)/(right-left);
+ const after=points.get(end);
+ return result(Math.round(before)+' '+after,'Изменение за 3 часа — '+(after-before).toFixed(1)+' гПа. '+(left===right?'Прямой замер.':'Начало интерполировано.'));
+},[['0 1000\n10800000 1001',r=>r.raw==='1000 1001'],['0 1010\n900 нет\n1000 1012\n10800500 1014',r=>r.raw==='1011 1014'],
+ ['0 980\n100 981',r=>r.raw===off],['0 1101',null]]);
+
+register(49,'Температура воздуха 1–50 °C, влажность 1–100 %, стекло 0–50 °C. «нет» отмечает обрыв датчика.',
+ '0 20 50 10\n500 нет\n850 21 60 12',events=>{
+ let raw=off,note;
+ for(const {a} of events){
+  if(a[0]==='нет'){fields(a,1);raw=off;note='Нет сигнала датчика. Расчёт остановлен.';continue}
+  fields(a,3);const air=int(a[0],1,50),h=int(a[1],1,100),glass=int(a[2],0,50);
+  const x=Math.log(h/100)+17.62*air/(243.12+air),dew=243.12*x/(17.62-x);
+  raw=[air,h,glass].join(' ');note='Точка росы '+dew.toFixed(2)+' °C. '+(glass<=dew?'Возможен конденсат.':'Стекло теплее точки росы.');
+ }
+ return result(raw,note);
+},[['0 20 50 10',r=>r.note.includes('9.26')],['0 23 100 18',r=>r.note.includes('23.00')],['0 20 80 1\n2 нет',r=>r.raw===off],['0 20 0 1',null]]);
+
+register(51,'«текст Удачи!» меняет сообщение до 24 знаков. Крышка закрыта при 0, открыта при 1. Текст можно передать вместе с 1.',
+ '0 текст С днём рождения!\n100 1\n2000 0\n2500 1\n4000 текст Счастья!',events=>{
+ let open=0,text='',count=0;
+ for(const {a} of events){
+  if(a[0]==='текст'||a.length>1){
+   need(a[0]==='текст'||a[0]==='1','Сначала укажите состояние крышки.');
+   const msg=a.slice(1).join(' ');
+   need(msg&&msg.length<=24,'Сообщение должно содержать от 1 до 24 знаков.');
+   if(open&&text!==msg)count++;
+   text=msg;
+   if(a[0]==='текст')continue;
+  }
+  const next=bit(a[0]);
+  if(next&&!open){need(text,'Задайте сообщение.');count++}
+  open=next;
+ }
+ return result(open?'1 '+text:'0','Показов '+count+'. Крышка '+(open?'открыта.':'закрыта.'));
+},[['0 1 Привет\n10 0\n20 1',r=>r.raw==='1 Привет'&&r.note.includes('Показов 2')],
+ ['0 1 Мира\n1 текст Тепла',r=>r.raw==='1 Тепла'],['0 1',null]]);
+
+register(52,'«год 2026 5» выбирает календарь и день от 1 до 24. «открыть 4» отмечает ячейку, «старт» читает сохранённое состояние.',
+ '0 год 2026 5\n50 открыть 1\n100 открыть 2\n200 старт\n300 год 2026 6',events=>{
+ let state=null,saved='',restores=0;
+ for(const {a} of events){
+  if(a[0]==='год'){
+   fields(a,3);
+   const year=int(a[1],1,9999),day=int(a[2],1,24);
+   if(!state||year!==state.year)state={year,opened:[]};
+   state.day=day;
+  }else if(a[0]==='старт'){
+   fields(a,1);need(saved,'Сначала выберите календарь.');state=JSON.parse(saved);restores++;
+  }else{
+   fields(a,2);need(a[0]==='открыть'&&state,'Сначала выберите календарь.');
+   const cell=int(a[1],1,24);
+   if(!state.opened.includes(cell))state.opened.push(cell);
+  }
+  saved=JSON.stringify(state);
+ }
+ return result([state.day,...state.opened].join(' '),'Календарь '+state.year+'. Открыто '+state.opened.length+'. Восстановлений '+restores+'.');
+},[['0 год 2025 1\n9 открыть 1\n90 старт',r=>r.raw==='1 1'],
+ ['0 год 2025 1\n1 открыть 1\n9 год 2026 1',r=>r.raw==='1'],['0 старт',null]]);
+
+register(54,'Возраст 1–99 и уровень шума 0–100. Для выдоха нужен уровень от 55 хотя бы 350 мс подряд с шагом до 200 мс.',
+ '0 35 5\n90 35 98\n130 35 4\n500 35 70\n650 35 68\n800 35 65\n900 35 67',events=>{
+ let age,previous,start=null,shown=null;
+ for(const {a,t} of events){
+  fields(a,2);const years=int(a[0],1,99),level=num(a[1],0,100);
+  need(!age||age===years,'Возраст меняется только перед зажиганием.');
+  age=years;
+  if(level<55)start=null;
+  else{
+   if(start===null||t-previous>200)start=t;
+   if(t-start>=350&&shown===null)shown=t;
+  }
+  previous=t;
+ }
+ return result(age+' '+Number(shown!==null),shown===null?'Пламя горит. Длительного выдоха нет.':'Показ возраста один раз на '+shown+' мс.');
+},[['0 7 90\n80 7 5',r=>r.raw==='7 0'],['0 7 60\n150 7 60\n350 7 70\n410 7 60',r=>r.raw==='7 1'&&r.note.includes('350 мс')],
+ ['0 7 90\n850 7 90',r=>r.raw==='7 0'],['0 0 10',null]]);
+
+const code=s=>{need(/^[a-zA-Z0-9_-]{1,32}$/.test(s),'Код из 1–32 латинских букв, цифр, дефисов и подчёркиваний.');return s};
+register(55,'«цвет A1 D67532» связывает код страницы с цветом RRGGBB. «лист A1» считывает метку. «нет» убирает подсветку.',
+ '0 цвет P1 D67532\n20 цвет P2 3672E0\n100 лист P1\n250 нет\n500 лист P2',events=>{
+ const pages=new Map();let tag=null;
+ for(const {a} of events){
+  if(a[0]==='нет'){fields(a,1);tag=null;continue}
+  if(a[0]==='цвет'){
+   fields(a,3);need(/^[a-fA-F0-9]{6}$/.test(a[2]),'Ожидается цвет RRGGBB.');
+   pages.set(code(a[1]),a[2].toUpperCase());
+  }else{
+   fields(a,2);need(a[0]==='лист','Ожидается код страницы.');
+   tag=code(a[1]);
+  }
+ }
+ if(!pages.has(tag))return result(off,tag?'Неизвестный код. Подсветка погашена.':'Нет метки. Подсветка погашена.');
+ return result([Array.from(pages.keys()).indexOf(tag)+1,...pages.values()].join(' '),'Страница '+tag+' · #'+pages.get(tag));
+},[['0 цвет X 00ff11\n1 лист X',r=>r.raw==='1 00FF11'],['0 цвет X 112233\n1 лист X\n2 нет',r=>r.raw===off],
+ ['0 цвет Q fff',null]]);
+
+register(58,'Модуль ускорения в тысячных g. Отклонение от 1000 не менее чем на 500 запускает метель. Повтор возможен после покоя.',
+ '0 1000\n100 993\n500 2200\n610 1030\n750 1002\n1800 990\n3100 1010',events=>{
+ let peak=0,fired=null,count=0,rest=null,armed=true;
+ for(const {t,a} of events){
+  fields(a,1);const delta=Math.abs(num(a[0],0,8000)-1000);
+  if(delta<=100){
+   if(rest===null)rest=t;
+   if(t-rest>=200)armed=true;
+  }else rest=null;
+  if(armed&&delta>=500){fired=t;peak=clamp(Math.round(delta/40),3,30);armed=false;count++}
+ }
+ const age=last(events).t-fired;
+ return result(fired===null||age>=5000?off:Math.max(3,Math.round(peak*(1-age/5000))),
+  'Встряхиваний '+count+'. '+(fired===null||age>=5000?'Покой.':'Затухание ещё '+(5000-age)+' мс.'));
+},[['0 1000\n100 1080',r=>r.raw===off],['0 2200\n100 2150\n2500 1000',r=>r.raw==='15'&&r.note.includes('Встряхиваний 1')],
+ ['0 1500\n5000 998',r=>r.raw===off],['0 -1',null]]);
+
+register(59,'Виртуальная дата ГГГГ-ММ-ДД и местное время ЧЧ:ММ:СС. Последние 18 секунд запускают отсчёт. Одна полночь отмечается только один раз.',
+ '0 2026-12-31 23:59:48\n12000 2027-01-01 00:00:00\n15000 2026-12-31 23:59:59\n16000 2027-01-01 00:00:00',events=>{
+ let before,seconds=0,playing=false;const launched=new Set();
+ for(const {a} of events){
+  fields(a,2);const day=date(a[0]);
+  need(/^\d\d:\d\d:\d\d$/.test(a[1]),'Введите часы, минуты и секунды.');
+  const parts=a[1].split(':'),sec=int(parts[0],0,23)*3600+int(parts[1],0,59)*60+int(parts[2],0,59);
+  const time=day+sec*1000;
+  if(before!==undefined&&before<day&&sec<6&&!launched.has(day)){launched.add(day);playing=true}
+  if(sec>=6||time<before)playing=false;
+  seconds=launched.has(day+86400000)?0:86400-sec;
+  before=time;
+ }
+ const raw=playing?3:seconds>0&&seconds<=18?Math.max(3,seconds):off;
+ return result(raw,'Праздничных запусков '+launched.size+'. '+(playing?'Полночь.':raw===off?'Ожидание.':'До полуночи '+seconds+' с.'));
+},[['0 2025-12-31 23:59:50',r=>r.raw==='10'],
+ ['0 2025-12-31 23:59:59\n1 2026-01-01 00:00:00\n2 2025-12-31 23:59:59\n3 2026-01-01 00:00:00',r=>r.note.includes('запусков 1')&&r.raw===off],
+ ['0 2026-01-01 24:01:02',null]]);
+
+register(60,'Код карточки и имя до 16 букв. После привязки можно повторять один код без имени.',
+ '0 A1 Мира\n20 B2 Антон\n30 C3 Алёна\n50 B2',events=>{
+ const guests=new Map();let id;
+ for(const {a} of events){
+  need(a.length===1||a.length===2,'Одно имя без пробелов.');
+  id=code(a[0]);
+  if(a.length===2){
+   need(/^[\p{L}-]{1,16}$/u.test(a[1])&&a[1].toUpperCase().length<=16,'Введите имя до 16 букв.');
+   need(!guests.has(id)||guests.get(id)===a[1],'Эта карточка уже принадлежит другому гостю.');
+   guests.set(id,a[1]);
+  }
+  need(guests.has(id),'Неизвестная карточка.');
+ }
+ return result([Array.from(guests.keys()).indexOf(id)+1,...guests.values()].join(' '),guests.get(id)+' · гостей '+guests.size+'.');
+},[['0 1 Лёша\n1 2 Вера\n2 1',r=>r.raw==='1 Лёша Вера'],['0 A Ева\n1 A Ева',r=>r.raw==='1 Ева'],
+ ['0 A Лев\n1 A Ева',null]]);
+
+register(63,'Ветка 1–8, код крючка и контакт 0/1. Устойчивость 40 мс. «ждать» завершает выдержку без новых сигналов.',
+ '0 1 A 1\n10 1 A 0\n20 1 A 1\n100 1 B 1\n130 4 C 1\n220 1 A 0\n300 ждать',events=>{
+ const hooks=new Map();
+ for(const {t,a} of events){
+  for(const h of hooks.values())if(t-h.since>=40)h.state=h.pending;
+  if(tick(a))continue;
+  fields(a,3);const branch=int(a[0],1,8),key=branch+'/'+code(a[1]),pending=bit(a[2]);
+  const h=hooks.get(key)||{state:0,branch};
+  if(h.pending!==pending){h.pending=pending;h.since=t}
+  hooks.set(key,h);
+ }
+ const count=Array(8).fill(0);
+ for(const h of hooks.values())count[h.branch-1]+=h.state;
+ return result(count.map(v=>Number(v>0)).join(' '),'Записок '+count.reduce((s,v)=>s+v,0)+'. По веткам '+count.join(' / '));
+},[['0 1 A 1\n20 1 A 0\n80 ждать',r=>r.raw==='0 0 0 0 0 0 0 0'],
+ ['0 1 A 1\n0 1 B 1\n30 2 C 1\n40 1 A 0\n80 ждать',r=>r.raw==='1 1 0 0 0 0 0 0'&&r.note.includes('Записок 2')],
+ ['0 0 A 1',null]]);
+
+register(68,'Старший и младший контакты 0/1. «?» вместо любого бита означает неопределённый сигнал и гасит свет.',
+ '0 0 0\n100 0 1\n200 1 ?\n300 1 0\n400 1 1',events=>{
+ let raw;
+ const codes=events.map(({a})=>{
+  fields(a,2);const bits=a.map(v=>v==='?'?null:bit(v));raw=bits.includes(null)?off:bits.join(' ');
+  return raw===off?'неопределённо':['пусто','золото','серебро','бронза'][2*bits[0]+bits[1]];
+ });
+ return result(raw,'Показания подставки — '+trace(codes));
+},[['0 0 0\n10 0 1\n20 1 0\n30 1 1',r=>r.raw==='1 1'&&r.note.includes('пусто · золото · серебро · бронза')],
+ ['0 0 1\n1 ? 1',r=>r.raw===off],['0 2 0',null]]);
+
+register(69,'X Y Z в тысячных g. Зафиксируйте грань минимум на 200 мс двумя отсчётами. На ребре предыдущее пожелание сохраняется.',
+ '0 1000 0 0\n220 1000 0 0\n400 700 700 0\n500 0 1000 0\n720 0 1000 0',events=>{
+ let fixed=null,pending=null,since,count=0,raw=off;
+ for(const {t,a} of events){
+  fields(a,3);const v=a.map(x=>int(x,-1500,1500)),abs=v.map(Math.abs),i=abs.indexOf(Math.max(...abs));
+  const side=abs[i]>850&&Math.abs(Math.hypot(...v)-1000)<120?2*i+Number(v[i]<0):null;
+  if(pending!==side){pending=side;since=t}
+  if(side!==null&&t-since>=200&&side!==fixed){fixed=side;raw=v.join(' ');count++}
+ }
+ return result(raw,'Зафиксировано граней '+count+'. '+(fixed===null?'Ожидание устойчивого положения.':['Смелости','Тепла','Радости','Удачи','Мира','Сил'][fixed]));
+},[['0 1000 0 0\n200 1000 0 0\n400 710 710 0',r=>r.raw==='1000 0 0'],
+ ['0 0 0 -1000\n199 0 0 -1000',r=>r.raw===off],['0 1501 0 0',null],
+ ...Array.from({length:6},(_,i)=>{
+  const a=[0,0,0];a[Math.floor(i/2)]=i%2?-1000:1000;const raw=a.join(' ');
+  return ['0 '+raw+'\n200 '+raw,r=>r.raw===raw];
+ })]);
+
+register(70,'Номера сработавших колокольчиков 1–4 через пробел. «ждать» обновляет спад. Повтор запускает только свой канал.',
+ '0 1 2\n900 3\n1200 2\n2400 ждать',events=>{
+ const stamps=Array(4).fill(-Infinity);
+ for(const {t,a} of events)if(!tick(a))for(const x of a)stamps[int(x,1,4)-1]=t;
+ const ages=stamps.map(t=>Math.min(100,Math.floor((last(events).t-t)/100)));
+ return result(ages.join(' '),'Свечение по каналам, % — '+ages.map(v=>Math.max(0,Math.round(100-2.5*v))).join(' / '));
+},[['0 1 2\n300 ждать',r=>r.raw==='3 3 100 100'],['0 1 2\n4100 2',r=>r.raw==='41 0 100 100'],
+ ['0 5',null]]);
+
+register(71,'Геркон 0/1. При новом соединении обе половинки начинают общий двухсекундный цикл с нулевой фазы.',
+ '0 0\n100 1\n660 1\n920 0\n1340 1\n1850 1',events=>{
+ let joined=0,anchor,count=0;
+ for(const {a,t} of events){
+  fields(a,1);const next=bit(a[0]);
+  if(!joined&&next){anchor=t;count++}
+  joined=next;
+ }
+ const phase=joined?(last(events).t-anchor)%2000:0;
+ return {...result(joined,'Соединений '+count+'. '+(joined?'Общая фаза '+phase+' мс из 2000.':'Обе половины разомкнуты.')),
+   frame:Math.floor(phase/100)};
+},[['0 1\n190 1\n500 0\n700 1\n740 1',r=>r.raw==='1'&&r.note.includes('фаза 40 мс')&&r.note.includes('Соединений 2')],
+ ['0 1\n20 0',r=>r.raw==='0'],['0 9',null]]);
+
+register(74,'Шаг механизма −1 или +1, 0 — покой. Кадры 1–4. Удар механического колокольчика совпадает с принятым шагом.',
+ '0 0\n100 1\n200 1\n300 1\n500 1\n800 -1',events=>{
+ let frame=1;const strikes=[];
+ for(const {a,t} of events){
+  fields(a,1);const next=clamp(frame+int(a[0],-1,1),1,4);
+  if(next!==frame){frame=next;strikes.push(t+' мс → '+frame)}
+ }
+ return result(frame,'Ударов '+strikes.length+'. '+trace(strikes));
+},[['0 -1\n10 1\n20 1\n30 1\n40 1',r=>r.raw==='4'&&r.note.includes('Ударов 3')&&r.note.includes('30 мс → 4')],
+ ['0 1\n200 -1',r=>r.raw==='1'&&r.note.includes('200 мс → 1')],['0 2',null]]);
+})();
+
+// Wearables, science exhibits and tabletop games. Each replay starts with
+// fresh state. Only explicit reboot events carry a durable snapshot forward.
+(()=>{
+ const fields=(a,n)=>{need(a.length===n,'Проверьте количество полей события.');return a};
+ const values=(a,n,lo,hi)=>fields(a,n).map(v=>int(v,lo,hi));
+ const one=(a,lo,hi)=>int(fields(a,1)[0],lo,hi);
+ const choice=(s,all)=>{need(all.includes(s),'Неизвестное действие. Сверьтесь с примером.');return s};
+ const result=(data,note)=>({raw:Array.isArray(data)?data.join(' '):String(data),note});
+ const gives=(raw,part='')=>r=>r.raw===raw&&r.note.includes(part);
+ const contains=part=>r=>r.note.includes(part);
+ const wrap=(v,n)=>((v%n)+n)%n;
+ const word=s=>{need(/^[А-Яа-яЁёA-Za-z0-9-]{1,24}$/u.test(s),'Нужно одно слово до 24 знаков.');return s};
+ const persist=v=>JSON.parse(JSON.stringify(v));
+ function cadence(events,limit){
+  need(events.length<=limit,'Проверьте число отсчётов.');
+  need(events.every((e,i)=>e.t-events[0].t===i*100),'Нужен шаг ровно 100 мс.');
+ }
+ define(76,{
+  hint:'Контакт нити, 1 при касании и 0 при отпускании. Уровень должен держаться 40 мс. Завершите запись контрольным отсчётом.',
+  example:'0 0\n10 1\n25 0\n100 1\n200 1\n1100 1\n1200 0\n1300 0',
+  run(events){
+   let stable=0,candidate=0,since=0,taps=0;
+   for(const {t,a} of events){
+    const bit=one(a,0,1);
+    if(candidate!==stable&&t-since>=40){
+     stable=candidate;
+     if(stable)taps++;
+    }
+    if(bit!==candidate){candidate=bit;since=t}
+   }
+   return result(1+taps%3,'Касаний после фильтрации — '+taps+'. На ткани '+['сердце','стрелка','ромб'][taps%3]+'.');
+  },
+  checks:[['0 1\n39 0\n100 0',gives('1')],['0 1\n40 1\n1000 1',gives('2')],['0 1\n60 0\n120 1\n180 0',gives('3')]]
+ });
+ define(77,{
+  hint:'Угол регулятора в градусах от 0 до 180. На каждые 36° раскрывается ещё одна точка каждого лепестка.',
+  example:'0 0\n200 36\n400 108\n650 180\n900 108\n1050 36',
+  run(events){
+   const angles=events.map(e=>one(e.a,0,180)),last=angles.at(-1);
+   return result(last,'Раскрытие лепестка — '+(last/36).toFixed(1)+' из 5. Максимум — '+Math.max(...angles)+'°. '+
+    (last===angles[0]?'Возврат к исходному узору.':'Изменение от начала — '+(last-angles[0])+'°.'));
+  },
+  checks:[['0 0\n1 180\n2 0',gives('0','Возврат')],['0 180',gives('180','5.0')],['0 -1',null]]
+ });
+ define(80,{
+  hint:'Скорость поворота от −360 до 360°/с. Скорость меняется между соседними отсчётами плавно, фаза волны сохраняется.',
+  example:'0 0\n300 120\n900 120\n1200 0\n1500 -120\n1850 -120',
+  run(events){
+   let previous=events[0].t,rate=0,angle=0,direction=0,turns=0;
+   for(const {t,a} of events){
+    const next=one(a,-360,360);
+    // A linear change of angular speed gives trapezoidal integration.
+    angle=wrap(angle+(rate+next)*(t-previous)/2000,360);
+    if(next&&direction&&Math.sign(next)!==direction)turns++;
+    if(next)direction=Math.sign(next);
+    rate=next;previous=t;
+   }
+   return result(rate,'Смен направления — '+turns+'. Накопленная фаза — '+angle.toFixed(1)+'°, позиция на кольце — '+(angle*48/360).toFixed(2)+' из 48.');
+  },
+  checks:[['0 180\n1000 -180',gives('-180','0.0°')],['0 90\n1000 90\n2000 0\n3000 -90',gives('-90','90.0°')],['0 361',null]]
+ });
+ define(81,{
+  hint:'«имя» или «тема» и одно слово сразу выводят его на значок. «режим» и число 1, 2 или 3 выбирают имя, тему или паузу.',
+  example:'0 имя Саша\n500 тема Звёзды\n1200 режим 3\n2500 тема Роботы',
+  run(events){
+   const labels=['Друг','Свет','Пауза'];let mode=1;
+   for(const {a} of events){
+    const [op,arg]=fields(a,2);
+    if(op==='режим')mode=int(arg,1,3);
+    else{mode=choice(op,['имя','тема'])==='имя'?1:2;labels[mode-1]=word(arg)}
+   }
+   return result([mode,...labels.slice(0,2)],'Надпись на значке — «'+labels[mode-1]+'».');
+  },
+  checks:[['0 имя Ёж\n1 режим 3',gives('3 Ёж Свет','Пауза')],['0 режим 3\n20 тема Кино',gives('2 Друг Кино')],['0 режим 4',null]]
+ });
+ define(84,{
+  hint:'Два сигнала 0 или 1. Первый означает открытую крышку, второй — очки в футляре.',
+  example:'0 0 0\n100 0 1\n400 1 1\n2600 1 0',
+  run(events){
+   let state,lit=false,since=0,total=0;
+   for(const {t,a} of events){
+    if(lit)total+=t-since;
+    state=values(a,2,0,1);lit=state.every(Boolean);since=t;
+   }
+   return result(state,(lit?'Контур включён.':'Контур погашен.')+' Время освещения — '+total+' мс.');
+  },
+  checks:[...['0 0','1 0','0 1','1 1'].map(pair=>['0 '+pair,gives(pair,pair==='1 1'?'включён':'погашен')]),['0 1 1\n90 1 0',gives('1 0','90 мс')]]
+ });
+ define(85,{
+  hint:'Азимут 0–360° и поправка от −180 до 180°. Поправка прибавляется. Нумерация пикселей от 0 до 35.',
+  example:'0 357 2\n100 359 2\n200 360 2\n300 8 2',
+  run(events){
+   let angle;const track=[];
+   for(const {a} of events){
+    fields(a,2);angle=wrap(int(a[0],0,360)+int(a[1],-180,180),360);
+    track.push(wrap(Math.round(wrap(-angle,360)/10),36));
+   }
+   return result(angle,'Север у пикселя '+track.at(-1)+'. Последние позиции — '+track.slice(-8).join(' → ')+'.');
+  },
+  checks:[['0 359 1',gives('0','пикселя 0')],['0 360 -10',gives('350','пикселя 1')],['0 1 9',gives('10','пикселя 35')]]
+ });
+ define(86,{
+  hint:'Присутствие 0 или 1 и длительность паузы в секундах от 1 до 1800. Время запоминается при укладке.',
+  example:'0 0 60\n200 1 60\n10200 1 60\n43200 1 60',
+  run(events){
+   let start=null,duration,cycles=0;
+   for(const {t,a} of events){
+    fields(a,2);const inside=int(a[0],0,1),seconds=int(a[1],1,1800);
+    if(!inside){start=null;duration=seconds}
+    else if(start===null){start=t;duration=seconds;cycles++}
+   }
+   const elapsed=start===null?0:Math.floor((events.at(-1).t-start)/1000);
+   return result([Number(start!==null),Math.min(elapsed,1800),duration],'Укладок — '+cycles+'. '+
+    (start===null?'Наушники извлечены.':elapsed>=duration?'Пауза завершена.':'Осталось '+(duration-elapsed)+' с.'));
+  },
+  checks:[['0 1 10\n10000 1 20',gives('1 10 10','завершена')],['0 1 10\n2000 0 10\n3000 1 7\n4000 1 7',gives('1 1 7')],['0 1 0',null]]
+ });
+ define(88,{
+  hint:'Три канала АЦП от 0 до 4095. Открытая ладонь даёт 300, полный сгиб — 3600. Знак «-» отключает оборванный канал.',
+  example:'0 300 300 300\n200 1100 1950 2700\n500 4095 - 1950',
+  run(events){
+   let broken=0,rgb;
+   for(const {a} of events)rgb=fields(a,3).map(v=>{
+    if(v==='-'){broken++;return 0}
+    return clamp(Math.round((int(v,0,4095)-300)/33),0,100);
+   });
+   return result(rgb,'Уровни RGB в процентах — '+rgb.join(' / ')+'. Отсчётов с обрывом канала — '+broken+'.');
+  },
+  checks:[['0 0 300 299',gives('0 0 0')],['0 3600 - 4095',gives('100 0 100','обрывом')],['0 4096 0 0',null]]
+ });
+ define(90,{
+  hint:'«поиск» и номер команды, «отмена», «обрыв», «связь» или «тик». Повтор не продлевает поиск. Подсветка работает до 10 с.',
+  example:'0 поиск 1\n1000 поиск 1\n1800 отмена\n2000 обрыв\n2300 поиск 2\n3000 связь\n3500 поиск 3\n5200 тик',
+  run(events){
+   let online=true,stop=0,starts=0;const seen=new Set();
+   for(const {t,a} of events){
+    const op=choice(a[0],['поиск','отмена','обрыв','связь','тик']);
+    fields(a,op==='поиск'?2:1);
+    if(op==='поиск'){
+     const id=int(a[1],1,999999);
+     if(online&&!seen.has(id)&&t>=stop){starts++;stop=t+10000}
+     seen.add(id);
+    }
+    if(op==='отмена'||op==='обрыв')stop=0;
+    if(op==='обрыв')online=false;
+    if(op==='связь')online=true;
+   }
+   const left=Math.max(0,stop-events.at(-1).t);
+   return result(+!!left,'Запусков — '+starts+'. '+(left?'До отключения '+left+' мс.':online?'Свет погашен.':'Нет связи, свет погашен.'));
+  },
+  checks:[['0 поиск 7\n9000 поиск 7\n10000 тик',gives('0','Запусков — 1')],['0 поиск 9\n1 отмена',gives('0')],['0 поиск 1\n1 обрыв\n2 связь\n3 поиск 2',gives('1','Запусков — 2')]]
+ });
+ define(91,{
+  hint:'2–120 отсчётов амплитуды через 100 мс от 0 до 4095. Шум до 120 отсеивается, на 2120 шкала заполнена.',
+  example:'0 30\n100 90\n200 2450\n300 200\n400 80\n500 20\n600 1850\n700 60\n800 15',
+  run(events){
+   cadence(events,120);
+   let peak=0,claps=0,armed=true;
+   const levels=events.map(({a})=>{
+    const level=clamp(Math.round((one(a,0,4095)-120)/20),0,100);
+    if(armed&&level>=60){claps++;armed=false}
+    if(level<20)armed=true;
+    peak=Math.max(level,Math.floor(peak*.55));return peak;
+   });
+   return result(levels.length===1?'пусто':levels,'Хлопков — '+claps+'. Пиковый уровень — '+Math.max(...levels)+' %.');
+  },
+  checks:[['0 0\n100 120',gives('0 0','Хлопков — 0')],['0 4095\n100 4095\n200 0',gives('100 100 55','Хлопков — 1')],['0 0\n50 5',null]]
+ });
+ define(92,{
+  hint:'Номер дня от 1, дневная цель и накопленные за день шаги. «перезапуск» читает последнюю запись. Старые пакеты игнорируются.',
+  example:'0 15 8000 7300\n100 15 8000 7300\n300 перезапуск\n600 16 8000 4\n850 16 8000 8100',
+  run(events){
+   let stored,skips=0,restarts=0;
+   for(const {a} of events){
+    if(a[0]==='перезапуск'){
+     fields(a,1);need(stored,'Сначала укажите первый пакет.');stored=persist(stored);restarts++;continue;
+    }
+    const [day,goal,steps]=values(a,3,0,100000);need(day&&goal);
+    if(stored&&(day<stored.day||day===stored.day&&steps<=stored.steps)){skips++;continue}
+    stored={day,goal,steps};
+   }
+   return result([stored.goal,stored.steps],'День '+stored.day+'. Пропущено повторных или устаревших пакетов — '+skips+
+    '. Перезапусков — '+restarts+'. Сверх цели — '+Math.max(0,stored.steps-stored.goal)+' шагов.');
+  },
+  checks:[['0 1 100 150\n1 1 100 150\n2 перезапуск',gives('100 150','50 шагов')],['0 1 100 98\n2 2 100 0\n3 1 100 99',gives('100 0')],['0 1 0 1',null]]
+ });
+ define(94,{
+  hint:'Сначала «строки» и до 8 слов. Дальше «кнопка» и номер строки, «вперёд», «назад» или «тик». Колонки 31 и 0 соседние.',
+  example:'0 строки Привет Ёлка Фокус\n300 кнопка 3\n500 вперёд\n600 кнопка 2\n3800 тик',
+  run(events){
+   const [op,...list]=events[0].a;
+   need(op==='строки'&&list.length&&list.length<=8);list.forEach(word);
+   let row=0,start=events[0].t;
+   for(const {a,t} of events.slice(1)){
+    fields(a,a[0]==='кнопка'?2:1);
+    const k=choice(a[0],['кнопка','вперёд','назад','тик']);
+    if(k==='тик')continue;
+    const next=k==='кнопка'?int(a[1],1,list.length)-1:wrap(row+(k==='вперёд'?1:-1),list.length);
+    if(next!==row){row=next;start=t}
+   }
+   const shift=Math.floor((events.at(-1).t-start)/100);
+   return result([row+1,...list],'Строка «'+list[row]+'». Сдвиг по кольцу — '+shift%32+' столбцов. Переходов через стык — '+Math.floor(shift/32)+'.');
+  },
+  checks:[['0 строки Ёж Май\n100 назад\n3300 тик',gives('2 Ёж Май','стык — 1')],['0 строки А Б\n10 кнопка 2\n20 вперёд',gives('1 А Б')],['0 строки А\n1 кнопка 2',null]]
+ });
+ const palette='111111 222222 333333 444444 555555 666666 777777 888888';
+ define(98,{
+  hint:'Начните с восьми цветов RRGGBB. «запись» с номером 1–8 и цветом заменяет образец, «перезапуск» загружает сохранённую палитру.',
+  example:'0 '+palette+'\n200 запись 3 66FF00\n300 перезапуск',
+  run(events){
+   const hex=v=>{need(/^[0-9a-f]{6}$/i.test(v),'Укажите шесть цифр RRGGBB.');return v.toUpperCase()};
+   let saved=fields(events[0].a,8).map(hex),before=saved.slice(),slot=1,boots=0;
+   for(const {a} of events.slice(1)){
+    if(a[0]==='перезапуск'){fields(a,1);saved=persist(saved);boots++;continue}
+    fields(a,3);need(a[0]==='запись');slot=int(a[1],1,8);
+    before=saved.slice();saved[slot-1]=hex(a[2]);
+   }
+   return result([slot,saved[slot-1],...before],'Перезапусков — '+boots+'. В памяти '+saved.join(' · ')+'.');
+  },
+  checks:[['0 '+palette+'\n100 запись 8 abcdef\n500 перезапуск',gives('8 ABCDEF '+palette,'777777 · ABCDEF')],
+   ['0 '+palette+'\n1 запись 1 000000\n2 запись 2 000001\n3 перезапуск',contains('000000 · 000001 · 333333')],['0 '+palette+'\n10 запись 0 FFFFFF',null]]
+ });
+ define(100,{
+  hint:'Угол трубки от −60 до 60°. Шаг модели 100 мс. Отсчёт задаёт наклон до следующей строки. Запись до минуты.',
+  example:'0 60\n2700 -60\n6100 45\n8000 45',
+  run(events){
+   const first=events[0].t;let x=17.5,v=0,hits=[0,0],angle=0,tick=first;
+   for(const {t,a} of events){
+    need(t-first<=60000&&(t-first)%100===0,'Используйте шаг 100 мс, общая длительность до 60 с.');
+    for(;tick<t;tick+=100){
+     v=.98*v+.18*Math.sin(angle*Math.PI/180);x+=v;
+     if(x<0||x>35){hits[+(x>35)]++;x=clamp(x,0,35);v*=-.62}
+    }
+    angle=one(a,-60,60);
+   }
+   return result(angle,'Отскоков слева и справа — '+hits.join(' / ')+'. Положение — '+x.toFixed(2)+' из 35. Скорость — '+v.toFixed(2)+' деления за шаг.');
+  },
+  checks:[['0 0\n1000 0',contains('17.50')],['0 60\n2000 -60\n5000 0',r=>/слева и справа — [1-9]\d* \/ [1-9]/.test(r.note)],['0 61',null]]
+ });
+ define(103,{
+  hint:'«удар» или «тик» в пределах минуты. Три разных нажатия за 500 мс запускают импульс, затем 500 мс идёт восстановление.',
+  example:'0 удар\n200 удар\n500 удар\n510 удар\n1000 удар\n1100 удар\n1300 удар\n1800 тик',
+  run(events){
+   let recent=[],ready=0,fires=0,marks=[],previous=-1;
+   for(const {t,text} of events){
+    need(t<=60000);choice(text,['удар','тик']);
+    if(text==='тик'||t<ready||previous===t)continue;
+    previous=t;marks.push(t);recent=recent.filter(v=>t-v<=500);recent.push(t);
+    if(recent.length===3){fires++;ready=t+500;recent=[]}
+   }
+   need(marks.length<=120,'Допустимо до 120 принятых нажатий.');
+   return result(marks.length<2?'пусто':marks,'Импульсов — '+fires+'. '+(events.at(-1).t>=ready?'Готов к запуску.':'Идёт восстановление.'));
+  },
+  checks:[['0 удар\n100 удар\n500 удар\n500 удар\n510 удар',gives('0 100 500','Импульсов — 1')],
+   ['0 удар\n200 удар\n501 удар',contains('Импульсов — 0')],['0 удар\n1 удар\n2 удар\n502 тик',contains('Готов')]]
+ });
+ const morse='.- -... -.-. -.. . ..-. --. .... .. .--- -.- .-.. -- -. --- .--. --.- .-. ... - ..- ...- .-- -..- -.-- --..'.split(' ');
+ define(112,{
+  hint:'Время нажатия и длительность в мс. Точка и короткая пауза 80–120, тире и пауза между буквами 240–360. До 18 букв латиницы.',
+  example:'0 100\n200 300\n800 300\n1200 100',
+  run(events){
+   const unit=d=>{need(d>=80&&d<=120||d>=240&&d<=360,'Длительность сигнала или паузы вне допуска.');return d<=120?1:3};
+   let end=null;const letters=[''];
+   for(const {t,a} of events){
+    if(end!==null&&unit(t-end)===3)letters.push('');
+    const width=one(a,80,360);
+    letters[letters.length-1]+=unit(width)===1?'.':'-';end=t+width;
+   }
+   need(letters.length<=18&&letters.every(x=>morse.includes(x)),'Неизвестная буква Морзе или превышена длина.');
+   return result(letters,'На табло — '+letters.map(x=>'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[morse.indexOf(x)]).join('')+'.');
+  },
+  checks:[['0 80\n160 360\n760 120',gives('.- .','AE')],['0 240\n600 120',gives('- .','TE')],['0 121',null],
+   ['0 80\n160 80\n320 80\n480 80\n640 80',null],['0 80\n201 80',null]]
+ });
+ define(117,{
+  hint:'Строка USB после времени — 117, затем «пузырёк» или «выбор» и 2–10 высот от 1 до 10. Используется последняя полная строка.',
+  example:'0 117 пузырёк 3 1 2 1\n300 117 выбор 3 1 2 1',
+  run(events){
+   const reports=[];let raw;
+   for(const {a,text} of events){
+    const [id,method,...columns]=a;
+    need(id==='117'&&columns.length>=2&&columns.length<=10&&text.length<=120,'Ожидается снимок USB проекта 117.');
+    choice(method,['пузырёк','выбор']);
+    const v=columns.map(s=>{need(/^\d+$/.test(s));return int(s,1,10)});
+    raw=[method,...v];
+    const reference=v.slice().sort((a,b)=>a-b),swaps=[];
+    function swap(i,j){[v[i],v[j]]=[v[j],v[i]];swaps.push((i+1)+'↔'+(j+1))}
+    for(let i=0;i<v.length;i++){
+     if(method==='пузырёк'){
+      for(let j=1;j<v.length-i;j++)if(v[j]<v[j-1])swap(j-1,j);
+     }else{
+      let smallest=i;
+      for(let j=i+1;j<v.length;j++)if(v[j]<v[smallest])smallest=j;
+      if(i!==smallest)swap(i,smallest);
+     }
+    }
+    need(v.every((n,i)=>n===reference[i]));
+    reports.push(method+' · обменов '+swaps.length+' · '+(swaps.join(', ')||'без перестановок')+' → '+v.join(' '));
+   }
+   return result(raw,'USB, снимков — '+reports.length+'. '+reports.slice(-2).join('. ')+'.');
+  },
+  checks:[['0 117 пузырёк 3 1 1',contains('1↔2, 2↔3 → 1 1 3')],['0 117 выбор 2 2 8',contains('обменов 0')],
+   ['0 117 выбор 3 1 1',contains('1↔2, 2↔3 → 1 1 3')],['0 118 выбор 1 2',null]]
+ });
+ define(118,{
+  hint:'Узлы 0–7, путь от 0 к 7. После времени укажите «+» или «-» и два узла контакта. На панели две строки для полных путей.',
+  example:'0 + 0 1\n10 + 1 2\n20 + 2 7\n30 + 0 3\n40 + 3 4\n50 + 4 7',
+  run(events){
+   const graph=Array.from({length:8},()=>new Set());
+   for(const {a} of events){
+    fields(a,3);const op=choice(a[0],['+','-'])==='+'?'add':'delete';
+    const [x,y]=values(a.slice(1),2,0,7);need(x!==y);
+    graph[x][op](y);graph[y][op](x);
+   }
+   const paths=[];
+   function walk(path){
+    if(paths.length>=2)return;
+    const x=path.at(-1);
+    if(x===7){paths.push(path.join('→'));return}
+    for(const y of graph[x])if(!path.includes(y))walk([...path,y]);
+   }
+   walk([0]);
+   return result([0,1].flatMap(i=>Array(3).fill(+!!paths[i])),paths.length?'Замкнутые пути на панели — '+paths.join(' и ')+'.':'Полного пути нет. Контур погашен.');
+  },
+  checks:[['0 + 0 1\n1 + 1 2\n2 + 2 0',gives('0 0 0 0 0 0')],['0 + 0 1\n1 + 1 7\n2 + 0 7',gives('1 1 1 1 1 1')],
+   ['0 + 0 7\n1 + 0 1\n2 + 1 7\n3 - 0 7',gives('1 1 1 0 0 0')],['0 + 3 3',null]]
+ });
+ define(123,{
+  hint:'Сначала три опорных периода в мс от 500 до 6000. Затем номера прошедших центр маятников 1–3. Дребезг короче 100 мс игнорируется.',
+  example:'0 600 800 1000\n0 1 2 3\n20 1\n600 1\n800 2\n1000 3\n1200 1\n2000 3\n2400 2',
+  run(events){
+   const ref=values(events[0].a,3,500,6000),first=[],last=[],cycles=[0,0,0];
+   let missed=0,noise=0;
+   for(const {t,a} of events.slice(1))for(const key of a){
+    const i=int(key,1,3)-1;
+    if(last[i]===undefined){last[i]=first[i]=t;continue}
+    const dt=t-last[i];
+    if(dt<100){noise++;continue}
+    const count=Math.max(1,Math.round(dt/ref[i]));
+    missed+=count-1;cycles[i]+=count;last[i]=t;
+   }
+   if(!cycles.every(Boolean))return result('пусто','Нужны два прохождения каждого маятника.');
+   const periods=cycles.map((n,i)=>Math.round((last[i]-first[i])/n));
+   need(periods.every(ms=>ms>=500&&ms<=6000),'Длительность периода вне шкалы.');
+   return result(periods.map(s=>s*10),'Периоды в мс — '+periods.join(' / ')+'. Пропусков — '+missed+'. Помех — '+noise+'.');
+  },
+  checks:[['0 500 500 500\n0 1 2 3\n10 1\n500 1 2 3',gives('5000 5000 5000','Помех — 1')],
+   ['0 1000 1000 1000\n0 1 2 3\n2000 1 2 3',gives('10000 10000 10000','Пропусков — 3')],['0 200 300 400',null]]
+ });
+ define(124,{
+  hint:'Слагаемые одного синтетического звука. Укажите частоту 100–800 Гц с шагом 100 и амплитуду 0–100. Время задаёт начало фазы.',
+  example:'0 200 75\n0 400 25\n0 600 12',
+  run(events){
+   // 100 ms at 3.2 kHz. Evaluate the complex DFT only at our eight centres.
+   const count=320,signal=new Float64Array(count);
+   for(const {a,t} of events){
+    fields(a,2);const f=int(a[0],100,800),level=int(a[1],0,100);
+    need(f%100===0,'Выберите центральную частоту полосы.');
+    for(let i=0;i<count;i++)signal[i]+=level*Math.sin(2*Math.PI*f*(i/3200-t%1000/1000));
+   }
+   const bins=Array.from({length:8},(_,j)=>{
+    let re=0,im=0;
+    for(let i=0;i<count;i++){
+     const p=2*Math.PI*(j+1)*100*i/3200;
+     re+=signal[i]*Math.cos(p);im-=signal[i]*Math.sin(p);
+    }
+    return Math.min(100,Math.round(2*Math.hypot(re,im)/count));
+   });
+   const first=bins.findIndex(Boolean)+1,partials=bins.flatMap((v,i)=>v&&i+1>first&&(i+1)%first===0?[100*(i+1)]:[]);
+   return result([100,100,...bins],first?'Нижний тон — '+first*100+' Гц. Высшие гармоники — '+(partials.join(', ')||'нет')+'.':'Тишина, частотного пика нет.');
+  },
+  checks:[['0 200 80\n0 400 20',gives('100 100 0 80 0 20 0 0 0 0','400')],['0 100 0',gives('100 100 0 0 0 0 0 0 0 0','Тишина')],
+   ['0 700 30\n0 800 45',gives('100 100 0 0 0 0 0 0 30 45')],['0 115 60',null]]
+ });
+ define(126,{
+  hint:'Номер уложенной дощечки 1–7. Вода поднимается ровно на 8000 мс. При совпадении времени выигрывает вода.',
+  example:'500 1\n1100 2\n2000 3\n3000 4\n4100 5\n5200 6\n7900 7',
+  run(events){
+   const deck=Array(7).fill(null);
+   for(const {t,a} of events){
+    need(t<=20000);const i=one(a,1,7)-1;
+    if(deck[i]===null)deck[i]=t;
+   }
+   const total=deck.filter(t=>t!==null&&t<8000).length;
+   return result(deck.map(t=>t===null?20:Math.floor(t/1000)),total===7?'Мост готов. Запас — '+(8000-Math.max(...deck))+' мс.':
+    'До подъёма воды уложено '+total+' из 7.'+(deck.includes(8000)?' В момент подъёма ставить поздно.':''));
+  },
+  checks:[['0 1\n1 2\n2 3\n3 4\n4 5\n5 6\n7999 7',contains('Запас — 1 мс')],['0 1\n1 2\n2 3\n3 4\n4 5\n5 6\n8000 7',contains('6 из 7')],['0 8',null]]
+ });
+ define(127,{
+  hint:'Уровни кнопок двух игроков, 1 нажато и 0 отпущено. Первый импульс от 50 мс. Интервал между нажатиями каждого игрока до 2000 мс.',
+  example:'0 0 0\n100 1 1\n150 0 1\n200 1 1\n250 0 0\n300 1 1\n400 0 0\n1000 1 1',
+  run(events){
+   const cars=[0,1].map(()=>({held:0,last:0,heat:0,lost:0,steps:0,beats:[]}));
+   for(const {t,a} of events){
+    need(t<=20000);
+    values(a,2,0,1).forEach((bit,i)=>{
+     const c=cars[i],dt=t-c.last,rise=bit&&!c.held;c.held=bit;
+     if(!rise||dt<50)return;
+     need(dt<=2000,'Слишком большой перерыв между нажатиями.');
+     c.beats.push(dt);c.last=t;c.heat=Math.max(0,c.heat-dt/10)+25;
+     if(c.heat>55){c.lost++;c.heat=0}else c.steps+=dt<=300?2:1;
+    });
+   }
+   return result(cars.every(c=>c.beats.length)?cars.map(c=>c.beats.join(',')):'пусто',
+    cars.map((c,i)=>'Игрок '+(i+1)+' · нажатий '+c.beats.length+', шагов '+c.steps+', перегревов '+c.lost+
+     ', нагрев '+Math.max(0,c.heat-(events.at(-1).t-c.last)/10).toFixed(1)).join('. ')+'.');
+  },
+  checks:[['100 1 1\n200 1 1\n1000 1 1',gives('100 100','нагрев 0.0')],
+   ['50 1 1\n60 0 0\n100 1 1\n120 0 0\n150 1 1',contains('перегревов 1')],['100 1 1\n200 0 0\n2201 1 1',null]]
+ });
+ define(128,{
+  hint:'Ворота от 1 до 8 или «сброс». Уже пройденные ворота не засчитываются заново, пропуск виден красным.',
+  example:'0 1\n200 2\n400 2\n800 4\n1200 сброс\n1400 1\n1600 2\n2100 3',
+  run(events){
+   let path=[],duplicates=0,missed=[];
+   for(const {a,text} of events){
+    if(text==='сброс'){path=[];missed=[];duplicates=0;continue}
+    const gate=one(a,1,8);
+    if(path.includes(gate)){duplicates++;continue}
+    const prev=path.at(-1)||0;
+    if(gate<prev)continue;
+    for(let k=prev+1;k<gate;k++)missed.push(k);
+    path.push(gate);
+   }
+   return result(path.length?path:'пусто',(missed.length?'Пропущены ворота '+missed.join(', '):path.length===8?'Финиш':'Пройдено ворот — '+path.length)+'. Повторов — '+duplicates+'.');
+  },
+  checks:[['0 1\n1 1\n2 3',gives('1 3','Пропущены ворота 2')],['0 1\n2 сброс',gives('пусто')],['0 1\n1 2\n2 3\n3 4\n4 5\n5 6\n6 7\n7 8',contains('Финиш')]]
+ });
+ define(129,{
+  hint:'Первая строка задаёт порядок стаканов цифрами 1–4. Затем номер и 1 при установке, 0 при снятии. Стакан должен простоять от 150 мс.',
+  example:'0 3142\n200 3 1\n500 1 1\n800 4 1\n1100 2 1\n1300 2 1',
+  run(events){
+   const target=events[0].text;need(/^[1-4]{1,12}$/.test(target));
+   const down=new Map();let answer='',early=0;
+   for(const {t,a} of events.slice(1)){
+    fields(a,2);const cup=int(a[0],1,4),put=int(a[1],0,1);
+    for(const [key,stamp] of down)if(stamp!==null&&t-stamp>=150){
+     if(answer.length<target.length)answer+=key;
+     down.set(key,null);
+    }
+    if(put&&!down.has(cup))down.set(cup,t);
+    else if(!put&&down.has(cup)){
+     if(down.get(cup)!==null)early++;
+     down.delete(cup);
+    }
+   }
+   const bad=[...answer].findIndex((c,i)=>c!==target[i]);
+   return result(answer?[target,answer]:'пусто',(bad>=0?'Ошибка на ходу '+(bad+1):answer===target?'Верный порядок':'Принято ходов — '+answer.length)+'. Снято раньше времени — '+early+'.');
+  },
+  checks:[['0 12\n10 1 1\n160 2 1\n310 2 0',gives('12 12','Верный')],['0 12\n10 1 1\n159 1 0',gives('пусто','раньше времени — 1')],
+   ['0 12\n1 1 1\n200 3 1\n400 3 0',gives('12 13','ходу 2')]]
+ });
+ define(130,{
+  hint:'«цель» и номер лунки 1–8. Затем «снять» и номер. Только первая попытка за раунд, на 2000 мс лунка уже остывает.',
+  example:'0 цель 3\n1999 снять 3\n2000 снять 3\n3000 цель 5\n5000 снять 5',
+  run(events){
+   let hole,start,catchId,delay,score=0,repeats=0;
+   for(const {t,a} of events){
+    fields(a,2);const n=int(a[1],1,8);
+    if(a[0]==='цель'){hole=n;start=t;catchId=0;continue}
+    need(a[0]==='снять'&&hole);
+    if(catchId){repeats++;continue}
+    catchId=n;delay=t-start;
+    if(n===hole&&delay<2000)score++;
+   }
+   return result(catchId?[hole,catchId,Math.min(delay,10000)]:'пусто','Очков — '+score+'. Повторов — '+repeats+'. '+
+    (catchId?'Первая попытка через '+delay+' мс.':'Ожидается попытка в лунке '+hole+'.'));
+  },
+  checks:[['0 цель 4\n1999 снять 4\n1999 снять 4',gives('4 4 1999','Очков — 1')],['0 цель 4\n2000 снять 4',gives('4 4 2000','Очков — 0')],['0 снять 1',null]]
+ });
+ define(131,{
+  hint:'Координаты X и Y обеих шайб в мм от −100 до 100. Для подсчёта обе должны находиться в пределах 1 мм от своих позиций не менее 300 мс.',
+  example:'0 90 20 -90 10\n200 50 20 -65 10\n500 15 20 -40 10\n800 15 20 -40 10',
+  run(events){
+   let anchor,start,xy;
+   for(const {t,a} of events){
+    xy=values(a,4,-100,100);
+    if(!anchor||[0,2].some(i=>Math.hypot(xy[i]-anchor[i],xy[i+1]-anchor[i+1])>1)){anchor=xy;start=t}
+   }
+   if(events.at(-1).t-start<300)return result('пусто','Ожидаем остановки обеих шайб. Очки не подсчитаны.');
+   const points=[0,2].map(i=>clamp(4-Math.max(1,Math.ceil(Math.hypot(xy[i],xy[i+1])/20)),0,3));
+   return result(xy,'Шайбы остановились. Очки по кольцам — '+points.join(' / ')+'.');
+  },
+  checks:[['0 0 0 10 20\n299 0 0 10 20',gives('пусто')],['0 20 0 60 0\n300 20 0 60 0',gives('20 0 60 0','3 / 1')],['0 5 5 20 0\n450 5 5 27 0',gives('пусто')]]
+ });
+ define(132,{
+  hint:'Номер конца дорожки 1 или 2. Первый приём на конце 2 через 2000 мс, затем по очереди. Допуск ±250 мс. Одновременное нажатие даёт промах.',
+  example:'1750 2\n4250 1\n6000 2\n8000 1',
+  run(events){
+   const presses=new Map();
+   for(const {t,a} of events){
+    need(t<=20000);
+    if(!presses.has(t))presses.set(t,new Set());
+    presses.get(t).add(one(a,1,2));
+   }
+   const stamps=[];let miss='';
+   for(const [t,ends] of presses){
+    need(stamps.length<8,'До восьми этапов.');
+    const end=stamps.length%2?1:2,delta=t-2000*(stamps.length+1);
+    miss=ends.size>1?'Одновременное нажатие':!ends.has(end)?'Другой конец дорожки':Math.abs(delta)>250?'Промах по времени':'';
+    stamps.push(miss&&Math.abs(delta)<=250?0:t);
+    if(miss)break;
+   }
+   return result(stamps,miss?miss+'. Этап '+stamps.length+'.':'В пределах допуска — '+stamps.length+'.');
+  },
+  checks:[['1750 2\n4250 1',contains('допуска — 2')],['2251 2',contains('Промах')],['2000 1\n2000 2',gives('0','Одновременное')],['2000 2\n4000 2',gives('2000 0','Другой')]]
+ });
+ define(133,{
+  hint:'Номер площадки от 1 до 4. Ритм 1, 2, 1, 4 в моменты 0, 500, 1000 и 1500 мс. Допуск ±120 мс. Повтор в том же окне лишний.',
+  example:'50 1\n490 2\n590 2\n1050 1\n1620 4',
+  run(events){
+   const beats=[1,2,1,4],slots=Array(4).fill(null);let extra=0;
+   for(const {t,a} of events){
+    const pad=one(a,1,4),i=Math.round(t/500);
+    if(i>=4||Math.abs(t-500*i)>120||slots[i]){extra++;continue}
+    slots[i]={t,pad};
+   }
+   const missed=slots.filter(x=>!x).length,correct=slots.filter((x,i)=>x?.pad===beats[i]).length;
+   // Pad zero cannot match any target and keeps later hits aligned.
+   return result(slots.map(hit=>hit?hit.pad+','+hit.t:'0,0'),'Совпадений — '+correct+'. Пропусков — '+missed+'. Лишних ударов — '+extra+'.');
+  },
+  checks:[['120 1\n380 2\n1000 1\n1620 4',contains('Совпадений — 4')],['0 1\n500 2\n501 2\n1500 4',gives('1,0 2,500 0,0 4,1500','Лишних ударов — 1')],['121 1',contains('Пропусков — 4')]]
+ });
+ define(138,{
+  hint:'Начальная строка задаёт центр корзины от 0 до 7. Затем номер метеора 1–10 и столбец падения. Ширина корзины по одному столбцу с каждой стороны.',
+  example:'0 3\n2000 1 2\n2050 1 2\n4000 2 5\n6000 3 4',
+  run(events){
+   const center=one(events[0].a,0,7),rocks=new Map();let duplicates=0;
+   for(const {a} of events.slice(1)){
+    fields(a,2);const id=int(a[0],1,10),col=int(a[1],0,7);
+    if(rocks.has(id)){duplicates++;continue}
+    rocks.set(id,col);
+   }
+   const drops=[...rocks.values()],caught=drops.filter(c=>Math.abs(c-center)<=1).length;
+   return result(drops.length?[center,...drops]:'пусто','Поймано — '+caught+'. Промахов — '+(drops.length-caught)+'. Повторов — '+duplicates+'.');
+  },
+  checks:[['0 0\n1000 1 1\n1000 1 1\n2000 2 7',gives('0 1 7','Поймано — 1')],['0 6\n1 1 5\n2 2 7',contains('Поймано — 2')],['0 8',null]]
+ });
+ define(141,{
+  hint:'Крен и тангаж от −45 до 45°. Каждый отсчёт действует до следующего. Сглаживание 300 мс, предупреждение от 10°, сброс ниже 2°.',
+  example:'0 0 0\n100 15 0\n600 15 0\n900 0 0\n2100 0 0',
+  run(events){
+   let value=[0,0],filtered=[0,0],last=events[0].t,warning=false,count=0;
+   for(const {t,a} of events){
+    const gain=1-Math.exp(-(t-last)/300);
+    filtered=filtered.map((v,i)=>v+gain*(value[i]-v));
+    const tilt=Math.hypot(...filtered);
+    if(!warning&&tilt>=10){count++;warning=true}
+    if(tilt<2)warning=false;
+    value=values(a,2,-45,45);last=t;
+   }
+   return result(filtered.map(Math.round),'Предупреждений — '+count+'. '+(warning?'Заметный наклон.':Math.hypot(...filtered)<2?'Равновесие.':'Ниже порога предупреждения.'));
+  },
+  checks:[['0 0 0\n100 35 0\n130 0 0\n1400 0 0',gives('0 0','Предупреждений — 0')],
+   ['0 20 -5\n800 0 0\n2400 0 0',gives('0 0','Предупреждений — 1')],['0 12 0\n1200 12 0',contains('Заметный')]]
+ });
+ define(142,{
+  hint:'Два геркона слева и справа, 1 означает замыкание. Первый включает станцию до срабатывания противоположного. Время в целых секундах до 20 с.',
+  example:'0 0 0\n2000 1 0\n3000 0 0\n6000 1 0\n7000 0 0\n11000 0 1\n12000 0 0',
+  run(events){
+   let current=null,previous=[0,0],visits=0,clear=true;
+   for(const {t,a} of events){
+    need(t<=20000&&t%1000===0,'Шаг времени — 1000 мс, максимум 20000 мс.');
+    const bits=values(a,2,0,1),edge=bits.map((b,i)=>b&&!previous[i]);
+    previous=bits;
+    if(!bits.some(Boolean)){clear=true;continue}
+    if(edge.every(Boolean))continue;
+    if(!current||current.end!=null){
+     if(!clear||!edge.some(Boolean))continue;
+     need(t<20000,'Оставьте хотя бы секунду для показа станции.');
+     current={start:t/1000,side:edge.indexOf(true)};visits++;clear=false;
+    }else if(edge[1-current.side]){
+     need(t/1000>current.start,'Отправление должно быть позже прибытия.');
+     current.end=t/1000;clear=false;
+    }
+   }
+   if(!current)return result('пусто','Станция ожидает поезд.');
+   return result([current.start,current.end??20],(current.side?'Справа налево.':'Слева направо.')+' Прибытий — '+visits+'. '+
+    (current.end==null?'Поезд на станции, показ до 20 с.':'Отправление на '+current.end+' с.'));
+  },
+  checks:[['1000 1 0\n2000 0 0\n4000 1 0\n6000 0 1',gives('1 6','Прибытий — 1')],
+   ['0 0 1\n3000 0 1\n5000 1 0',gives('0 5','Справа налево')],['0 1 0\n9000 1 0',gives('0 20','на станции')],['0 0 0',gives('пусто')]]
+ });
+ define(143,{
+  hint:'Первая строка задаёт до пяти разных кодов 0–65535 в порядке слоёв. Дальше код под палочкой или «-» после удаления.',
+  example:'0 38 174 509\n200 174\n250 174\n400 -\n600 820\n900 509',
+  run(events){
+   const list=events[0].a.map(n=>int(n,0,65535));need(list.length<=5&&new Set(list).size===list.length);
+   let tag=null,reads=0,unknown=0;
+   for(const {a,text} of events.slice(1)){
+    if(text==='-'){tag=null;continue}
+    const next=one(a,0,65535);
+    if(tag===next)continue;
+    tag=next;reads++;if(!list.includes(tag))unknown++;
+   }
+   const status=tag===null?'Метка убрана, индикатор погашен.':list.includes(tag)?'Слой '+(list.indexOf(tag)+1)+'.':'Неизвестная метка.';
+   return result(tag===null?'пусто':[tag,...list],status+' Считываний — '+reads+'. Неизвестных — '+unknown+'.');
+  },
+  checks:[['0 4 5\n1 5\n2 5',gives('5 4 5','Считываний — 1')],['0 4 5\n1 0',contains('Неизвестная')],
+   ['0 0 1\n1 0\n2 -',gives('пусто','погашен')],['0 1 1',null]]
+ });
+ define(145,{
+  hint:'«карта» с номером письма и адресом, «дом» с номером 1–7 или «перезапуск». Повтор той же карточки не добавляет доставку.',
+  example:'0 карта 10 3\n1000 дом 2\n1200 перезапуск\n1600 дом 3\n1800 карта 10 3\n1900 дом 3',
+  run(events){
+   let state={letters:[],route:null,last:null},restarts=0,duplicates=0;
+   for(const {a} of events){
+    const op=choice(a[0],['карта','дом','перезапуск']);
+    if(op==='перезапуск'){fields(a,1);state=persist(state);restarts++;continue}
+    if(op==='карта'){
+     fields(a,3);const id=int(a[1],1,65535),to=int(a[2],1,7);
+     if(state.letters.includes(id)||state.route?.id===id){duplicates++;continue}
+     need(!state.route,'Сначала завершите текущую доставку.');
+     state.route={id,to};state.last=null;
+    }else{
+     fields(a,2);const home=int(a[1],1,7);
+     if(!state.route){duplicates++;continue}
+     state.last=[state.route.to,home];
+     if(home===state.route.to){state.letters.push(state.route.id);state.route=null}
+    }
+   }
+   return result(state.last||'пусто','Доставлено — '+state.letters.length+'. Повторов — '+duplicates+'. Перезапусков — '+restarts+'. '+
+    (state.route?'Осталось доставить письмо в дом '+state.route.to+'.':'Маршрут свободен.'));
+  },
+  checks:[['0 карта 7 1\n1 дом 1\n2 карта 7 1\n3 дом 1',gives('1 1','Доставлено — 1')],
+   ['0 карта 1 4\n1 дом 2\n2 перезапуск',gives('4 2','дом 4')],['0 карта 4 7\n1 перезапуск\n2 дом 7',gives('7 7','Доставлено — 1')],['0 карта 1 8',null]]
+ });
+ define(148,{
+  hint:'Два уровня давления от 0 до 100 через 100 мс. Инерция сохраняет 80 % скорости. Ничья при достижении деления 23 за один такт.',
+  example:'0 100 60\n100 0 60\n200 0 60\n300 0 60\n400 0 60\n500 0 60\n600 0 60\n700 0 60\n800 0 60',
+  run(events){
+   cadence(events,100);
+   const boats=[0,1].map(()=>({x:0,v:0,trace:[],finish:null}));
+   for(const {a,t} of events)values(a,2,0,100).forEach((pressure,i)=>{
+    const b=boats[i];b.trace.push(pressure);b.v=b.v*.8+pressure*.02;b.x=Math.min(23,b.x+b.v);
+    if(b.x>=23&&b.finish===null)b.finish=t;
+   });
+   const [a,b]=boats.map(b=>b.finish??Infinity);
+   const winner=Math.min(a,b)===Infinity?'Гонка продолжается.':a===b?'Ничья на '+a+' мс.':'Победитель — игрок '+(a<b?1:2)+' на '+Math.min(a,b)+' мс.';
+   return result(events.length===1?'пусто':boats.map(b=>b.trace.join(',')),winner+' Дистанции — '+boats.map(b=>b.x.toFixed(1)).join(' / ')+'.');
+  },
+  checks:[['0 100 100\n100 100 100\n200 100 100\n300 100 100\n400 100 100',contains('Ничья на 400 мс')],
+   ['0 100 100\n100 0 100\n200 0 100\n300 0 100\n400 0 100',contains('игрок 2')],['0 10 20\n150 0 0',null]]
+ });
+})();
+
+// Recordings from workbench, nature and public displays. Each replay owns its
+// state. Time in the journal always refers to the same monotonic millisecond axis.
+(()=>{
+  const blank="пусто";
+  const fields=(a,n)=>need(a.length===n,"Проверьте количество полей в строке.");
+  const result=(v,note)=>({raw:Array.isArray(v)?v.join(" "):String(v),note});
+  const raw=s=>r=>r.raw===s;
+  const has=s=>r=>r.note.includes(s);
+  const ints=(a,n,lo,hi)=>{fields(a,n);return a.map(x=>int(x,lo,hi))};
+  function key(s){
+    need(/^[a-zа-яё0-9_-]{1,32}$/i.test(s),"Укажите метку длиной до 32 букв, цифр или знаков _ и -.");
+    return s;
+  }
+  function date(s){
+    const ms=Date.parse(s+"T00:00:00Z");
+    need(/^\d{4}-\d\d-\d\d$/.test(s)&&Number.isFinite(ms)&&new Date(ms).toISOString().slice(0,10)===s,"Проверьте календарную дату.");
+    return ms/86400000;
+  }
+  // Shortest signed step, preserving the sign in the ambiguous half-turn case.
+  const turn=(from,to)=>{const d=to-from;return d>180?d-360:d< -180?d+360:d};
+
+  define(159,{
+    hint:"Старт имя слои, слой имя номер, пауза имя, дальше имя или отмена имя. Номера слоёв накопительные.",
+    example:"0 старт Лиса 40\n100 слой Лиса 12\n200 пауза Лиса\n400 отмена Лиса\n500 старт Слон 80\n600 слой Слон 42",
+    run(events){
+      const jobs=new Map();let active=null;
+      for(const {a} of events){
+        const [op,id,n]=a;
+        fields(a,["старт","слой"].includes(op)?3:2);
+        key(id);
+        if(op==="старт"){
+          need(!jobs.has(id)&&!active,"Закончите текущее задание и задайте новое имя.");
+          active={done:0,total:int(n,1,50000),status:"печать"};jobs.set(id,active);continue;
+        }
+        const j=jobs.get(id);
+        need(j&&j===active,"Укажите активное задание.");
+        if(op==="отмена"){j.status="отменено";active=null}
+        else if(op==="пауза"&&j.status==="печать")j.status="пауза";
+        else if(op==="дальше"&&j.status==="пауза")j.status="печать";
+        else{
+          need(op==="слой"&&j.status==="печать","Продолжите печать перед новым слоем.");
+          j.done=int(n,j.done,j.total);
+          if(j.done===j.total){j.status="готово";active=null}
+        }
+      }
+      const j=[...jobs.values()].at(-1);
+      return result(j.status==="отменено"?blank:[j.done,j.total],[...jobs].map(([id,x])=>id+" "+x.done+"/"+x.total+" ("+x.status+")").join(", "));
+    },
+    checks:[["0 старт a 2\n1 слой a 1\n2 отмена a\n3 старт b 3",raw("0 3")],["0 старт a 3\n1 пауза a\n2 слой a 2",null],["0 старт a 1\n1 слой a 1",has("готово")]]
+  });
+
+  define(162,{
+    hint:"Зажим 1–3 и выдержка в минутах, снять номер, рестарт или итог. При рестарте восстанавливаются сроки окончания.",
+    example:"0 зажим 1 30\n30000 зажим 2 12\n50000 зажим 3 5\n60000 снять 3\n65000 рестарт\n180000 итог",
+    run(events){
+      let due=[0,0,0],saved="",early=0,boots=0;
+      for(const {t,a} of events){
+        const [op,k,m]=a;
+        if(op==="рестарт"||op==="итог"){
+          fields(a,1);
+          if(op==="рестарт"){due=saved?JSON.parse(saved):[0,0,0];boots++}
+          continue;
+        }
+        fields(a,op==="зажим"?3:2);
+        const i=int(k,1,3)-1;
+        if(op==="зажим"){need(due[i]<=t,"Зажим уже занят.");due[i]=t+int(m,1,60)*60000}
+        else{need(op==="снять"&&due[i]>0,"Зажим не установлен.");if(t<due[i])early++;due[i]=0}
+        saved=JSON.stringify(due);
+      }
+      const left=due.map(x=>Math.max(0,Math.ceil((x-events.at(-1).t)/60000)));
+      return result(left,"Осталось минут "+left.join(", ")+". Досрочно снято "+early+". Перезапусков "+boots+".");
+    },
+    checks:[["0 зажим 1 2\n0 зажим 2 5\n60000 рестарт\n120000 итог",raw("0 3 0")],["0 зажим 3 1\n59999 снять 3",has("снято 1")],["0 зажим 2 0",null]]
+  });
+
+  define(164,{
+    hint:"Тара или вес и два показания в граммах 0–100000. Разность равна правой массе минус левая.",
+    example:"0 тара 50 70\n300 вес 230 250\n600 вес 230 259",
+    run(events){
+      let zero=[0,0],mass=null;
+      for(const {a} of events){
+        const v=ints(a.slice(1),2,0,100000);
+        if(a[0]==="тара"){zero=v;mass=null;continue}
+        need(a[0]==="вес","Используйте «тара» или «вес».");
+        mass=v.map((x,i)=>x-zero[i]);
+        need(Math.min(...mass)>=0,"Масса ниже тары. Повторите установку нуля.");
+      }
+      if(!mass)return result([0,0],"Тара учтена. Положите груз на чаши.");
+      const d=mass[1]-mass[0];
+      return result(mass,d===0?"Чаши уравновешены.":(d>0?"Справа тяжелее на ":"Слева тяжелее на ")+Math.abs(d)+" г.");
+    },
+    checks:[["0 тара 1 2\n1 вес 11 12",has("уравновешены")],["0 вес 7 3",has("Слева тяжелее на 4")],["0 вес 100001 0",null]]
+  });
+
+  define(165,{
+    hint:"Импульс означает один оборот. Итог задаёт конец записи. Отсекаются интервалы короче 20 мс, остановка через 3 с без импульсов.",
+    example:"0 импульс\n4 импульс\n500 импульс\n1000 импульс\n1050 итог",
+    run(events){
+      let pulses=[],bounce=0;
+      for(const {t,text} of events){
+        if(pulses.length&&t-pulses.at(-1)>=3000)pulses=[];
+        if(text==="итог")continue;
+        need(text==="импульс","Отметьте «импульс» или «итог».");
+        if(pulses.length&&t-pulses.at(-1)<20){bounce++;continue}
+        pulses.push(t);
+        while(pulses.length>120||t-pulses[0]>60000)pulses.shift();
+      }
+      const rpm=pulses.length<2?0:60000*(pulses.length-1)/(pulses.at(-1)-pulses[0]);
+      return result(rpm?pulses.map(t=>t-pulses[0]):blank,rpm.toFixed(1)+" об/мин. Отброшено импульсов "+bounce+".");
+    },
+    checks:[["0 импульс\n5 импульс\n500 импульс",r=>r.raw==="0 500"&&has("120.0 об/мин")(r)],["0 импульс\n500 импульс\n3500 итог",raw(blank)],["0 100",null]]
+  });
+
+  define(173,{
+    hint:"Состояние контакта 1 или 0 при переходе. Команда «итог» завершает запись. Шкала 1 мс, до 120 мс. Разрыв короче 5 мс считается дребезгом.",
+    example:"0 1\n4 0\n5 1\n16 0\n23 1\n35 итог",
+    run(events){
+      const start=events[0].t;
+      let state="",bits="";
+      for(const {t,text} of events){
+        need(t-start<120,"Запишите не более 120 мс.");
+        bits+=state.repeat(t-start-bits.length);
+        if(text==="итог")need(state,"Укажите начальный уровень.");
+        else{need(text==="1"||text==="0","Укажите цифровой уровень 1 или 0.");state=text}
+      }
+      bits+=state;
+      if(bits.length<2)return result(blank,"Начальный уровень "+state+". Ожидание перехода или конца записи.");
+      const gaps=[...bits.matchAll(/0+/g)];
+      const marks=gaps.map(g=>(g[0].length<5?"дребезг ":"разрыв ")+(g.index+start)+" мс ("+g[0].length+" мс)");
+      return result([1000,bits],marks.join(", ")||"Контакт непрерывен.");
+    },
+    checks:[["0 1\n2 0\n4 1\n5 итог",r=>r.raw==="1000 110011"&&has("дребезг 2")(r)],["0 1\n1 0\n6 1",has("разрыв 1")],["0 1\n120 итог",null]]
+  });
+
+  define(174,{
+    hint:"Сначала шаг в градусах, затем по одному углу 0–360°. Изменение между замерами до 180°. Пропущенные сектора учитываются отдельно.",
+    example:"0 шаг 45\n0 350\n100 360\n110 0\n250 95\n350 44",
+    run(events){
+      const [first,...rest]=events;fields(first.a,2);
+      const d=int(first.a[1],1,360);
+      need(first.a[0]==="шаг"&&360%d===0,"Выберите шаг, на который делится 360.");
+      if(!rest.length)return result(blank,"Задан шаг "+d+"°. Ожидание первого угла.");
+      let last=null,changes=0,skips=0,back=0;
+      for(const {a} of rest){
+        const angle=ints(a,1,0,360)[0]%360;
+        if(last!==null&&d!==360){
+          const steps=Math.floor((last+turn(last,angle))/d)-Math.floor(last/d);
+          if(steps){changes++;skips+=Math.abs(steps)-1;if(steps<0)back++}
+        }
+        last=angle;
+      }
+      return result([last,d],"Смен фона "+changes+", из них назад "+back+". Пропущено позиций "+skips+".");
+    },
+    checks:[["0 шаг 45\n1 359\n2 360\n3 0",has("Смен фона 1")],["0 шаг 45\n1 100\n2 10",r=>has("назад 1")(r)&&has("позиций 1")(r)],["0 шаг 13\n1 30",null]]
+  });
+
+  define(175,{
+    hint:"Жетон проекта 1–4, «простой» или «итог». Время до следующей отметки учитывается один раз, шкала показывает полные минуты.",
+    example:"0 1\n30000 1\n600000 простой\n900000 2\n1500000 3\n1800000 итог",
+    run(events){
+      const spent=[0,0,0,0],start=events[0].t;
+      let token=0,last=start,sessions=0;
+      for(const {t,text} of events){
+        need(t-start<=86400000,"Ограничьте запись одними сутками.");
+        if(token)spent[token-1]+=t-last;
+        const next=["простой","итог"].includes(text)?0:int(text,1,4);
+        if(next&&next!==token)sessions++;
+        token=next;last=t;
+      }
+      const v=spent.map((ms,i)=>ms>=60000?(i+1)+","+Math.floor(ms/60000):"").filter(Boolean);
+      return result(v.length?v:blank,"Сеансов "+sessions+". Секунд по проектам "+spent.map(x=>x/1000).join(", ")+".");
+    },
+    checks:[["0 1\n100 1\n60000 простой\n120000 итог",r=>r.raw==="1,1"&&has("Сеансов 1")(r)],["0 простой\n60000 итог",raw(blank)],["0 5",null]]
+  });
+
+  define(177,{
+    hint:"Три пары период в мс и начальная фаза в градусах. Далее «отсчёт». При нулевой фазе маятник в центре. В ролике показаны периоды, в расчёте учтены фазы.",
+    example:"0 1600 0 1850 90 2100 180\n800 отсчёт\n800 отсчёт\n3200 отсчёт",
+    run(events){
+      const [first,...rest]=events;fields(first.a,6);
+      const p=[0,2,4].map(i=>int(first.a[i],1000,6000));
+      const phase=[1,3,5].map(i=>int(first.a[i],0,359));
+      const count=phase.map(x=>x%180===0?1:0);
+      const sector=(i,t)=>Math.floor(((t-first.t)*360+phase[i]*p[i])/(180*p[i]));
+      let last=first.t;
+      for(const {t,text} of rest){
+        need(text==="отсчёт"&&t-first.t<=86400000,"Добавьте отсчёт в пределах суток.");
+        for(let i=0;i<3;i++)count[i]+=sector(i,t)-sector(i,last);
+        last=t;
+      }
+      return result(p,"Проходов через центр с начального момента "+count.join(", ")+".");
+    },
+    checks:[["0 1000 0 1000 90 1000 180\n500 отсчёт\n500 отсчёт",has("2, 1, 2")],["0 1000 0 2000 0 3000 0\n1000 отсчёт",has("3, 2, 1")],["0 900 0 1000 0 1000 0\n1 отсчёт",null]]
+  });
+
+  define(180,{
+    hint:"Два целых значения потока от −10 до 10. Положительные направления вправо и вниз. «Обрыв» и 2 с без данных до «итог» гасят движение.",
+    example:"0 2 0\n500 обрыв\n3000 4 -2\n3100 итог",
+    run(events){
+      let v=null,at=0;
+      for(const {t,a,text} of events){
+        if(text==="обрыв"||t-at>=2000)v=null;
+        if(text!=="итог"&&text!=="обрыв"){v=ints(a,2,-10,10);at=t}
+      }
+      const [x,y]=v||[0,0],direction=[x>0?"вправо":x<0?"влево":"",y>0?"вниз":y<0?"вверх":""].filter(Boolean);
+      return result([x,y],direction.length?"Поток "+direction.join(" и ")+", скорость "+Math.hypot(x,y).toFixed(1)+".":v?"Штиль.":"Нет свежих данных. Движение остановлено.");
+    },
+    checks:[["0 -3 4",has("влево и вниз")],["0 10 0\n2000 итог",raw("0 0")],["0 12 0",null]]
+  });
+
+  define(183,{
+    hint:"Частота тона и первой трубки в Гц, от 20 до 5000. Для тишины введите 0 и частоту первой трубки. Восемь соседних полутонов. Базовая частота задаётся целым числом.",
+    example:"0 339.66 330\n200 339.67 330\n400 0 330\n600 440 330",
+    run(events){
+      let display=blank;const notes=[];
+      for(const {a} of events){
+        fields(a,2);
+        const f=num(a[0],0,5000),base=int(a[1],20,5000);
+        need(!f||f>=20,"Минимальная частота тона 20 Гц.");
+        const n=f?Math.round(12*Math.log2(f/base)):-1;
+        const on=n>=0&&n<8;
+        notes.push(on?n+1:f?"вне ряда":"тишина");
+        // Studio accepts integer Hertz. Use a precise reference pair to encode
+        // the chosen semitone even when input lies on a fractional boundary.
+        display=on?[Math.round(440*2**(n/12)),440]:blank;
+      }
+      return result(display,"Трубки по порядку "+notes.join(" → ")+".");
+    },
+    checks:[["0 339.66 330\n1 339.67 330",has("1 → 2")],["0 440 440\n1 0 440",raw(blank)],["0 440 0",null]]
+  });
+
+  define(186,{
+    hint:"Уровень 0–100 или «пауза» на сетке 100 мс. До 120 отсчётов. За шаг атака добавляет до 25 единиц, спад убирает до 10, пауза сразу гасит столбцы.",
+    example:"0 0\n100 100\n500 50\n900 0\n1400 пауза\n1700 70\n2200 0",
+    run(events){
+      const start=events[0].t,steps=new Map();
+      for(const {t,text} of events){
+        need((t-start)%100===0&&t-start<=11900,"Выберите интервал 100 мс и длительность до 11,9 с.");
+        steps.set(t-start,text==="пауза"?null:int(text,0,100));
+      }
+      const v=[];let level=0,target=0;
+      for(let t=0;t<=Math.max(100,events.at(-1).t-start);t+=100){
+        if(steps.has(t))target=steps.get(t);
+        level=target===null?0:level+clamp(target-level,-10,25);
+        v.push(level);
+      }
+      return result(v,"Пик "+Math.max(...v)+" %. Последний уровень "+v.at(-1)+" %.");
+    },
+    checks:[["0 100\n400 0\n500 пауза",raw("25 50 75 100 90 0")],["0 0\n100 100\n200 0",raw("0 25 15")],["0 100\n150 0",null]]
+  });
+
+  define(189,{
+    hint:"В первой строке после времени укажите до 100 байтов рисунка в HEX. Далее «+» или «-» на импульс колеса и «стоп». Первый плюс открывает левый столбец.",
+    example:"0 18 24 42 81 42 24 18\n100 +\n200 +\n300 +\n400 -\n450 стоп",
+    run(events){
+      const [first,...rest]=events,cols=first.a,seq=[];
+      need(cols.length<=100&&cols.every(x=>/^[0-9a-f]{2}$/i.test(x)),"Укажите байты из двух цифр HEX.");
+      let x=-1,stopped=false;
+      for(const {text} of rest){
+        if(text==="стоп"){stopped=true;continue}
+        need(!stopped&&(text==="+"||text==="-"),"После остановки начните новую запись.");
+        const next=x+(text==="+"?1:-1);
+        if(next>=0&&next<cols.length){x=next;seq.push(cols[x])}
+      }
+      need(seq.length<=100,"До 100 перемещений за выдержку.");
+      return result(seq.length?seq:blank,(stopped?"Остановка. ":"")+"Столбец "+(x+1)+" из "+cols.length+". Показано "+seq.length+".");
+    },
+    checks:[["0 11 22 44\n1 +\n2 +\n3 -\n4 стоп",raw("11 22 11")],["0 01 02\n1 +\n2 стоп",has("Столбец 1 из 2")],["0 0X\n1 +",null]]
+  });
+
+  define(194,{
+    hint:"Уровень шума 0–100 или «пропуск». Кольца от центра показывают последние четыре секунды от старшей к новой. Пустые интервалы погашены.",
+    example:"0 20\n500 60\n1000 90\n2100 пропуск\n3050 12\n4100 55",
+    run(events){
+      const last=Math.floor(events.at(-1).t/1000),sum=[0,0,0,0],n=[0,0,0,0];
+      for(const {t,text} of events){
+        if(text==="пропуск")continue;
+        const v=int(text,0,100),i=3+Math.floor(t/1000)-last;
+        if(i>=0){sum[i]+=v;n[i]++}
+      }
+      return result(sum.map((x,i)=>n[i]?Math.round(x/n[i]):0),"Отсчётов по секундам "+n.join(", ")+". Интервалов без записи "+n.filter(x=>!x).length+".");
+    },
+    checks:[["0 90\n999 10\n1000 33\n3000 10",raw("50 33 0 10")],["0 55\n4000 пропуск",raw("0 0 0 0")],["0 -1",null]]
+  });
+
+  define(196,{
+    hint:"Три уровня Холла 0–1023. Новая жила включается при перевесе от 20 единиц. При максимуме ниже 10 все три гаснут.",
+    example:"0 200 190 2\n30 198 200 1\n60 185 210 0\n90 201 200 3",
+    run(events){
+      let active=-1,switches=0;
+      for(const {a} of events){
+        const v=ints(a,3,0,1023),top=Math.max(...v),i=v.indexOf(top);
+        const next=top<10?-1:active<0||top-v[active]>=20?i:active;
+        if(next!==active&&next>=0)switches++;
+        active=next;
+      }
+      return result(active<0?blank:[0,1,2].map(i=>i===active?1:0),"Включений "+switches+". "+(active<0?"Поле слабое.":"Активна жила "+(active+1)+"."));
+    },
+    checks:[["0 50 20 0\n5 40 59 0",raw("1 0 0")],["0 50 20 0\n5 40 60 0",raw("0 1 0")],["0 1 2 3",raw(blank)],["0 2 1024 0",null]]
+  });
+
+  define(199,{
+    hint:"Углы всех пластин от 0 до 359° в каждом отсчёте. Лицевая сторона светится при угле меньше 90° или больше 270°.",
+    example:"0 0 88 180 270\n300 90 91 270 271\n600 91 269 271 359",
+    run(events){
+      const count=events[0].a.length,flips=Array(count).fill(0);
+      need(count>=2&&count<=120,"Укажите углы 2–120 пластин.");
+      const front=x=>x<90||x>270;
+      let previous;
+      for(const {a} of events){
+        const v=ints(a,count,0,359);
+        if(previous)v.forEach((x,i)=>{if(front(x)!==front(previous[i]))flips[i]++});
+        previous=v;
+      }
+      return result(previous,"Лицевых сторон "+previous.filter(front).length+". Переходов по пластинам "+flips.join(", ")+".");
+    },
+    checks:[["0 89 271\n1 90 270",has("Лицевых сторон 0. Переходов по пластинам 1, 1")],["0 0 180\n1 359 180",has("пластинам 0, 0")],["0 0 30\n2 30",null]]
+  });
+
+  define(200,{
+    hint:"Угол энкодера в градусах 0–360. Между отсчётами поворот до 180°. Суммарный ход сохраняется при переходе через ноль.",
+    example:"0 340\n100 355\n200 0\n300 17\n400 12\n500 358",
+    run(events){
+      let pos=null,sum=0,dir=0,reversals=0;
+      for(const {text} of events){
+        const x=int(text,0,360)%360;
+        if(pos!==null&&x!==pos){
+          const d=turn(pos,x);
+          if(dir&&dir!==Math.sign(d))reversals++;
+          dir=Math.sign(d);sum+=d;
+        }
+        pos=x;
+      }
+      return result(pos,"Поворот "+sum+"°. Смен направления "+reversals+".");
+    },
+    checks:[["0 359\n1 0\n2 1",r=>r.raw==="1"&&has("Поворот 2°")(r)],["0 0\n1 359\n2 359\n3 0",has("Смен направления 1")],["0 361",null]]
+  });
+
+  define(203,{
+    hint:"Название образца по таблице карманов. 1 клён, 2 дуб, 3 берёза. Незнакомая метка гасит световоды.",
+    example:"0 клён\n300 осина\n600 дуб\n1000 берёза",
+    run(events){
+      const table=["клён","дуб","берёза"];
+      let index=0,unknown=0;
+      for(const {a} of events){
+        fields(a,1);index=1+table.indexOf(key(a[0]).toLowerCase().replace(/^клен$/,"клён").replace(/^береза$/,"берёза"));
+        if(!index)unknown++;
+      }
+      return result(index||blank,(index?"Карман "+index+", "+table[index-1]+".":"Выбор сброшен.")+" Неизвестных меток "+unknown+".");
+    },
+    checks:[["0 дуб\n1 вяз",raw(blank)],["0 вяз\n1 Береза",r=>r.raw==="3"&&has("меток 1")(r)],["0 дуб клён",null]]
+  });
+
+  define(205,{
+    hint:"Посев или всход, номер ячейки 1–6 и дата ГГГГ-ММ-ДД. Срок от 1 до 21 дня. «Рестарт» загружает сохранённый календарь.",
+    example:"0 посев 1 2028-02-28\n0 посев 2 2028-02-27\n100 всход 1 2028-03-02\n200 рестарт\n300 всход 2 2028-03-04",
+    run(events){
+      let cells=Array(6).fill(null),saved=JSON.stringify(cells),duplicates=0;
+      for(const {a,text} of events){
+        if(text==="рестарт"){cells=JSON.parse(saved);continue}
+        fields(a,3);
+        const i=int(a[1],1,6)-1,day=date(a[2]),c=cells[i];
+        if(a[0]==="посев"){
+          if(c&&day===c.day){duplicates++;continue}
+          need(!c||(c.days&&day>c.day+c.days),"Эта ячейка ещё занята.");
+          cells[i]={day,days:0};
+        }else{
+          need(a[0]==="всход"&&c,"Сначала укажите дату посева.");
+          const days=day-c.day;
+          need(days>=1&&days<=21,"Укажите дату через 1–21 день после посева.");
+          if(c.days){need(c.days===days,"Уже записана другая дата всхода.");duplicates++;continue}
+          c.days=days;
+        }
+        saved=JSON.stringify(cells);
+      }
+      const days=cells.map(c=>c?.days||0);
+      return result(days,"Взошло ячеек "+days.filter(Boolean).length+". Исключено повторов "+duplicates+".");
+    },
+    checks:[["0 посев 1 2028-02-28\n1 рестарт\n2 всход 1 2028-03-01\n3 всход 1 2028-03-01",r=>r.raw==="2 0 0 0 0 0"&&has("повторов 1")(r)],["0 посев 1 2027-02-29",null],["0 всход 2 2026-03-03",null]]
+  });
+
+  define(209,{
+    hint:"Время от полуночи в мс. «Визит» приходит от датчика, «обрыв» отключает передачу, «связь» догружает журнал. Новый визит после 5 с тишины.",
+    example:"0 обрыв\n60000 визит\n60008 визит\n61500 визит\n68000 визит\n70000 связь\n3600000 визит",
+    run(events){
+      const visits=[],sent=new Set();let online=true,last=-Infinity,bounce=0,repeat=0;
+      for(const {t,text} of events){
+        need(t<86400000,"Используйте журнал одних суток.");
+        if(text==="обрыв")online=false;
+        else if(text==="связь")online=true;
+        else{
+          need(text==="визит","Укажите «визит», «обрыв» или «связь».");
+          if(t-last<80)bounce++;
+          else if(t-last<5000)repeat++;
+          else visits.push(t);
+          last=t;
+        }
+        if(online)for(const stamp of visits)sent.add(stamp);
+      }
+      return result(visits.length?visits.map(t=>Math.floor(t/60000)):blank,"Посещений "+visits.length+", дребезг "+bounce+", повторы "+repeat+". Передано "+sent.size+", в очереди "+(visits.length-sent.size)+".");
+    },
+    checks:[["0 обрыв\n1 визит\n20 визит\n1000 визит\n6000 визит\n6100 связь\n6200 связь",r=>r.raw==="0 0"&&has("Передано 2, в очереди 0")(r)],["0 обрыв\n3600000 визит",has("в очереди 1")],["86400000 визит",null]]
+  });
+
+  define(210,{
+    hint:"Четыре амплитуды 0–100 по порядку север, восток, юг, запад. При равном максимуме или тишине сектор не выбирается.",
+    example:"0 0 0 0 0\n500 10 40 40 12\n1000 12 40 75 12",
+    run(events){
+      const points=["север","восток","юг","запад"],history=[];
+      let v;
+      for(const {a} of events){
+        v=ints(a,4,0,100);
+        const max=Math.max(...v),top=v.indexOf(max);
+        if(!max||top!==v.lastIndexOf(max)){history.push(max?"равенство":"тишина");v=null}
+        else history.push(points[top]);
+      }
+      return result(v||blank,"Направления по записи "+history.join(" → ")+".");
+    },
+    checks:[["0 10 12 12 1",raw(blank)],["0 10 12 1 1\n1 0 0 0 0",has("восток → тишина")],["0 1 3 4 101",null]]
+  });
+
+  define(211,{
+    hint:"Диаметр бутона и длина эталона 10 мм в пикселях, затем координаты эталона X Y. Ноль означает отсутствие бутона. Сдвиг более 3 пикселей исключает кадр.",
+    example:"0 30 60 20 30\n100 0 60 20 30\n200 80 60 40 30\n300 90 90 21 30",
+    run(events){
+      let first=null,end=0,n=0,missing=0,shift=0;
+      for(const {a} of events){
+        const [d,r,x,y]=ints(a,4,0,10000);
+        need(r>0,"Укажите ненулевую длину эталона.");
+        if(!d){missing++;continue}
+        if(!first)first={d,r,x,y};
+        if(Math.hypot(first.x-x,first.y-y)>3){shift++;continue}
+        n++;end=d*first.r/r;
+      }
+      const note="Принято кадров "+n+", без бутона "+missing+", со сдвигом "+shift+".";
+      if(n<2)return result(blank,note+" Нужны два устойчивых кадра.");
+      const norm=Math.round(end);
+      need(norm>=1&&norm<=10000,"Проверьте масштаб эталона.");
+      return result([first.d,norm,first.r],note+" Изменение "+(10*(end-first.d)/first.r).toFixed(2)+" мм.");
+    },
+    checks:[["0 10 20 0 0\n1 50 20 4 0\n2 40 40 0 0",r=>r.raw==="10 20 20"&&has("со сдвигом 1")(r)],["0 0 1 3 4",raw(blank)],["0 10 0 1 1",null]]
+  });
+
+  define(212,{
+    hint:"Дата ГГГГ-ММ-ДД и влажность в целых процентах. Ошибки датчика пропускаются, при смене даты начинается новый диапазон.",
+    example:"0 2026-08-10 42\n100 2026-08-11 54\n200 2026-08-11 ошибка\n300 2026-08-11 76\n400 2026-08-11 47",
+    run(events){
+      let day=-Infinity,low,high,rejected=0,n=0;
+      for(const {a} of events){
+        fields(a,2);const d=date(a[0]);
+        need(d>=day,"Даты должны идти по порядку.");
+        if(d!==day){day=d;low=101;high=-1;n=0}
+        if(!/^\d+$/.test(a[1])||+a[1]>100){rejected++;continue}
+        low=Math.min(low,+a[1]);high=Math.max(high,+a[1]);n++;
+      }
+      return result(n?[low,high]:blank,"За дату "+events.at(-1).a[0]+" принято "+n+". Всего ошибок "+rejected+".");
+    },
+    checks:[["0 2026-01-01 83",raw("83 83")],["0 2026-01-01 20\n1 2026-01-02 101\n2 2026-01-02 70",raw("70 70")],["0 2025-02-29 50",null]]
+  });
+
+  define(217,{
+    hint:"Осмотр и длительность 1–15 с, затем «итог». Повтор блокируется до окончания и ещё на 30 с. Это имитация таймера.",
+    example:"0 осмотр 6\n1000 осмотр 10\n6000 итог\n9000 осмотр 1\n37000 осмотр 4",
+    run(events){
+      let end=-Infinity,blocked=0,starts=0;
+      for(const {t,a,text} of events){
+        if(text==="итог")continue;
+        fields(a,2);need(a[0]==="осмотр","Укажите «осмотр» и секунды.");
+        const sec=int(a[1],1,15);
+        if(t<end+30000){blocked++;continue}
+        end=t+1000*sec;starts++;
+      }
+      const left=Math.max(0,end-events.at(-1).t);
+      return result(left?Math.ceil(left/1000):blank,(left?"До выключения "+left+" мс.":"Свет выключен.")+" Запусков "+starts+", заблокировано "+blocked+".");
+    },
+    checks:[["0 осмотр 1\n1000 итог",raw(blank)],["0 осмотр 2\n31999 осмотр 4\n32000 осмотр 3",r=>r.raw==="3"&&has("заблокировано 1")(r)],["0 осмотр 16",null]]
+  });
+
+  define(232,{
+    hint:"Запрос номер столика 1–8, отмена номер или «ответ» первому в очереди. Одновременные запросы идут в порядке строк.",
+    example:"0 запрос 4\n0 запрос 2\n10 запрос 4\n500 запрос 8\n700 отмена 2\n900 ответ",
+    run(events){
+      const q=[];let duplicates=0,answers=0;
+      for(const {a,text} of events){
+        if(text==="ответ"){need(q.length,"Очередь пуста.");q.shift();answers++;continue}
+        fields(a,2);
+        const id=int(a[1],1,8),i=q.indexOf(id);
+        if(a[0]==="запрос"){if(i<0)q.push(id);else duplicates++}
+        else{need(a[0]==="отмена","Используйте «запрос», «отмена» или «ответ».");if(i>=0)q.splice(i,1)}
+      }
+      return result(q.length?q:0,"Ответов "+answers+", повторов "+duplicates+". "+(q.length?"Микрофон столику "+q[0]+".":"Очередь пуста."));
+    },
+    checks:[["0 запрос 8\n0 запрос 3\n0 запрос 8",raw("8 3")],["0 запрос 1\n1 отмена 1",raw("0")],["0 ответ",null]]
+  });
+
+  define(233,{
+    hint:"Метка NFC из тестовой таблицы А1–А8 или Б1–Б8. Буква задаёт команду, цифра участника. Показан герб последней распознанной команды.",
+    example:"0 А1\n20 А1\n100 Б2\n200 Б4\n300 Б1",
+    run(events){
+      const roster=new Map(),teams=new Map();
+      for(const team of ["А","Б"]){
+        teams.set(team,new Set());
+        for(let n=1;n<=8;n++)roster.set(team+n,{team,n});
+      }
+      let selected=null,unknown=0,repeated=0;
+      for(const {a} of events){
+        fields(a,1);
+        const found=roster.get(key(a[0]).toUpperCase());
+        if(!found){unknown++;continue}
+        selected=teams.get(found.team);
+        if(selected.has(found.n))repeated++;
+        selected.add(found.n);
+      }
+      return result(selected?[...selected]:blank,"Команда А — "+teams.get("А").size+", команда Б — "+teams.get("Б").size+". Повторов "+repeated+", неизвестных "+unknown+".");
+    },
+    checks:[["0 А2\n1 А2\n2 Б2",r=>r.raw==="2"&&has("Команда А — 1, команда Б — 1")(r)],["0 Z3",raw(blank)],["0 Б1\n1 Б1",has("Повторов 1")]]
+  });
+
+  define(235,{
+    hint:"Метка музейной модели. «Кодекс» — 1200 год, «призма» — 1666, «луноход» — 1970. При снятии предмета введите «нет».",
+    example:"0 кодекс\n500 нет\n1000 призма\n1100 макет\n1700 луноход",
+    run(events){
+      const objects=new Map([["кодекс",1200],["призма",1666],["луноход",1970]]);
+      let item=null,changed=0,unknown=0;
+      for(const {a} of events){
+        fields(a,1);const tag=key(a[0]).toLowerCase();
+        if(!objects.has(tag)){item=null;if(tag!=="нет")unknown++;continue}
+        if(item!==tag)changed++;
+        item=tag;
+      }
+      const year=objects.get(item),era=year<1500?"Средневековье":year<1900?"Новое время":"Новейшее время";
+      return result(item?[[...objects.keys()].indexOf(item)+1,...objects.values()]:blank,(item?era+", "+year+" г.":"Предмет не выбран.")+" Выборов "+changed+", неизвестных "+unknown+".");
+    },
+    checks:[["0 призма\n10 кодекс",r=>r.raw==="1 1200 1666 1970"&&has("Средневековье")(r)],["0 призма\n1 камень",raw(blank)],["0 луноход",has("1970")]]
+  });
+
+  define(236,{
+    hint:"Каждая строка после времени задаёт новый титр до 24 знаков. «Убрать» очищает табло. Повтор текста сохраняет текущую фразу.",
+    example:"0 Свет и цвет\n1200 Три канала RGB\n1800 убрать\n2000 Перерыв 10 минут",
+    run(events){
+      let caption="",updates=0,at=0;
+      for(const {text,t} of events){
+        need(text.length<=24&&!text.includes("/"),"До 24 знаков без косой черты на один титр.");
+        const next=text==="убрать"?"":text;
+        if(next!==caption){caption=next;updates++;at=t}
+      }
+      return result(caption?"1 "+caption:blank,(caption?"Последний титр с "+at+" мс.":"Табло погашено.")+" Изменений "+updates+".");
+    },
+    checks:[["0 Привет\n50 Вопросы залу\n60 Вопросы залу",r=>r.raw==="1 Вопросы залу"&&has("с 50 мс")(r)],["0 Свет\n500 убрать",raw(blank)],["0 А/Б",null]]
+  });
+
+  define(237,{
+    hint:"Старт, длительность 2–20 секунд и задержка затвора 0–1000 мс. «Отмена» прерывает отсчёт, «итог» продвигает модель. Затвор имитируется.",
+    example:"0 старт 2 80\n500 отмена\n1000 старт 5 100\n6000 итог\n6100 итог\n6100 итог",
+    run(events){
+      let shot=null,frames=0,zeros=0,stops=0;
+      for(const {t,text,a} of events){
+        if(shot&&!shot.zero&&t>=shot.due){zeros++;shot.zero=true}
+        if(shot&&t>=shot.due+shot.delay){frames++;shot=null}
+        if(text==="итог")continue;
+        if(text==="отмена"){if(shot){shot=null;stops++}continue}
+        fields(a,3);
+        need(a[0]==="старт"&&!shot,"Дождитесь затвора или отмените отсчёт.");
+        const sec=int(a[1],2,20);
+        shot={due:t+sec*1000,delay:int(a[2],0,1000),zero:false};
+      }
+      const now=events.at(-1).t;
+      return result(shot&&!shot.zero?Math.max(2,Math.ceil((shot.due-now)/1000)):blank,"Нулевых отметок "+zeros+", снимков "+frames+", отмен "+stops+"."+(shot?" До затвора "+(shot.due+shot.delay-now)+" мс.":""));
+    },
+    checks:[["0 старт 2 100\n2000 итог\n2000 итог\n2099 итог",has("отметок 1, снимков 0")],["0 старт 2 0\n2000 итог\n2000 итог",has("отметок 1, снимков 1")],["0 старт 2 10\n1999 отмена\n3000 итог",has("снимков 0, отмен 1")],["0 старт 1 0",null]]
+  });
+
+  define(238,{
+    hint:"Координаты планшета X Y от 0 до 1000. «Готово» добавляет росчерк в локальную галерею. Повторы объединяются после приведения к 16 × 12.",
+    example:"0 0 800\n50 200 120\n90 480 900\n140 850 20\n200 готово\n250 готово",
+    run(events){
+      const gallery=new Set();
+      let path=[],last="",repeated=0;
+      for(const {a,text} of events){
+        if(text==="готово"){
+          if(!path.length&&last){repeated++;continue}
+          need(path.length>=2,"Для росчерка нужны две разные точки.");
+          last=path.join(" ");if(gallery.has(last))repeated++;
+          gallery.add(last);path=[];continue;
+        }
+        const [x,y]=ints(a,2,0,1000);
+        const pixel=Math.round(x*15/1000)+","+Math.round(y*11/1000);
+        if(pixel!==path.at(-1))path.push(pixel);
+        need(path.length<=50,"Максимум 50 точек на один росчерк.");
+      }
+      return result(path.length>=2?path:last||blank,"В галерее "+gallery.size+", повторов "+repeated+". Точек в черновике "+path.length+".");
+    },
+    checks:[["0 0 0\n1 1000 1000\n2 готово\n3 готово",r=>r.raw==="0,0 15,11"&&has("В галерее 1, повторов 1")(r)],["0 0 0\n1 1000 1000\n2 готово\n3 1 1\n4 999 999\n5 готово",has("повторов 1")],["0 1001 0",null]]
+  });
+
+  define(240,{
+    hint:"Напряжение в В и ток в мА от первой до последней точки за 60 с. Предел мощности 50000 мВт. Между отсчётами мощность меняется линейно.",
+    example:"0 5 100\n7000 5 150\n22500 5 90\n49000 4 100\n60000 5 80",
+    run(events){
+      const start=events[0].t,energy=Array(6).fill(0);
+      let previous=null;
+      for(const {a,t} of events){
+        fields(a,2);
+        const ms=t-start,p=num(a[0],0,100)*num(a[1],0,50000);
+        need(p<=50000&&ms<=60000,"Проверьте длительность и предел мощности.");
+        if(previous){
+          const x=previous.ms,y=previous.p;
+          need(ms>x,"Каждой паре измерений нужно своё время.");
+          const at=n=>y+(p-y)*(n-x)/(ms-x);
+          for(let b=0;b<6;b++){
+            const left=Math.max(x,b*10000),right=Math.min(ms,(b+1)*10000);
+            if(right>left)energy[b]+=(at(left)+at(right))*(right-left)/2;
+          }
+        }
+        previous={ms,p};
+      }
+      const joules=energy.reduce((a,b)=>a+b,0)/1e6;
+      const complete=previous.ms===60000;
+      return result(complete?energy.map(e=>Math.round(e/10000)):blank,(complete?"Энергия за минуту ":"Неполная минута. Накоплено ")+joules.toFixed(4)+" Дж.");
+    },
+    checks:[["0 5 100\n12345 5 100\n60000 5 100",r=>r.raw==="500 500 500 500 500 500"&&has("30.0000 Дж")(r)],["0 1 0\n15000 1 150\n60000 1 600",r=>r.raw==="50 150 250 350 450 550"&&has("18.0000 Дж")(r)],["0 5 100\n0 4 10",null]]
+  });
+
+  define(246,{
+    hint:"Показание датчика «Ясно», «Дождь» или «Снег» и −60…60 °C. «Обрыв» отключает датчик. «USB» имитирует запрос табло. Срок данных 30 с.",
+    example:"0 Ясно 24\n100 USB\n500 обрыв\n700 USB\n2000 Дождь 17\n2050 USB",
+    run(events){
+      let reading=null,at=0,display=blank,command="",sent=0;
+      for(const {t,text,a} of events){
+        if(t-at>=30000||text==="обрыв"){reading=null;display=blank}
+        if(text==="обрыв")continue;
+        if(text==="USB"){
+          display=reading||blank;
+          command=reading?"TEXT "+reading+"°":"CLEAR";
+          sent++;continue;
+        }
+        fields(a,2);
+        need(["Ясно","Дождь","Снег"].includes(a[0]),"Проверьте режим датчика погоды.");
+        reading=a[0]+" "+int(a[1],-60,60);at=t;
+      }
+      return result(display,"Виртуальных передач USB "+sent+"."+(command?" Последняя команда «"+command+"».":" Добавьте USB для отправки.")+(reading?"":" Свежие данные отсутствуют."));
+    },
+    checks:[["0 Снег -1\n29999 USB",r=>r.raw==="Снег -1"&&has("TEXT Снег -1°")(r)],["0 Ясно 24\n30000 USB",r=>r.raw===blank&&has("CLEAR")(r)],["0 Ясно 24\n1 обрыв\n2 USB",raw(blank)],["0 Дождь 61",null]]
+  });
+
+  define(247,{
+    hint:"Первая строка задаёт «запас» и количество книг. Затем «приём» или «выдача» и номер сообщения. Для каждого лотка номера независимы.",
+    example:"0 запас 12\n100 приём 1\n100 выдача 1\n150 приём 1\n500 приём 2",
+    run(events){
+      const [first,...rest]=events;
+      fields(first.a,2);need(first.a[0]==="запас","Укажите начальный запас.");
+      const initial=int(first.a[1],0,9999),incoming=new Set(),outgoing=new Set();
+      let replay=0;
+      rest.forEach(({t,a},i)=>{
+        fields(a,2);
+        need(a[0]==="приём"||a[0]==="выдача","Укажите лоток «приём» или «выдача».");
+        const channel=a[0]==="приём"?incoming:outgoing,code=int(a[1],0,1e9);
+        if(channel.has(code))replay++;
+        channel.add(code);
+        if(rest[i+1]?.t!==t)need(initial+incoming.size>=outgoing.size,"Для выдачи не хватает книг.");
+      });
+      return result([initial,incoming.size,outgoing.size],"Остаток "+(initial+incoming.size-outgoing.size)+". Повторных сообщений "+replay+".");
+    },
+    checks:[["0 запас 0\n10 выдача 1\n10 приём 1\n11 выдача 1",raw("0 1 1")],["0 запас 2\n1 приём 1\n1 приём 1",has("Остаток 3")],["0 запас 0\n1 выдача 1\n2 приём 1",null]]
+  });
+
+  define(248,{
+    hint:"Гнездо 1–9, код детали 1–9 и угол 0, 90, 180 или 270°. Для удаления укажите «снять» и гнездо. Единственный сигнал за всю сборку.",
+    example:"0 1 1 0\n10 2 2 90\n20 3 3 0\n30 4 4 0\n40 5 5 0\n50 6 6 0\n60 7 7 0\n70 8 8 0\n80 9 9 0\n90 2 2 0",
+    run(events){
+      const cells=Array(9).fill(0);
+      let at=null;
+      for(const {a,t} of events){
+        if(a[0]==="снять"){fields(a,2);cells[int(a[1],1,9)-1]=0}
+        else{
+          fields(a,3);
+          const slot=int(a[0],1,9)-1,id=int(a[1],1,9),angle=int(a[2],0,270);
+          need(angle%90===0,"Поверните деталь на угол, кратный 90°.");
+          const previous=cells.findIndex(x=>Math.abs(x)===id);
+          if(previous>=0)cells[previous]=0;
+          cells[slot]=angle?-id:id;
+        }
+        if(at===null&&cells.every((v,i)=>v===i+1))at=t;
+      }
+      // Render a rotated piece as a non-matching code, so it stays red.
+      const v=cells.map((x,i)=>x<0?(i+1)%9+1:x);
+      return result(v,"Правильно "+cells.filter((x,i)=>x===i+1).length+" из 9. "+(at===null?"Сигнала ещё нет.":"Один сигнал в "+at+" мс."));
+    },
+    checks:[["0 1 1 90\n1 2 2 0\n2 снять 2",raw("2 0 0 0 0 0 0 0 0")],["0 1 1 0\n1 2 2 0\n2 3 3 0\n3 4 4 0\n4 5 5 0\n5 6 6 0\n6 7 7 0\n7 8 8 0\n8 9 9 0\n9 снять 3\n10 3 3 0",has("Один сигнал в 8 мс")],["0 1 3 45",null]]
+  });
+
+  define(249,{
+    hint:"Координата 0–100 % или «потеря». После пропажи сигнала линия начинает новый след. Остановку задайте повтором координаты. Хранятся 48 последних полусекунд.",
+    example:"0 30\n500 потеря\n800 10\n1800 80\n2800 80\n3800 50\n4800 20",
+    run(events){
+      const points=[];let dir=0,stops=0,lost=0,turns=0;
+      for(const {t,text} of events){
+        if(text==="потеря"){points.length=0;dir=0;lost++;continue}
+        const x=num(text,0,100),prev=points.at(-1);
+        if(prev){
+          need(t>prev.t,"Для разных координат укажите разное время.");
+          const d=Math.sign(x-prev.x);
+          if(!d)stops++;
+          else{if(dir&&d!==dir)turns++;dir=d}
+        }
+        points.push({t,x});
+      }
+      const samples=[];
+      if(points.length){
+        const end=points.at(-1).t;
+        let j=0;
+        for(let t=end-23500;t<=end;t+=500){
+          if(t<points[0].t)continue;
+          while(j+1<points.length&&points[j+1].t<=t)j++;
+          const a=points[j],b=points[j+1];
+          samples.push(Math.round(b?a.x+(b.x-a.x)*(t-a.t)/(b.t-a.t):a.x));
+        }
+        if(samples.length===1)samples.unshift(Math.round(points[0].x));
+      }
+      return result(samples.length?samples:blank,"Остановок "+stops+", потерь "+lost+", смен направления "+turns+".");
+    },
+    checks:[["0 0\n1000 100\n1500 100\n2000 50",r=>r.raw==="0 50 100 100 50"&&has("смен направления 1")(r)],["0 10\n500 потеря",raw(blank)],["0 100\n500 потеря\n1000 3\n1500 9",raw("3 9")],["0 -10",null]]
+  });
+})();
+
+globalThis.StudioEvents=Object.freeze({parse,evaluate,get:id=>models.get(id),has:id=>models.has(id),entries:()=>models.entries()});
+})();
+// END STUDIO EVENTS
 const scenes=new Map(), drafts=new Map(), TAU=Math.PI*2;
 const dark=[0,0,0], mint=[38,238,180], blue=[62,144,255], violet=[181,84,255], gold=[255,163,42], red=[250,45,40], white=[250,250,245];
 const hues=[mint,blue,violet,gold,red,white];
@@ -1707,6 +3554,7 @@ setInterval(countdown,200);
 function actions(id){
   controls.replaceChildren();
   const t=words();
+  if(t.length===1&&t[0]==="пусто"&&globalThis.StudioEvents?.has(id))return;
   const numbered=(n,fn)=>{for(let i=1;i<=n;i++)fn(i)};
   const oneOf=(labels,index,first=1,run=false)=>labels.forEach((name,i)=>button(name,values=>{
     values[index]=first+i;revise(values);if(run)begin();
@@ -1882,18 +3730,18 @@ function ticker(text,w=24,color=mint){
   g.font="bold 9px sans-serif";g.fillStyle="white";g.fillText(text,0,8,205);
   const len=Math.min(205,Math.ceil(g.measureText(text).width));
   const pixels=g.getImageData(0,0,240,10).data;
-  return scene(w,10,len+w,(x,k,y)=>{
+  return {...scene(w,10,len+w,(x,k,y)=>{
     const u=x+k-w;
     return u<0||u>=len?dark:fade(color,pixels[(240*y+u)*4+3]/255);
-  },text);
+  },text),poster:w};
 }
 function circularGap(a,b,n){return Math.abs(mod(a-b+n/2,n)-n/2)}
 function peaks(v){return v.reduce((i,n,j)=>n>v[i]?j:i,0)}
 project(5,"Песочные часы","Установите две матрицы 8 × 8 вертикально. Горловина в середине. Переключите ориентацию и запустите пересыпание заново.","Ориентация 0 или 1.","0",t=>{
   const flip=reading(t,0,1);
   return scene(8,16,128,(x,k,y)=>{
-    const row=flip?15-y:y,n=Math.floor(k/2);
-    if(x===3&&row===Math.floor(k%16))return white;
+    const row=flip?15-y:y,n=Math.floor(k*64/127);
+    if(row<8&&row*8+x===n)return white;
     return row<8?row*8+x>=n?gold:dark:(15-row)*8+x<n?gold:dark;
   });
 });
@@ -2117,8 +3965,8 @@ project(123,"Периоды маятников","Под тремя маятни�
     "Периоды в с — "+times.map(v=>v/10000).join(" / "));
 });
 project(124,"Спектр камертона","Подпишите восемь колонок матрицы центральными частотами полос. Перенесите уровни спектра, вычисленные аудиоанализатором. Максимум выделится янтарным.","Начало и шаг частот в Гц, затем 8 уровней 0–100.","400 10 0 2 6 15 90 21 3 1",t=>{
-  const [start,step]=sequence(t.slice(0,2),2,1,20000),v=sequence(t.slice(2),8,0,100),p=peaks(v);demand(v[p]);
-  return scene(8,12,50,(x,k,y)=>12-y<=levels(v[x],12)?x===p?gold:blue:dark,"Пик около "+(start+p*step)+" Гц.");
+  const [start,step]=sequence(t.slice(0,2),2,1,20000),v=sequence(t.slice(2),8,0,100),p=peaks(v);
+  return scene(8,12,50,(x,k,y)=>12-y<=levels(v[x],12)?x===p?gold:blue:dark,v[p]?"Пик около "+(start+p*step)+" Гц.":"Тишина.");
 });
 project(126,"Мост через реку","Разложите семь мостиков по пути от берега к берегу. Введите момент установки каждого от начала партии. Уровень воды поднимается каждую секунду.","Семь отметок в секундах, уровень достигает моста на 8-й секунде.","1 2 3 5 4 6 7",t=>{
   const v=sequence(t,7,0,20),won=Math.max(...v)<8;
@@ -2414,7 +4262,10 @@ project(249,"След ведущего","Положите профиль вдо�
 
 function compile(id,raw){
   demand(scenes.has(id)&&raw.trim()&&raw.length<=12000,"Укажите параметры сцены.");
-  const model=scenes.get(id).build(raw.trim().split(/\s+/));
+  const item=scenes.get(id);
+  const blank=raw.trim()==="пусто"&&globalThis.StudioEvents?.has(id);
+  const model=item.build((blank?item.sample:raw).trim().split(/\s+/));
+  if(blank)Object.assign(model,{frames:1,color:()=>dark,note:"Свет выключен."});
   const {w,h,frames,color}=model;
   const data=new Uint8Array(3+2*w*h*frames);
   data.set([w,h,frames]);let p=3;
@@ -2573,7 +4424,58 @@ if(bridge?.signals){
   },200);
   document.addEventListener("visibilitychange",()=>{if(document.hidden)stopInput()});
 }
-function rebuild(setControls=true){
+const eventDrafts=new Map();
+let eventCursor=0;
+function clearReplay(){
+  eventCursor=0;
+  $("eventStep").textContent="По шагам";
+  clearReplayMessages();
+}
+function eventPanel(id,reset){
+  const model=globalThis.StudioEvents?.get(id);
+  $("eventPanel").hidden=!model;
+  if(!model)return;
+  if(reset)eventDrafts.delete(id);
+  $("eventHint").textContent=model.hint;
+  $("eventLog").value=eventDrafts.get(id)??model.example;
+}
+function replay(all){
+  const id=Number($("project").value),log=$("eventLog").value;
+  haltStream();stopInput();clearCountdown();stop();
+  clearReplayMessages();
+  try{
+    const total=StudioEvents.parse(log).length;
+    const count=all?total:eventCursor%total+1;
+    if(!all){
+      eventCursor=count;
+      $("eventStep").textContent=count===total?"Сначала":"Далее · "+(count+1)+"/"+total;
+    }
+    const result=StudioEvents.evaluate(id,log,count);
+    // Validate the entire clip before replacing the last successful parameters.
+    const clip=compile(id,result.raw);
+    if(result.frame!==undefined)demand(Number.isInteger(result.frame)&&result.frame>=0&&result.frame<clip.frames);
+    $("args").value=result.raw;
+    rebuild(true,true);
+    if(!current)throw Error($("issue").textContent);
+    if(result.frame!==undefined){$("step").value=result.frame;render()}
+    if(all){eventCursor=0;$("eventStep").textContent="По шагам"}
+    $("eventNote").textContent=count+" / "+total+" · "+result.t+" мс. "+result.note;
+  }catch(error){
+    $("eventError").textContent=(all?"":"Шаг "+eventCursor+". ")+error.message+" Сцена сохранена без изменений.";
+  }
+}
+function clearReplayMessages(){
+  $("eventNote").textContent=$("eventError").textContent="";
+}
+$("eventLog").oninput=()=>{
+  eventDrafts.set(Number($("project").value),$("eventLog").value);
+  clearReplay();
+};
+$("eventReset").onclick=()=>{eventPanel(Number($("project").value),true);clearReplay()};
+$("eventStep").onclick=()=>replay(false);
+$("eventRun").onclick=()=>replay(true);
+function rebuild(setControls=true,fromLog=false){
+  if(!fromLog)clearReplay();
   stop();
   const id=Number($("project").value),raw=$("args").value;
   drafts.set(id,raw);
@@ -2587,7 +4489,7 @@ function rebuild(setControls=true){
     if(setControls)actions(id);
     const {w,h,frames,note}=current;
     $("size").textContent=w+" × "+h+" · "+w*h+" LED";
-    $("step").max=frames-1;$("step").value=0;
+    $("step").max=frames-1;$("step").value=current.poster??0;
     $("note").textContent=note;
     $("check").textContent="python3 extra/pixel_movie.py check lamp-"+id+".565 --fps 10";
     $("draftSave").onclick=()=>download("draft-"+id+".json",JSON.stringify({format:"firelamp-studio-1",id,raw},null,2),"application/json");
@@ -2618,8 +4520,10 @@ function choose(reset){
   $("draftResult").textContent="";
   clearCountdown();tapTimes=[];haltStream();stopInput();
   const id=Number($("project").value),item=scenes.get(id);
+  eventPanel(id,reset);
   $("hint").textContent=item.hint;
-  if($("category").value!=="all")$("category").value=String(id>250?10:Math.floor((id-1)/25));
+  if($("category").value==="events")$("eventPanel").open=true;
+  else if($("category").value!=="all")$("category").value=String(id>250?10:Math.floor((id-1)/25));
   $("assembly").textContent=item.assembly;
   $("args").value=reset?item.sample:drafts.get(id)??item.sample;
   rebuild();
@@ -2641,11 +4545,11 @@ $("play").onclick=()=>{
 $("print").onclick=()=>window.print();
 document.addEventListener("visibilitychange",()=>{if(document.hidden){stop();haltStream()}});
 const groups=["Интерьер","Окно и балкон","Подарки","Аксессуары","Наука","Игры","Мастерская","Инсталляции","Природа","Мероприятия","Геометрия"];
-$("category").append(new Option("Все проекты","all"));
+$("category").append(new Option("Все проекты","all"),new Option("Сигналы без платы · 92","events"));
 groups.forEach((label,i)=>$("category").append(new Option(label,i)));
 function listProjects(){
   const options=Array.from(scenes.keys()).sort((a,b)=>a-b)
-    .filter(id=>$("category").value==="all"||Number($("category").value)===(id>250?10:Math.floor((id-1)/25)));
+    .filter(id=>$("category").value==="all"||($("category").value==="events"&&StudioEvents.has(id))||Number($("category").value)===(id>250?10:Math.floor((id-1)/25)));
   $("project").replaceChildren(...options.map(id=>new Option(id+" · "+scenes.get(id).name,id)));
   $("count").textContent="Показано "+options.length+" из "+scenes.size;
 }

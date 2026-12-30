@@ -1,6 +1,7 @@
 """Keep a Linux-managed timetable running on a spare Pro while its primary updates."""
 import argparse
 import json
+import os
 from pathlib import Path
 import threading
 import time
@@ -32,11 +33,13 @@ def check_pair(source, dest):
     return a
 
 
-def copy_scene(source, dest):
+def copy_scene(source, dest, before_send=None):
     current = check_pair(source, dest)
     level = timeplan.number(current['brtpct'], 0, 100)
     effect = timeplan.number(current['effect'], 0, 65535)
     power = 'on' if current['pwr'] else 'off'
+    if before_send:
+        before_send()
     fleet.request(dest, f'/cmd?effect={effect}&brtpct={level}&{power}')
     for attempt in range(5):
         time.sleep(0.4)
@@ -68,9 +71,17 @@ class Pair:
     def _save(self, active, pending_off):
         # Commit both facts together before changing the routing of live commands.
         pending = self.file.with_suffix('.tmp')
-        pending.write_text(json.dumps(dict(hosts=self.hosts, active=active, pending_off=pending_off)))
+        with pending.open('w',encoding='utf-8') as f:
+            json.dump(dict(hosts=self.hosts, active=active, pending_off=pending_off), f)
+            f.flush()
+            os.fsync(f.fileno())
         pending.replace(self.file)
         self.active, self.pending_off = active, pending_off
+        parent=os.open(self.file.parent, os.O_RDONLY)
+        try:
+            os.fsync(parent)
+        finally:
+            os.close(parent)
 
     def _finish_return(self):
         if not self.pending_off:
@@ -104,19 +115,18 @@ class Pair:
                 available(self.active)
                 self._finish_return()
             spare = self.hosts[1]
-            if dest == spare and available(spare)['pwr']:
-                raise RuntimeError('spare already in use')
+            def reserve():
+                # Do not claim an already lit spare. Persist cleanup *before*
+                # sending the first command, even if its response is lost.
+                if available(spare)['pwr'] is not False:
+                    raise RuntimeError('spare already in use')
+                self._save(self.active, True)
             try:
-                copy_scene(self.active, dest)
+                copy_scene(self.active, dest, reserve if dest == spare else None)
                 self._save(dest, dest != spare)
             except Exception:
-                if dest == spare:
-                    # We only promote an idle, dark spare. Drop its copied scene
-                    # if the readback or the local journal commit failed.
-                    try:
-                        fleet.request(spare, '/cmd?off')
-                    except Exception:
-                        print('Check power on spare', spare, flush=True)
+                if dest == spare and self.pending_off:
+                    self._finish_return()
                 raise
             print('Schedule active on', dest, flush=True)
             self._finish_return()
@@ -157,6 +167,7 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         pair = Pair(args.primary, args.spare, args.directory)
         available(pair.active)
+        pair.move(pair.active)  # Finish a pending shutdown even without --apply.
         launch = None
         if args.apply:
             image, signature, key = (path.read_bytes() for path in args.apply)

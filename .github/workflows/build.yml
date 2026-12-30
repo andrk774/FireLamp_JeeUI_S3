@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       remote_upgrade:
-        description: 'Check Remote 1.3 to 1.4 on a new emulator'
+        description: 'Check Remote 1.3 → 1.4 → 1.6 → 1.8 → current on a new emulator'
         type: boolean
         default: false
   push:
@@ -103,6 +103,11 @@ jobs:
           java-version: '17'
       - run: node --test tests/command-confirmation.test.cjs
       - run: node extra/gateway/node-red-test.cjs
+      - name: Verify Matter bridge and virtual light
+        working-directory: extra/gateway/matter
+        run: |
+          npm ci --ignore-scripts --no-audit
+          npm test
       - run: node extra/tests/family.cjs
       - run: node extra/tests/family_demo.cjs
       - run: node extra/tests/repair.cjs
@@ -112,6 +117,8 @@ jobs:
       - run: node tests/radio_cities.cjs
       - run: node tests/radio_directory.cjs
       - run: bash android/FireLampRemote/tools/test.sh
+      - run: sdkmanager "platforms;android-35"
+      - run: node extra/tests/remote_voice.cjs
       - run: node extra/tests/panel.cjs
       - run: node extra/tests/device_panel.cjs
       - run: node extra/tests/studio.cjs
@@ -122,6 +129,8 @@ jobs:
       - run: node extra/tests/workshop.cjs
       - run: node extra/tests/pixel-games.cjs
       - run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      - run: python -B extra/studio_events/build.py --check
+      - run: node extra/tests/studio_events.cjs
       - run: node extra/tests/window.cjs
       - run: node extra/tests/lab.cjs
       - run: |
@@ -279,7 +288,10 @@ jobs:
         run: gh release create "${GITHUB_REF_NAME}" out/*.bin --title "${GITHUB_REF_NAME}" --generate-notes
 
   remote_upgrade:
-    if: github.event_name == 'workflow_dispatch' && inputs.remote_upgrade
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.remote_upgrade) ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+       contains(github.event.head_commit.message, '[test-remote-upgrade]'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -303,7 +315,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: python3 -B extra/tests/remote_upgrade.py
+          script: python3 -B extra/tests/remote_upgrade.py --voice
 
   summary:
     if: always()
@@ -316,7 +328,7 @@ jobs:
       - name: Summarize optional checks and physical kits
         env:
           JOB_RESULTS: ${{ toJSON(needs) }}
-          UPGRADE_REQUESTED: ${{ github.event_name == 'workflow_dispatch' && inputs.remote_upgrade }}
+          UPGRADE_REQUESTED: ${{ inputs.remote_upgrade || needs.remote_upgrade.result != 'skipped' }}
         run: |
           python3 -B extra/tests/optional_report.py >> "$GITHUB_STEP_SUMMARY"
           python3 -B extra/tests/verified_kits.py >> "$GITHUB_STEP_SUMMARY"

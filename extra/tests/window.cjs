@@ -490,7 +490,7 @@ for id,(sample,clip) in json.load(sys.stdin).items():
  await page.waitForFunction(()=>document.getElementById('step').valueAsNumber>=1);
  await L('next').click();
  assert.equal(await L('play').getAttribute('aria-pressed'),'false');
- await page.locator('details summary').click();
+ await page.getByText('Параметры проекта',{exact:true}).click();
  await L('draftSave').click();
  const draft=await page.evaluate(async()=>JSON.parse(await blob.text()));
  assert.deepEqual(draft,{format:'firelamp-studio-1',id:157,raw:'FF0000 00FF00 0000FF'});

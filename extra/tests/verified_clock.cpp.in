@@ -1,0 +1,172 @@
+// Compiles the production worker and the ESP-IDF hook with in-memory packets.
+// No sockets, no operating system clock changes and no live DNS.
+#include "../../src/clock_policy.hpp"
+#include <atomic>
+#include <cassert>
+#include <cstdio>
+#include <string>
+#include <sys/time.h>
+#define FIRELAMP_PRO
+constexpr int SNTP_MAX_SERVERS=3, SNTP_SYNC_STATUS_COMPLETED=1, pdPASS=1;
+constexpr int AF_INET=1,SOCK_DGRAM=2,IPPROTO_UDP=3,SOL_SOCKET=4,SO_RCVTIMEO=5;
+constexpr unsigned INADDR_BROADCAST=0xffffffff;
+static unsigned attempts=0,connections=0,published=0;
+static int64_t nowMs=0,wallMs=0;
+static uint32_t replies[3]={1773212400,1773222400,0};
+static uint8_t cookie[8];
+static unsigned idx=0;
+static bool privateServer=false,aliasPeers=false;
+class String : public std::string{
+public:
+    using std::string::string;
+    bool isEmpty()const{return empty();}
+};
+struct TimeProcessor{
+    static TimeProcessor &getInstance(){static TimeProcessor instance;return instance;}
+    String getserver(unsigned i){return i?"0.0.0.0":(privateServer?"private":"pool.ntp.org");}
+};
+struct {bool isConnected(){return true;}}WiFi;
+namespace health{
+std::atomic<lamp_time::Rtc> rtcCheck{lamp_time::Rtc::sampling};
+std::atomic<unsigned> ntpVotes{},ntpReplies{},ntpGeneration{};
+std::atomic<unsigned> timeSource{},rtcSync{};
+std::atomic<int> rtcError{};
+void clockChecked(unsigned source){timeSource=source;++published;}
+void clockPoll(bool);
+}
+struct sockaddr{};
+struct sockaddr_in{struct {uint32_t s_addr=0;} sin_addr;unsigned sin_port=0;};
+struct addrinfo{int ai_family,ai_socktype;sockaddr_in* ai_addr;};
+int getaddrinfo(const char *host,void*,addrinfo*,addrinfo** out){
+    static sockaddr_in address;
+    static addrinfo info;
+    info.ai_addr=&address;
+    *out=&info;
+    idx=*host=='p'?0:*host=='1'?1:2;
+    address.sin_addr.s_addr=aliasPeers?1:idx+1;
+    ++attempts;
+    return 0;
+}
+void freeaddrinfo(addrinfo*){}
+unsigned htons(unsigned x){return x;}
+int socket(int,int,int){++connections;return 3;}
+int connect(int,sockaddr*,size_t){return 0;}
+int setsockopt(int,int,int,timeval*,size_t){return 0;}
+void esp_fill_random(uint8_t *p,unsigned n){std::memset(p,0x37,n);}
+int send(int,const uint8_t* data,size_t n,int){
+    assert(n==48&&data[0]==0x23);
+    std::memcpy(cookie,data+40,8);return n;
+}
+int recv(int,uint8_t *data,size_t,int){
+    if(!replies[idx])return -1;
+    data[0]=0x24;data[1]=2;
+    std::memcpy(data+24,cookie,8);
+    const uint32_t raw=uint32_t(replies[idx]+2208988800LL);
+    for(unsigned i=0;i<4;++i)data[40+i]=uint8_t(raw>>(24-8*i));
+    return 48;
+}
+void close(int){--connections;}
+int64_t esp_timer_get_time(){return nowMs*1000;}
+int xTaskCreate(void (*entry)(void*),const char*,unsigned,void*,int,void*){
+    entry(nullptr);
+    return pdPASS;
+}
+void vTaskDelete(void*){}
+void esp_sntp_set_sync_status(int v){assert(v==SNTP_SYNC_STATUS_COMPLETED);}
+int fakeSet(const timeval *v,void*){wallMs=v->tv_sec*1000+v->tv_usec/1000;return 0;}
+#define settimeofday fakeSet
+
+struct Chip {
+    time_t stamp=1773212400;
+    unsigned writes=0;
+    bool init(){return true;}
+    void get_tm(std::tm *out){*out=*std::gmtime(&stamp);}
+    void set(std::tm *in){++writes;stamp=::timegm(in);}
+};
+struct RTC_Clock{
+    Chip *_rtc=nullptr;
+    bool online=false;
+    unsigned _lastNtp=0;
+    lamp_time::RtcWindow _check{};
+    bool init();
+    void poll();
+    void _init_from_utc_rtc();
+    void _set_rtc_to_utc();
+};
+unsigned millis(){return unsigned(nowMs);}
+std::time_t timegm(const std::tm &t){auto copy=t;return ::timegm(&copy);}
+#define LOGI(...)
+
+// PRODUCTION_MODULE
+
+int main(){
+    using lamp_time::Rtc;
+    RTC_Clock sensor;
+    assert(!sensor.init()&&health::rtcCheck==Rtc::absent);
+    Chip chip;
+    sensor._rtc=&chip;
+    chip.stamp=0;
+    assert(sensor.init()&&health::rtcCheck==Rtc::invalid&&!wallMs);
+    for(int step : {-1,10}){
+        chip.stamp=1773212400;
+        assert(sensor.init()&&health::rtcCheck==Rtc::sampling);
+        chip.stamp+=step;nowMs+=1000;sensor.poll();
+        assert(health::rtcCheck==(step<0?Rtc::backwards:Rtc::drift)&&!wallMs);
+    }
+    chip.stamp=1773212400;
+    assert(sensor.init());
+    for(int i=0;i<3;++i){
+        assert(!wallMs);
+        ++chip.stamp;nowMs+=1000;sensor.poll();
+    }
+    assert(health::rtcCheck==Rtc::valid&&wallMs==chip.stamp*1000&&health::timeSource==1);
+    // A second boot with a stopped clock should reject even a plausible date.
+    health::timeSource=0;
+    wallMs=nowMs=published=0;
+    assert(sensor.init());
+    timeval untrusted{1900000000,0};
+    sntp_sync_time(&untrusted);
+    health::clockPoll(false);
+    health::clockPoll(true);
+    assert(!wallMs&&!attempts); // RTC has first priority even with Wi-Fi up.
+    nowMs+=1000;sensor.poll();
+    nowMs+=1000;sensor.poll();
+    assert(health::rtcCheck==Rtc::stalled&&!wallMs&&!chip.writes);
+    nowMs=4000;
+    health::clockPoll(true);
+    assert(attempts==3&&!connections&&!wallMs);
+    health::clockPoll(true);
+    assert(!published&&!wallMs&&!health::ntpVotes&&health::ntpReplies==2);
+    // A fixed network or returning Wi-Fi can recover from a bad RTC.
+    health::clockPoll(false);
+    replies[2]=replies[0];
+    nowMs+=600;
+    health::clockPoll(true);
+    assert(!wallMs&&attempts==6&&!connections);
+    nowMs+=700;
+    health::clockPoll(true);
+    assert(published==1&&health::ntpGeneration==1&&health::ntpVotes==2);
+    assert(wallMs==1773212400700LL);
+    sntp_sync_time(&untrusted);
+    health::clockPoll(true);
+    assert(published==1&&attempts==6&&wallMs==1773212400700LL);
+    sensor.poll();
+    sensor.poll();
+    assert(chip.writes==1&&chip.stamp==1773212400&&health::rtcError==3);
+    // Duplicate DNS answers cannot form a majority. A custom single
+    // server must never trigger queries to additional public hosts.
+    privateServer=true;
+    health::clockPoll(false);health::clockPoll(true);health::clockPoll(true);
+    assert(attempts==7&&health::ntpReplies==1&&!health::ntpVotes&&published==1);
+    privateServer=false;
+    aliasPeers=true;
+    health::clockPoll(false);health::clockPoll(true);health::clockPoll(true);
+    assert(attempts==10&&health::ntpReplies==1&&!health::ntpVotes&&published==1);
+    aliasPeers=false;
+    // Never apply stale replies after a stalled worker.
+    health::clockPoll(false);health::clockPoll(true);
+    nowMs+=30001;health::clockPoll(true);
+    assert(attempts==13&&health::ntpReplies==3&&!health::ntpVotes&&published==1);
+    puts("Pro RTC: absent, invalid, backwards, jumps, verified boot, stalled, one write on recovery OK");
+    puts("Pro NTP: pre-sync hook, offline startup, no majority, recovery and monotonic compensation OK");
+}

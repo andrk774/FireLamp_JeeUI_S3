@@ -75,13 +75,62 @@ window.FrameBook=(()=>{
  <p>Укажите размер сетки, одинаковое внешнее поле и промежуток в пикселях.</p>
  <div class="row">Столбцы <input type="number" id="cols" value="1" min="1" max="16"> Строки <input type="number" id="rows" value="1" min="1" max="16"> Поле <input type="number" id="pad" value="0" min="0" max="512"> Зазор <input type="number" id="gap" value="0" min="0" max="512"></div>
  <label><input type="checkbox" id="letterbox"> Сохранить пропорции в квадрате</label>
- <p>Оригинал остаётся на устройстве. До закрытия мастерской можно повторно взять выбранное фото.</p>
- <button id="reframe" disabled>Снова из оригинала</button>
+ <p>Края кадра в процентах от исходного снимка</p>
+ <div class="row">
+ <label>Слева <input type="number" id="cropLeft" min="0" max="99" value="0"></label>
+ <label>Справа <input type="number" id="cropRight" min="0" max="99" value="0"></label>
+ <label>Сверху <input type="number" id="cropTop" min="0" max="99" value="0"></label>
+ <label>Снизу <input type="number" id="cropBottom" min="0" max="99" value="0"></label>
+ </div>
+ <div class="row"><button id="reframe" disabled>Снова из оригинала</button>
+ <button id="fullPhoto">Всё фото</button><button id="cancelCrop">Отменить правки</button></div>
+ <p>Каждая обрезка добавляет кадр. Чтобы убрать его, нажмите «Отменить» в списке кадров.</p>
  <button id="reduce" hidden>Уменьшить фото локально</button>
  <output id="scaleHelp"></output><input type="file" id="sheet" accept="image/png,image/jpeg">
+ <p>Чтобы вернуться к фото позднее, сохраните оригинал с параметрами. Фото вместе с метаданными останется в приложении на этом устройстве и будет доступно всем его пользователям. В перенос и экспорт альбома оригиналы не входят.</p>
+ <button id="savePhoto" disabled>Сохранить оригинал</button>
+ <div id="photoList" hidden>
+ <label>Фото на устройстве<select id="storedPhoto" style="display:block;max-width:100%"></select></label>
+ <div class="row"><button id="loadPhoto">Открыть оригинал</button><button id="deletePhoto">Удалить</button></div>
+ <div id="deleteCheck" hidden><p>Удалить выбранный оригинал и настройки обрезки? Готовые кадры останутся.</p>
+ <button id="confirmDeletePhoto">Удалить оригинал</button> <button id="keepPhoto">Отмена</button></div>
+ </div><output id="photoStatus" role="status"></output>
  <p>Порог силуэта <input type="range" id="threshold" max="255" value="120"><button id="binary">Применить силуэт</button></p>
  <button id="contact">Нумерованный лист PNG</button><div id="sheetOutput"></div>
  </details>`;
+ // Only an explicit save writes the original. A crop edit updates metadata
+ // without rewriting the Blob. Deleting a source removes both in one transaction.
+ function photoStore(op,id,blob,settings){
+  return new Promise((resolve,reject)=>{
+   const req=indexedDB.open('FireLampPhotos',1);
+   req.onupgradeneeded=()=>{
+    req.result.createObjectStore('originals');
+    req.result.createObjectStore('settings',{keyPath:'id'});
+   };
+   req.onerror=()=>reject(req.error);
+   req.onsuccess=()=>{
+    const db=req.result;
+    try{
+     const tx=db.transaction(['originals','settings'],op==='load'||op==='list'?'readonly':'readwrite');
+     const images=tx.objectStore('originals'),recipes=tx.objectStore('settings');
+     let result,meta;
+     if(op==='list')meta=recipes.getAll();
+     if(op==='load'){result=images.get(id);meta=recipes.get(id)}
+     if(op==='save'){
+      if(blob)images.add(blob,id);
+      else{
+       const key=images.getKey(id);
+       key.onsuccess=()=>{if(key.result===undefined)tx.abort()};
+      }
+      recipes.put({id,...settings});
+     }
+     if(op==='delete'){images.delete(id);recipes.delete(id)}
+     tx.oncomplete=()=>resolve([result?.result,meta?.result]);
+     tx.onabort=()=>reject(tx.error);
+    }catch(e){reject(e)}finally{db.close()}
+   };
+  });
+ }
  function mount($,say,grab,send,saveFile,panel={}){
   const num=id=>{let e=$(id);return Math.round(clamp(+e.value,+e.min,+e.max))};
   const side=()=>+$('size').value;
@@ -303,39 +352,112 @@ window.FrameBook=(()=>{
     say('Цикл передан на Pro');
    }catch(e){say(e.message)}
   };
-  let original=null,imageRevision=0;
+  const cropKeys=['cols','rows','pad','gap','cropLeft','cropRight','cropTop','cropBottom'];
+  const cropState=()=>({...Object.fromEntries(cropKeys.map(k=>[k,num(k)])),letterbox:$('letterbox').checked});
+  const applyCrop=s=>{
+   for(const k of cropKeys)$(k).value=s[k];
+   $('letterbox').checked=!!s.letterbox;
+  };
+  const defaults=cropState();
+  let lastCrop=defaults,original=null,imageRevision=0,sourceId='',descriptor=null,saving=false;
+  const photoMessage=msg=>$('photoStatus').textContent=msg;
+  const selected=$('storedPhoto');
+  function updatePhoto(){
+   $('savePhoto').disabled=saving||!original||!descriptor;
+   $('savePhoto').textContent=sourceId?'Сохранить настройки кадра':'Сохранить оригинал';
+   $('reframe').disabled=saving||!original;
+   for(const k of ['sheet','storedPhoto','loadPhoto','deletePhoto','confirmDeletePhoto'])$(k).disabled=saving;
+  }
+  async function sources(preferred=''){
+   const [,items]=await photoStore('list');
+   selected.replaceChildren(...items.sort((a,b)=>b.saved-a.saved).map(s=>
+    new Option(new Date(s.saved).toLocaleString('ru-RU')+' · '+s.dimensions,s.id)));
+   if(preferred)selected.value=preferred;
+   $('photoList').hidden=!items.length;
+  }
+  async function managePhoto(op){
+   if(saving)return;
+   const id=selected.value;
+   saving=true;updatePhoto();$('deleteCheck').hidden=true;
+   try{
+    if(op==='save'){
+     if(!original||!descriptor)return;
+     // Persist the last successfully rendered recipe, never half-edited fields.
+     const photoId=sourceId||Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+     await photoStore('save',photoId,sourceId?null:original.slice(0,original.size,original.type),
+      {...descriptor,crop:lastCrop,saved:Date.now()});
+     sourceId=photoId;
+     await sources(photoId);photoMessage('Сохранены оригинал и настройки последнего кадра.');
+    }else if(op==='load'){
+     const [blob,meta]=await photoStore('load',id);
+     if(!meta||!(blob instanceof Blob))throw Error();
+     imageRevision++;sourceId=id;original=blob;descriptor=meta;
+     applyCrop(lastCrop=meta.crop);$('sheet').value='';$('scaleHelp').textContent='';
+     $('reduce').hidden=!meta.reduce;
+     photoMessage('Оригинал открыт. Проверьте края и добавьте новый кадр.');
+    }else if(op==='delete'){
+     await photoStore('delete',id);
+     if(sourceId===id){
+      imageRevision++;sourceId='';original=descriptor=null;
+      $('sheet').value='';$('scaleHelp').textContent='';$('reduce').hidden=true;
+      applyCrop(lastCrop=defaults);
+     }
+     await sources();photoMessage('Оригинал и его настройки удалены.');
+    }else await sources();
+   }catch{
+    photoMessage('Хранилище фото недоступно. Проверьте свободное место. Можно продолжить без сохранения.');
+   }finally{saving=false;updatePhoto()}
+  }
+  $('savePhoto').onclick=()=>managePhoto('save');
+  $('loadPhoto').onclick=()=>managePhoto('load');
+  $('deletePhoto').onclick=()=>$('deleteCheck').hidden=false;
+  $('keepPhoto').onclick=selected.onchange=()=>$('deleteCheck').hidden=true;
+  $('confirmDeletePhoto').onclick=()=>managePhoto('delete');
+  $('cancelCrop').onclick=()=>{imageRevision++;applyCrop(lastCrop);photoMessage('Возвращены настройки последнего кадра.')};
+  $('fullPhoto').onclick=()=>applyCrop({...defaults,letterbox:true});
+  managePhoto('list');
   $('sheet').onchange=()=>{
-   original=$('sheet').files[0];$('reframe').disabled=!original;
+   if(!$('sheet').files[0])return;
+   sourceId='';descriptor=null;original=$('sheet').files[0];
+   $('deleteCheck').hidden=true;photoMessage('');updatePhoto();
    importImage(false);
   };
   $('reduce').onclick=()=>importImage(true);
-  $('reframe').onclick=()=>importImage(false);
+  $('reframe').onclick=()=>importImage(!!descriptor?.reduce);
   async function importImage(reduce){
-   const turn=++imageRevision,f=original;if(!f)return;
+   const turn=++imageRevision,f=original;
+   if(!f||saving)return;
    $('reduce').hidden=true;
    let im;
    try{
+    if(!['image/png','image/jpeg'].includes(f.type))throw Error('Нужен снимок PNG или JPEG');
     if(f.size>24000000)throw Error('Файл больше 24 МБ');
     if(f.size>4000000&&!reduce){
      $('reduce').hidden=false;
      return say('Фото больше 4 МБ. Можно уменьшить копию для одного кадра.');
     }
-    if(reduce&&(num('rows')!==1||num('cols')!==1||num('pad')||num('gap')))throw Error('Для уменьшения выберите один кадр без полей');
+    if(cropKeys.some(k=>!$(k).value||!$(k).validity.valid))throw Error('Проверьте параметры кадра');
+    const crop=cropState(),{rows,cols,pad,gap,cropLeft,cropTop,cropRight,cropBottom,letterbox:fit}=crop;
+    if(reduce&&(rows!==1||cols!==1||pad||gap))throw Error('Для уменьшения выберите один кадр без полей');
     im=reduce?await createImageBitmap(f,{resizeWidth:512,resizeQuality:'high'}):await createImageBitmap(f);
-    if(imageRevision!==turn)return;
-    const rows=num('rows'),cols=num('cols'),pad=num('pad'),gap=num('gap');
-    const w=(im.width-2*pad-(cols-1)*gap)/cols,h=(im.height-2*pad-(rows-1)*gap)/rows;
-    if(w<1||h<1||rows*cols+frames.length>64)throw Error('Проверьте поля, сетку и лимит 64 кадров');
+    if(imageRevision!==turn||!$('sheet').isConnected)return;
+    const left=Math.round(im.width*cropLeft/100),top=Math.round(im.height*cropTop/100);
+    const width=im.width-left-Math.round(im.width*cropRight/100);
+    const height=im.height-top-Math.round(im.height*cropBottom/100);
+    const w=(width-2*pad-(cols-1)*gap)/cols,h=(height-2*pad-(rows-1)*gap)/rows;
+    if(w<1||h<1||rows*cols+frames.length>64)throw Error('Проверьте края, сетку и лимит 64 кадров');
     const tmp=document.createElement('canvas');tmp.width=tmp.height=n;
-    const g=tmp.getContext('2d',{willReadFrequently:true});
-    backup();
+    const g=tmp.getContext('2d',{willReadFrequently:true}),pending=[];
     for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
      g.fillStyle=black;g.fillRect(0,0,n,n);
-     const fit=$('letterbox').checked,tw=fit?n*w/Math.max(w,h):n,th=fit?n*h/Math.max(w,h):n;
-     g.drawImage(im,pad+i*(w+gap),pad+j*(h+gap),w,h,(n-tw)/2,(n-th)/2,tw,th);
-     let pix=g.getImageData(0,0,n,n).data;
-     insert(empty().map((_,k)=>hex(Array.from(pix.slice(4*k,4*k+3)))));
+     const tw=fit?n*w/Math.max(w,h):n,th=fit?n*h/Math.max(w,h):n;
+     g.drawImage(im,left+pad+i*(w+gap),top+pad+j*(h+gap),w,h,(n-tw)/2,(n-th)/2,tw,th);
+     const pix=g.getImageData(0,0,n,n).data;
+     pending.push(empty().map((_,k)=>hex(Array.from(pix.slice(4*k,4*k+3)))));
     }
+    backup();pending.forEach(insert);
+    lastCrop=crop;descriptor={reduce,dimensions:im.width+' × '+im.height};
+    updatePhoto();
     const physical=Number.isInteger(panel.width)&&Number.isInteger(panel.height);
     const loss=[...(w>n||h>n?['кадр → холст']:[]),...(physical&&(n>panel.width||n>panel.height)?['холст → матрица']:[])];
     $('scaleHelp').textContent=(reduce?'Копия ':'Изображение ')+im.width+' × '+im.height+' · кадр '+Math.round(w)+' × '+Math.round(h)+' · холст '+n+' × '+n+' · матрица '+(physical?panel.width+' × '+panel.height:'не подключена')+(loss.length?'. Потеря деталей · '+loss.join(', '):'');

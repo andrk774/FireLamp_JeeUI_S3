@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Only the room name is passed to the local picker. No address or lamp command. -->
+    <capability android:name="actions.intent.OPEN_APP_FEATURE">
+        <intent android:action="android.intent.action.VIEW">
+            <url-template android:value="firelamp://room/{room}"/>
+            <parameter android:name="feature" android:key="room" android:required="true"/>
+        </intent>
+        <intent android:action="android.intent.action.MAIN"
+            android:targetPackage="ru.firelamp.remote"
+            android:targetClass="ru.firelamp.remote.MainActivity"/>
+    </capability>
+</shortcuts>

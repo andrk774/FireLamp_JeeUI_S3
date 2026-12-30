@@ -12,8 +12,11 @@ class Verification(unittest.TestCase):
         self.assertIn('remote_upgrade',jobs['summary']['needs'])
         self.assertIn('workflow_dispatch',jobs['remote_upgrade']['if'])
         self.assertEqual(jobs['remote_upgrade']['permissions'],{'contents':'read'})
-        self.assertEqual(len(set(REVISIONS)),2)
-        for rev in REVISIONS:
+        self.assertIn('[test-remote-upgrade]',jobs['remote_upgrade']['if'])
+        self.assertEqual(REVISIONS[-1],'HEAD')
+        self.assertEqual(len(REVISIONS),5)
+        self.assertEqual(len(set(REVISIONS)),len(REVISIONS))
+        for rev in REVISIONS[:-1]:
             self.assertRegex(rev,'^[a-f0-9]{40}$')
 
     def test_omissions(self):

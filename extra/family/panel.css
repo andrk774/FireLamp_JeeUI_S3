@@ -154,3 +154,10 @@
  .fh .heading .primary{font-size:13px;gap:3px;padding:7px 9px}
  .fh .roomBody .line button{font-size:13px;gap:5px}
 }
+.fh .hiddenActions,.fh .roomRights{border-radius:14px;background:#111b29;border:1px solid var(--line);padding:14px;margin:14px 0}
+.fh .hiddenActions strong{color:#ffce78}
+.fh .roomMember,.fh .roomEvent{flex:1 1 100%;width:100%;justify-content:flex-start;text-align:left;padding:10px;background:#15202f}
+.fh .roomMember small,.fh .roomEvent small,.fh .eventAuthor{display:block;font-size:13px;font-weight:450}
+.fh .hasControls,.fh .eventAuthor{color:var(--mint)}
+.fh .roomEvent{margin:12px 0;border-left:3px solid var(--mint)}
+.fh .roomMember .avatar,.fh .roomEvent .avatar{width:35px;height:35px;font-size:15px}

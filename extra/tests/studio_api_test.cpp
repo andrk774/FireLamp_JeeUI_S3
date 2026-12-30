@@ -215,5 +215,40 @@ int main(){
   nowMs+=90;compose(frame);assert(frame.at(0,0).r==128 && frame.at(0,0).b==128);
   nowMs+=90;compose(frame);assert(!previous && frame.at(0,0).b==255);
   assert(request(R"({"op":"live","w":1,"h":1,"rgb":"0000ff","blendMs":501})")==422);
+  // Local LittleFS playback reads one source row at a time. Partial frames
+  // must not replace the last complete frame.
+  LittleFS.files["/animations/test.565"]={1,1,2,0xf8,0,0x07,0xe0};
+  assert(request(R"({"op":"clip","file":"../test.565","ms":250})")==422);
+  assert(request(R"({"op":"clip","file":"test.565","ms":5})")==422);
+  assert(request(R"({"op":"clip","file":"bad.565","ms":250})")==404);
+  assert(request(R"({"op":"clip","file":"test.565","ms":250})")==200);
+  compose(frame);assert(frame.at(0,0).r==255);
+  nowMs+=250;tick();compose(frame);assert(frame.at(0,0).g==255);
+  nowMs+=250;tick();compose(frame);assert(frame.at(0,0).r==255);
+  LittleFS.files["/animations/test.565"].pop_back();
+  nowMs+=250;tick();assert(!painted && !clip.frames && clipError);
+  LittleFS.files["/animations/small.332"]={1,1,1,0x03};
+  assert(request(R"({"op":"clip","file":"small.332","ms":250,"peak":90})")==200);
+  compose(frame);assert(frame.at(7,3).b==90 && !clipError);
+  assert(request(R"({"op":"endLoop"})")==200 && !painted && !clipFile);
+
+  // Reboot with every possible byte prefix of a new NVS record. No live
+  // object from before the cut is used to recover the chosen schedule.
+  auto before=MemoryPrefs::files;
+  const auto oldRevision=alarmRevision;
+  const auto oldDay=lastDay;
+  assert(claimDay(oldDay+1));
+  const auto saved=MemoryPrefs::files;
+  const char *changed=saved.at("journal0")!=before.at("journal0")?"journal0":"journal1";
+  const auto &bytes=saved.at(changed);
+  for(size_t n=0;n<=bytes.size();++n){
+    MemoryPrefs::files=before;
+    MemoryPrefs::files[changed].assign(bytes.begin(),bytes.begin()+n);
+    alarmJournal={};alarmConfig={};calendar={};lastDay=-1;alarmRevision=0;
+    loadStudio();
+    assert(lastDay==oldDay+int(n==bytes.size()));
+    assert(alarmRevision==oldRevision+unsigned(n==bytes.size()));
+    assert(alarmConfig.minute==421 && !calendar.skip);
+  }
   puts("Pro API: frame, zones, controls, autonomous queue, rollover and alarm OK");
 }

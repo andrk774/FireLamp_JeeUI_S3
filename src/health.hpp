@@ -3,11 +3,13 @@
 #include <atomic>
 #include <ArduinoJson.h>
 #include <LittleFS.h>
+#include "clock_policy.hpp"
+#include <esp_sntp.h>
+#include <esp_timer.h>
 #ifdef FIRELAMP_PRO
 #include <WiFi.h>
 #include <mutex>
 #include <memory>
-#include <esp_sntp.h>
 #include "frame_stats.hpp"
 #endif
 
@@ -24,14 +26,31 @@ inline void uiStatus(JsonObject o){
     o["uiInstalled"]=found;
     o["uiMatch"]=found==uiVersion;
 }
-}
-#ifdef FIRELAMP_PRO
-namespace health {
 inline std::atomic<unsigned> timeSource{0},timeAt{0};
 inline void clockChecked(unsigned source){
     timeAt=uint32_t(esp_timer_get_time()/1000000);
     timeSource=source;
 }
+inline void clockStatus(JsonObject o){
+#ifndef FIRELAMP_PRO
+    if(esp_sntp_get_sync_status()==SNTP_SYNC_STATUS_COMPLETED)clockChecked(2);
+#endif
+    const time_t now=time(nullptr);
+    const auto source=timeSource.load();
+    const bool valid=now>=1577836800 && int64_t(now)<4102444800LL;
+    int offset=0;
+    o["clock_s"]=now;
+    o["clockSynced"]=valid&&source!=0;
+    o["clockOrigin"]=!valid?"none":source==2?"NTP":source==1?"RTC":"system";
+    if(valid&&lamp_time::offsetAt(now,offset))o["utcOffsetMin"]=offset;
+    if(source)o["clockAge_s"]=uint32_t(esp_timer_get_time()/1000000)-timeAt.load();
+}
+}
+#ifdef FIRELAMP_PRO
+namespace health {
+inline std::atomic<lamp_time::Rtc> rtcCheck{lamp_time::Rtc::absent};
+inline std::atomic<unsigned> ntpVotes{0},ntpReplies{0},ntpGeneration{0};
+void clockPoll(bool online);
 inline FrameWindow frames;
 inline std::mutex frameGuard;
 inline void frame(unsigned id,uint32_t elapsed){
@@ -89,7 +108,7 @@ inline void poll(){
     const uint32_t t=millis();
     if(int32_t(t-next)<0)return;
     next=t+1000;
-    if(sntp_get_sync_status()==SNTP_SYNC_STATUS_COMPLETED)clockChecked(2);
+    clockPoll(WiFi.isConnected()&&!recovery.load());
     while(t-minute>=60000){
         minute+=60000;cursor=(cursor+1)%60;
         reconnects-=history[cursor];history[cursor]=0;
@@ -105,9 +124,10 @@ inline void poll(){
 inline void status(JsonObject o){
     const auto n=stage.load();
     diagnostic(o);
-    auto source=timeSource.load();
-    o["clockOrigin"]=source==2?"NTP":source==1?"RTC":time(nullptr)>1577836800?"system":"none";
-    if(source)o["clockAge_s"]=uint32_t(esp_timer_get_time()/1000000)-timeAt.load();
+    const char *states[]={"absent","sampling","valid","invalid","stalled","backwards","drift"};
+    o["rtcCheck"]=states[unsigned(rtcCheck.load())];
+    o["ntpVotes"]=ntpVotes.load();
+    o["ntpReplies"]=ntpReplies.load();
     FrameWindow sample;
     {std::lock_guard<std::mutex> lock(frameGuard);sample=frames;}
     o["frameP95Us"]=sample.p95();o["frameSamples"]=sample.count;o["frameEffect"]=sample.id;

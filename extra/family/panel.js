@@ -105,7 +105,14 @@ window.FireHome=(()=>{
     button(modal,'Вернуться',()=>modal.close()).id='return';
     const sample=add(modal,'div');sample.id='sample';
     add(sample,'h2',state.me.name+' · '+label(state.me.role));
+    add(sample,'h3',word('Разрешено','Allowed'));
     add(sample,'p',state.me.rights.map(label).join(' · ')||word('Только просмотр','View only'));
+    const hidden=add(sample,'div','','hiddenActions');hidden.id='hiddenActions';
+    add(hidden,'strong',word('Скрыто от гостя','Hidden from guest'));
+    const excluded=old.me.rights.filter(r=>!allowed(r)).map(label);
+    if(excluded.length)add(hidden,'p',excluded.join(' · '));
+    add(hidden,'small',word('Только хозяин создаёт приглашения и голосования, меняет права и редактирует сцены.',
+     'Only the owner can invite people, start polls, change permissions and edit scenes.'));
     rooms(sample,true);
     for(const el of sample.querySelectorAll('button,input,select'))el.disabled=true;
    }finally{state=old}
@@ -128,9 +135,11 @@ window.FireHome=(()=>{
     if(op==='preview'){preview(next);return}
     const scope=s=>JSON.stringify([s.me.role,s.me.rooms,s.me.rights]);
     const changed=background&&scope(next)!==scope(state);
-    if(background&&!changed&&(editing||modal?.open||app.querySelector('details[open]')||
+    const profileRoom=modal?.open&&modal.querySelector('[data-profile-room]')?.dataset.profileRoom;
+    const stale=background&&profileRoom&&signature(next.names[profileRoom])!==signature(state.names[profileRoom]);
+    if(background&&!changed&&!stale&&(editing||modal?.open||app.querySelector('details[open]')||
        !['rooms','inbox'].includes(tab)||last>polled))return;
-    if(changed&&modal?.open)modal.close();
+    if((changed||stale)&&modal?.open)modal.close();
     const same=background&&signature(state)===signature(next);
     state=next;received=Date.now();
     if(same)return;
@@ -196,6 +205,20 @@ window.FireHome=(()=>{
    box.setAttribute('aria-hidden','true');
    // CSS illustration of a pendant lamp, lit shelves, plants and furniture.
    for(const part of ['pendant','shelf','pot',/спальн|детск|bedroom|nursery/i.test(r.name)?'bed':'sofa','floor'])add(box,'i','',part);
+  }
+  function roomProfile(r,u){
+   modal.replaceChildren();
+   const box=add(modal,'div');box.dataset.profileRoom=r.id;
+   const head=row(box);avatar(head,u);add(head,'h2',u.name);
+   add(box,'p',label(u.role)+' · '+r.name);
+   if(active()){
+    const rights=add(box,'div','','roomRights');
+    add(rights,'strong','Права в этой комнате');
+    add(rights,'p',u.rights.map(label).join(' · ')||'Только просмотр');
+    if(u.id&&r.controller&&r.controller!==u.id)add(rights,'small','Светом временно управляет другой участник.');
+   }
+   button(modal,word('Закрыть','Close'),()=>modal.close(),'primary');
+   modal.showModal();
   }
   function rooms(p,previewing=false){
    const mine=state.rooms.filter(r=>state.me.home.includes(r.id));
@@ -265,7 +288,18 @@ window.FireHome=(()=>{
     }
     const canPass=allowed('handover')&&['night','scene','off'].some(allowed)&&!state.paused;
     for(const u of people){
-     const line=row(details);avatar(line,u);add(line,'span',u.name+' · '+label(u.role));
+     const line=row(details);
+     if(active()){
+      const member=button(line,'',()=>roomProfile(r,u),'roomMember');
+      member.dataset.member=u.id;
+      avatar(member,u);
+      const name=add(member,'span');add(name,'strong',u.name);
+      const controls=u.rights.some(a=>['night','off','scene'].includes(a));
+      const status=controls?(u.id&&r.controller===u.id?'Управляет':'Может управлять'):'Без управления';
+      add(name,'small',label(u.role)+' · '+status,controls?'hasControls':'');
+     }else{
+      avatar(line,u);add(line,'span',u.name+' · '+label(u.role));
+     }
      if(canPass&&u.canReceive&&state.me.id!==u.id&&!locked)
       button(line,label('handover'),()=>send('handover',{id:u.id}));
     }
@@ -277,8 +311,17 @@ window.FireHome=(()=>{
       send('event',{at,scene:+sel.value});
      });
     }
-    for(const e of state.events.filter(e=>e.room===room))
-     add(panel,'p',when(e.at)+' · '+state.scenes[e.scene]+' · '+e.by,'meta');
+    for(const e of state.events.filter(e=>e.room===room)){
+     const author=people.find(u=>u.id===e.uid);
+     const event=button(panel,'',()=>roomProfile(r,author),'roomEvent');
+     event.disabled=!author;
+     if(author){event.dataset.organizer=author.id;avatar(event,author)}
+     const info=add(event,'span');
+     add(info,'strong',state.scenes[e.scene]);
+     add(info,'small',when(e.at));
+     add(info,'span',author?word('Организатор · ','Organiser · ')+author.name:
+      word('Организатор недоступен','Organiser unavailable'),'eventAuthor');
+    }
     if(r.history.length){
      const hist=group(panel,word('Последние команды','Recent commands'));
      for(const e of r.history)add(hist,'p',[e.by,label(e.kind),state.scenes[e.scene],when(e.at)].filter(Boolean).join(' · '));
@@ -490,7 +533,7 @@ window.FireHome=(()=>{
    for(const g of state.guests){
     const person=card(people),line=row(person),expired=g.until<=now();
     avatar(line,g);const name=add(line,'div');add(name,'strong',g.name);add(name,'small',label(g.role));
-    add(line,'span',expired?'Срок истёк':!g.connected?'Ожидает входа':g.lastSeen?'Заходил · '+when(g.lastSeen):'Вход был',expired||!g.connected?'flag idle':'flag');
+    add(line,'span',expired?'Срок истёк':state.paused?'На паузе':g.lastSeen?'Заходил · '+when(g.lastSeen):g.connected?'Вход был':'Ожидает входа',expired||!g.connected?'flag idle':'flag');
     add(person,'p',g.rooms.map(i=>state.rooms.find(r=>r.id===i)?.name).filter(Boolean).join(' · ')+' / до '+when(g.until));
     add(person,'small',g.rights.map(label).join(' · ')||'Только просмотр');
     const actions=row(person);

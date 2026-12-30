@@ -95,6 +95,13 @@ window.bootFireHomeDemo=(root=document.getElementById('family'),onExit)=>{
    q.state=!q.auto?'result':paused||r.until>now()||now()-q.end>30?'held':'simulation';
   }
  }
+ function roomRights(m,r){
+  return m.rights.filter(action=>{
+   if(action==='handover')return !paused&&allowed(m.id,r.id,action)&&
+    (!m.id||r.controller===m.id||(!r.controller&&r.offer<0));
+   return !m.id||!r.controller||r.controller===m.id||!['night','off','scene'].includes(action);
+  });
+ }
  function view(user){
   const names={},isOwner=user.id===0;
   const shared=user.rooms.map(id=>{
@@ -105,13 +112,17 @@ window.bootFireHomeDemo=(root=document.getElementById('family'),onExit)=>{
     const {votes,...data}=poll;
     card.poll={...data,mine:votes.get(user.id)??null,tally:tally(poll)};
    }
+   const canPass=roomRights(user,r).includes('handover');
    names[id]=[...people.values()].filter(m=>active(m.id)&&(!m.id||!paused)&&m.rooms.includes(id)).map(m=>({
-    id:m.id,name:m.name,role:m.role,avatar:m.avatar,canReceive:!paused&&allowed(m.id,id,'handover'),rights:isOwner?m.rights:[]
+    id:m.id,name:m.name,role:m.role,avatar:m.avatar,canReceive:canPass&&m.id!==user.id&&allowed(m.id,id,'handover'),
+    rights:isOwner?roomRights(m,r):[]
    }));
    return card;
   });
   const result={me:user,now:now(),rooms:shared,names,simulation:true,favorites,scenes:scenes.map(s=>s.name),
-   events:events.filter(e=>user.rooms.includes(e.room)),
+   events:events.filter(e=>names[e.room]?.some(p=>p.id===e.uid)).map(e=>({
+    ...e,by:people.get(e.uid).name,role:people.get(e.uid).role
+   })),
    inbox:inbox.filter(i=>isOwner||(user.rooms.includes(i.room)&&(i.uid===user.id||i.kind==='suggest')))};
   if(isOwner)Object.assign(result,{roles,enabled,paused,durations,edits:scenes,
    editing:editor&&editor.until>now()?editor.scene:null,

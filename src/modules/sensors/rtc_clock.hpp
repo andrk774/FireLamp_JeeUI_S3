@@ -39,6 +39,9 @@
 #include "sensors.hpp"
 #include "bm8563.hpp"
 #include "uRTCLib.h"
+#ifdef FIRELAMP_PRO
+#include "../../clock_policy.hpp"
+#endif
 
 // sensors types enum
 enum class rtc_chip_t{
@@ -52,6 +55,7 @@ class GenericRTC {
 
 public:
   GenericRTC(){};
+  virtual ~GenericRTC()=default;
   virtual bool init() = 0;
   virtual void get_tm(tm* time) = 0;
   virtual void set(tm* time) = 0;
@@ -83,6 +87,10 @@ public:
 class RTC_Clock : public GenericSensor {
   rtc_chip_t _chip;
   std::unique_ptr <GenericRTC> _rtc;
+#ifdef FIRELAMP_PRO
+  lamp_time::RtcWindow _check;
+  unsigned _lastNtp=0;
+#endif
 
 public:
   RTC_Clock(int32_t id);
@@ -92,7 +100,7 @@ public:
 
   bool init() override;
 
-  void poll() override {};
+  void poll() override;
 
 private:
   void _set_time_cb();

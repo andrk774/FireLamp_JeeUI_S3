@@ -1,6 +1,6 @@
 # FireLamp Pro · ESP32-S3 N16R8
 
-[Первый запуск и обновление 1.8](doc/UPDATE-18.md) · [Семейный доступ](extra/family/README.md) · [Мастер USB](extra/usb/README.md) · [Проверки версии 1.6](doc/CHECKS-16.md) · [Проверка 1 000 предложений](doc/ROADMAP-1000.md)
+[Первый запуск и обновление 1.9](doc/UPDATE-19.md) · [92 сценария Studio](doc/balcony/STUDIO.md#сигналы-без-платы) · [Семейный доступ](extra/family/README.md) · [Мастер USB](extra/usb/README.md) · [Проверки версии 1.6](doc/CHECKS-16.md) · [Проверка 1 000 предложений](doc/ROADMAP-1000.md)
 
 [Мастерская света](doc/WORKSHOP.md) · [254 макета](doc/balcony/STUDIO.md) · [Календарь и расписания](doc/CALENDAR.md) · [Проверка комплекта](doc/REPAIR.md)
 
@@ -10,7 +10,7 @@
 
 [Цветные схемы подключения](doc/wiring/) · [ИК-пульты и обучение HX1838](doc/IR.md)
 
-[FireLamp Remote 1.8 для Android](android/FireLampRemote/) · [Экспериментальная плитка Wear OS](android/FireLampWrist/) · [Пиксельный экран и игры](doc/POCKET.md) · [Галерея](android/FireLampRemote/images/) · [Лента на балконе и гирлянда на окне](doc/BALCONY.md)
+[FireLamp Remote 1.9 для Android](android/FireLampRemote/) · [Экспериментальная плитка Wear OS](android/FireLampWrist/) · [Пиксельный экран и игры](doc/POCKET.md) · [Галерея](android/FireLampRemote/images/) · [Лента на балконе и гирлянда на окне](doc/BALCONY.md)
 
 <p>
   <a href="android/FireLampRemote/"><img src="android/FireLampRemote/images/v1.2/home.png" alt="Пульт FireLamp Remote" width="168"></a>
@@ -600,14 +600,14 @@ python3 extra/tests/run_host_tests.py
 
 1. Измените `LAMPFW_VERSION_MAJOR`, `LAMPFW_VERSION_MINOR`, `LAMPFW_VERSION_REVISION` в [src/main.h](src/main.h).
 2. Соберите прошивки, проверьте изменения, создайте коммит и отправьте его.
-3. Создайте **новый** тег с тем же номером. Например, если в `main.h` установлена версия `4.3.1`:
+3. Создайте **новый** тег с тем же номером. Например, если в `main.h` установлена версия `4.3.2`:
 
    ```bash
-   git tag v4.3.1
-   git push origin v4.3.1
+   git tag v4.3.2
+   git push origin v4.3.2
    ```
 
-`git tag` отмечает текущий коммит локально, `git push origin v4.3.1` отправляет только этот тег. GitHub Actions соберёт прошивки и создаст Release. Если номер тега не совпадает с версией в `main.h`, выпуск не создаётся. Уже опубликованный тег не переиспользуйте.
+`git tag` отмечает текущий коммит локально, `git push origin v4.3.2` отправляет только этот тег. GitHub Actions соберёт прошивки и создаст Release. Если номер тега не совпадает с версией в `main.h`, выпуск не создаётся. Уже опубликованный тег не переиспользуйте.
 
 Workflow запускается при изменениях в `main`, pull request, теге `v*` и вручную через **Run workflow**. Изменения только Markdown или `doc/` не запускают сборку при push. Старый неудачный запуск остаётся красным после исправления — проверяйте запуск нового коммита.
 

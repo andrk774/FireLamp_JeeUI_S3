@@ -55,7 +55,7 @@ python3 extra/lamp_gateway.py desk.json --apply --db desk.sqlite --tls-ca ca.pem
 | obs | `{"output":"stream","active":true}` | Выходы stream и record меняются независимо, на табло отображаются > LIVE и * REC |
 | ntfy | `{"topic":"mail"}` | Подавайте только признак bell, mail или alert. Короткие знаки на табло не содержат текста уведомлений |
 | blynk | `{"V0":1,"V1":35}` | Legacy V0 задаёт питание 0–1, V1 яркость 0–100. Обратные значения возвращаются в state.pins |
-| matter | `{"on":true,"level":120,"rgb":[80,20,0]}` | Команда внешнего моста для Pro. Яркость 0–254, компоненты RGB 0–255 |
+| matter | `{"on":true,"level":120,"rgb":[80,20,0]}` | [Команда внешнего моста для Pro и тест Matter.js](matter/README.md). Яркость 0–254, компоненты RGB 0–255 |
 
 ## Подключение инструментов
 

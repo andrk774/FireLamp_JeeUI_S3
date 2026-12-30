@@ -155,6 +155,36 @@ class Visits(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.do(self.owner,'decide',id=i,approve=True)
         self.assertEqual(len(self.out),1)
+    def test_preview_and_restricted_calendar_profile(self):
+        data=dict(role='reader',name='Preview',rooms=[0],minutes=15,rights=['help'])
+        sample=self.do(self.owner,'preview',**data)
+        self.assertEqual(sample['me']['rights'],['help'])
+        key=self.do(self.owner,'invite',**data)['issued']
+        for action in RIGHTS['resident']-{'help'}:
+            with self.subTest(action=action),self.assertRaises(PermissionError):
+                self.do(key,action,room=0,scene=0)
+        self.assertFalse(self.out)
+        uid=self.do(self.key,'event',room=0,scene=1,at=1030)['me']['id']
+        self.do(self.key,'profile',name='Ира',avatar=6)
+        guest=self.do(key,'state')
+        self.assertEqual(guest['events'][0]['by'],'Ира')
+        self.assertTrue(all(not p['rights'] and not p['canReceive'] for p in guest['names'][0]))
+        self.assertFalse(self.do(self.owner,'pause')['events'])
+        self.assertTrue(self.do(self.owner,'pause')['events'])
+        self.do(self.owner,'revoke',id=uid)
+        self.assertFalse(self.do(key,'state')['events'])
+
+    def test_effective_access_depends_on_room_controller(self):
+        key=self.visit(rooms=[0,1])
+        self.do(self.key,'handover',room=0,id=self.do(key,'state')['me']['id'])
+        self.do(key,'accept',room=0)
+        state=self.do(self.owner,'state')
+        self.assertFalse(set(state['names'][0][1]['rights'])&{'night','off','scene','handover'})
+        self.assertIn('scene',state['names'][0][2]['rights'])
+        uid=self.do(key,'state')['me']['id']
+        state=self.do(self.owner,'access',id=uid,rooms=[0],role='resident',rights=['handover'])
+        self.assertEqual(state['names'][0][2]['rights'],[])
+
     def test_calendar(self):
         state=self.do(self.key,'event',room=0,scene=1,at=1020)
         self.assertEqual(state['events'][0]['by'],'Anne')

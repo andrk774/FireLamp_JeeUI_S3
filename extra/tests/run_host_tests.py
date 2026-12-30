@@ -21,6 +21,8 @@ run("https_test", [tests / "https_test.cpp", root / "src/https_client.cpp"],
 
 
 run("clock_test", [tests/"clock_test.cpp"])
+run("clock_policy", [tests/"clock_policy.cpp"])
+run("row_clip", [tests/"row_clip.cpp"], "-I"+str(tests/"pro_stubs"))
 run("ir_frames", [tests / "ir_frames.cpp"])
 source = tests / "state_test.cpp"
 deps = root / ".pio/libdeps"

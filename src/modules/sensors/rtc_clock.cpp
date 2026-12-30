@@ -50,7 +50,8 @@ static std::time_t timegm(std::tm const& t){
 }
 
 RTC_Clock::RTC_Clock(int32_t id) : GenericSensor(id){
-  poll_rate = 3600;
+  poll_rate = 1;
+  last_poll_tstamp = millis();
   TimeProcessor::getInstance().attach_callback([this](){ _set_rtc_to_utc(); });
 }
 
@@ -77,7 +78,11 @@ void RTC_Clock::load_cfg(JsonVariantConst cfg){
 }
 
 bool RTC_Clock::init(){
-  online =_rtc->init();
+  online = _rtc && _rtc->init();
+#ifdef FIRELAMP_PRO
+  _check={};
+  health::rtcCheck=lamp_time::Rtc::absent;
+#endif
 
   if (online){
     _init_from_utc_rtc();
@@ -85,30 +90,37 @@ bool RTC_Clock::init(){
   return online;
 }
 
-void RTC_Clock::_init_from_utc_rtc(){
-  char buff[std::size("yyyy-mm-ddThh:mm:ss")];
-  std::time_t t = std::time({});
-  std::strftime(std::data(buff), std::size(buff), "%FT%T", std::localtime(&t));
-  LOGD(T_clock, printf, "Sys clock:%s\n", buff);
-  tm rtc_tm;
-  _rtc->get_tm(&rtc_tm);
-  // we keep RTC clock in UTC, as it is not capable to keep timezone rules and DST changes
-  std::strftime(std::data(buff), std::size(buff), "%FT%T", &rtc_tm); //std::gmtime(&rtc_clk));
-  LOGD(T_clock, printf, "RTC UTC clock:%s\n", buff);
-    // if sys time >5 sec behind RTC time - reset system time to RTC's
-  if ( difftime(timegm(rtc_tm), t) > 5){
-    // convert RTC's UTC to localtime
-    std::time_t rtc_time{timegm(rtc_tm)};
-    timeval tv{rtc_time, 0};
-    if(settimeofday(&tv, NULL)==0){
+void RTC_Clock::poll(){
 #ifdef FIRELAMP_PRO
-      health::clockChecked(1);
-#endif
-    }
-
-    std::strftime(std::data(buff), std::size(buff), "%FT%T", std::localtime(&rtc_time));
-    LOGI(T_clock, printf, "Sync local clock to RTC:%s\n", buff);
+  if(_check.state==lamp_time::Rtc::sampling)_init_from_utc_rtc();
+  // The consensus worker hands off to the main loop. I2C stays on the sensor task.
+  const unsigned generation=health::ntpGeneration.load();
+  if(generation!=_lastNtp && health::timeSource.load()==2){
+    _lastNtp=generation;
+    _set_rtc_to_utc();
   }
+#endif
+}
+
+void RTC_Clock::_init_from_utc_rtc(){
+  std::tm reading{};
+  _rtc->get_tm(&reading);
+  if(!lamp_time::civil(reading)){
+#ifdef FIRELAMP_PRO
+    health::rtcCheck=_check.state=lamp_time::Rtc::invalid;
+#endif
+    return;
+  }
+  const time_t epoch=timegm(reading);
+#ifdef FIRELAMP_PRO
+  const auto result=_check.observe(esp_timer_get_time()/1000,epoch);
+  health::rtcCheck=result;
+  if(result!=lamp_time::Rtc::valid)return;
+#endif
+  // Never replace an already synchronized clock when modules are reloaded.
+  if(health::timeSource.load()==2 || std::time(nullptr)>=1577836800)return;
+  timeval tv{epoch,0};
+  if(settimeofday(&tv,nullptr)==0)health::clockChecked(1);
 }
 
 void RTC_Clock::_set_rtc_to_utc(){
@@ -142,7 +154,7 @@ void RTC_Clock::_set_rtc_to_utc(){
 
 
 void RTC_DS32::get_tm(tm* time) {
-  _rtc.refresh();
+  if(!_rtc.refresh()){*time={};return;}
   time->tm_year = _rtc.year() + 100;  // RTC returns year in 2 digits, tm_year is years since 1900
   time->tm_mon = _rtc.month() - 1;    // RTC returns month in 1-12, tm_mon is 0-11
   time->tm_mday = _rtc.day();

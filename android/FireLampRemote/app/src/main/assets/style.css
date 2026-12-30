@@ -238,6 +238,9 @@ nav.short{grid-template-columns:none;grid-auto-columns:minmax(0,1fr);grid-auto-f
 #connectSteps{display:grid;gap:5px;margin-top:8px}
 #connectSteps span{padding:8px;background:var(--card);border-radius:10px}
 #connectSteps .failed{color:#ffa493;border:1px solid currentColor}
+#connectSteps .passed{color:var(--mint)}
+#clockCheck:not(:empty){margin:10px 0;padding:10px;background:var(--card);border-radius:12px}
+#timeGap{display:block;margin-top:5px}
 #guideGrid:not(:empty){display:grid;grid-template-columns:repeat(2,1fr);gap:5px;padding:4px;border-inline:1px dashed var(--mint)}
 #guideGrid i{grid-column:span 2;height:16px;border:1px solid #628292;border-radius:4px}
 #guideGrid i.half{grid-column:span 1}

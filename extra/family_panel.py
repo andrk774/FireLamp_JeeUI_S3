@@ -201,6 +201,17 @@ class Family:
         with self.lock:
             return copy.deepcopy(self._view(user))
 
+    def room_rights(self,uid,rid):
+        """Granted commands that the room's current controller allows."""
+        room=self.rooms[rid]
+        rights=set(self.people[uid]['rights'])
+        if uid and room['controller'] not in (0,uid):
+            rights-=ACTIONS
+        if (self.paused or not self.allowed(uid,rid,'handover') or
+                uid and room['controller']!=uid and (room['controller'] or room.get('pending'))):
+            rights.discard('handover')
+        return sorted(rights)
+
     def _view(self,user):
         uid=user['id']
         shared=[]
@@ -217,13 +228,17 @@ class Family:
                 card['poll']={**{k:v for k,v in poll.items() if k!='votes'},
                               'mine':poll['votes'].get(uid),'tally':[totals[i] for i in range(len(self.scenes))]}
             shared.append(card)
+            can_pass=uid>=0 and 'handover' in self.room_rights(uid,rid)
             names[rid]=[{'id':i,'name':p['name'],'avatar':p['avatar'],'role':p['role'],
-                         'canReceive':not self.paused and self.allowed(i,rid,'handover'),
-                         'rights':p['rights'] if uid==0 else []}
+                         'canReceive':can_pass and i!=uid and self.allowed(i,rid,'handover'),
+                         'rights':self.room_rights(i,rid) if uid==0 else []}
                         for i,p in self.people.items() if self.active(i) and (not i or not self.paused) and rid in p['rooms']]
         items=[i for i in self.inbox if i['room'] in user['rooms'] and
                (i['uid']==uid or uid==0 or i['kind']=='suggest')]
-        view=dict(me=user,now=int(self.clock()),rooms=shared,names=names,events=[e for e in self.events if e['room'] in user['rooms']],
+        # Resolve the organiser in this room, never via another room or a saved name.
+        events=[dict(e,by=p['name'],role=p['role']) for e in self.events
+                for p in names.get(e['room'],()) if p['id']==e['uid']]
+        view=dict(me=user,now=int(self.clock()),rooms=shared,names=names,events=events,
                   inbox=items,scenes=[s['name'] for s in self.scenes],favorites=self.favorites,
                   simulation=not bool(self.dispatch))
         if uid==0:

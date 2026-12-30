@@ -409,6 +409,29 @@ public final class NativeBridge {
         view.post(() -> { if (!closed) view.evaluateJavascript(js, null); });
     }
 
+    @JavascriptInterface public String appVersion() {
+        try {
+            return app.getPackageManager().getPackageInfo(app.getPackageName(),0).versionName;
+        } catch (android.content.pm.PackageManager.NameNotFoundException unavailable) {
+            return "";
+        }
+    }
+
+    /** Report local Wi-Fi even if the AP has no internet uplink. */
+    @JavascriptInterface public String wifiState() {
+        try {
+            android.net.ConnectivityManager cm=app.getSystemService(android.net.ConnectivityManager.class);
+            if (cm==null) return "unknown";
+            for (android.net.Network n:cm.getAllNetworks()) {
+                android.net.NetworkCapabilities c=cm.getNetworkCapabilities(n);
+                if (c!=null && c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)) return "wifi";
+            }
+            return "offline";
+        } catch (RuntimeException unavailable) {
+            return "unknown";
+        }
+    }
+
     @JavascriptInterface public void request(String id,String method,String url,String body,String secretKey) {
         if(closed || id==null || id.length()>256)return;
         Job job=new Job(id,method,url,body,secretKey);

@@ -21,6 +21,57 @@ def run(source, *flags):
         subprocess.run([target], check=True, env={'TZ': 'UTC'})
 
 
+clock = (root / 'src/verified_clock.cpp').read_text(encoding='utf-8')
+clock = '\n'.join(line for line in clock.splitlines() if not line.startswith('#include'))
+rtc = (root / 'src/modules/sensors/rtc_clock.cpp').read_text(encoding='utf-8')
+rtc = rtc[rtc.index('bool RTC_Clock::init()'):rtc.index('void RTC_DS32::get_tm(')]
+rtc = rtc.replace('std::time(nullptr)', '(wallMs/1000)').replace('std::time({})', '(wallMs/1000)')
+clock_fixture = (tests / 'verified_clock.cpp.in').read_text(encoding='utf-8')
+run(clock_fixture.replace('// PRODUCTION_MODULE', clock + '\n' + rtc))
+
+# Exercise the exact /state JSON fields in synchronized and unset states.
+health = (root / 'src/health.hpp').read_text(encoding='utf-8')
+api = health[health.index('inline std::atomic<unsigned> timeSource'):health.index('\n}\n#ifdef FIRELAMP_PRO', health.index('inline void clockStatus'))]
+api = api.replace('time(nullptr)', 'wall')
+fixture = r'''
+#include "../../src/clock_policy.hpp"
+#include <ArduinoJson.h>
+#include <atomic>
+#include <cassert>
+#include <cstdio>
+#include <cstdlib>
+static time_t wall=0;
+static int syncState=0;
+constexpr int SNTP_SYNC_STATUS_COMPLETED=1;
+int esp_sntp_get_sync_status(){return syncState;}
+int64_t esp_timer_get_time(){return 12000000;}
+''' + api + r'''
+int main(){
+    JsonDocument doc;
+    clockStatus(doc.to<JsonObject>());
+    assert(!doc["clockSynced"].as<bool>()&&doc["clockOrigin"]=="none"&&doc["utcOffsetMin"].isNull());
+    wall=1710053999;
+    setenv("TZ","EST5EDT,M3.2.0,M11.1.0",1);tzset();
+    clockStatus(doc.to<JsonObject>());
+    assert(doc["clockOrigin"]=="system"&&!doc["clockSynced"].as<bool>()&&doc["utcOffsetMin"]==-300);
+    clockChecked(1);
+    clockStatus(doc.to<JsonObject>());
+    assert(doc["clockOrigin"]=="RTC"&&doc["clockSynced"]==true&&doc["clock_s"]==wall);
+    ++wall;
+    syncState=SNTP_SYNC_STATUS_COMPLETED;
+#ifdef FIRELAMP_PRO
+    clockStatus(doc.to<JsonObject>());
+    assert(doc["clockOrigin"]=="RTC"); // no direct SNTP publication
+    clockChecked(2);
+#endif
+    clockStatus(doc.to<JsonObject>());
+    assert(doc["clockOrigin"]=="NTP"&&doc["clockSynced"]==true&&doc["utcOffsetMin"]==-240);
+    puts("Clock API: unknown, unsynchronized, RTC, NTP, DST transition passed");
+}
+'''
+for flags in ([], ['-DFIRELAMP_PRO']):
+    run(fixture, *flags)
+
 module = (root / 'src/main.cpp').read_text(encoding='utf-8')
 module = '\n'.join(line for line in module.splitlines() if not line.startswith('#include "'))
 boot = Path(__file__).with_suffix('.cpp.in').read_text(encoding='utf-8')

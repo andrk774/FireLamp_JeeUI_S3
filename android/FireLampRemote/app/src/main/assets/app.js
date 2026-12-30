@@ -279,7 +279,7 @@ function confirmed(p,key,value,state,firstLevel){
  if(state[key]!==value)return false;
  if(firstLevel!==undefined){
   if(!Device.sameBrightness(p,firstLevel,state.bri))return false;
-  delete p.firstLimit;save();
+  if(p.firstLimit){delete p.firstLimit;save()}
  }
  return true;
 }
@@ -498,7 +498,7 @@ function settings(){
  <h3>Семья</h3><div class="panel">${pick('persona:open','projects','Профили телефона','Имя, цвет и свой пульт')}${pick('household','home','Семейный дом','Войти по личной ссылке')}</div>
  <h3>Быстрый доступ</h3><div class="panel">${pick('comfort:settings','sun','Удобство управления','Размер, контраст, шаг и управление одной рукой')}${pick('layout','home','Вид меню','Вкладки и высота окна')}${pick('roomWidgets','projects','Виджеты Android','Пульты и ярлыки на рабочем столе')}${pick('tileSettings','power','Плитка Android','Свет из шторки телефона')}${pick('wiring','bulb','Схемы подключения','Плата, контакты и провода')}${pick('history','graph','Журнал сеанса','Команды и ответы пульта')}</div>
  <h3>Помощь</h3><div class="panel">${pick('tools:path','graph','Маршрут по экранам','Запись только по вашему выбору')}${pick('tools:version','info','Руководство для моей версии')}${pick('tools:check','sun','Проверка регуляторов','Проба с восстановлением')}${pick('support','config','Помощник мастера','Сборка, обслуживание, печать')}${pick('helpIndex','info','Справка без интернета','Платы, разъёмы, обновление APK')}${pick('diagnose','wifi','Нет связи с лампой','Пошаговая проверка сети')}</div>
- <h3>Подключение</h3><div class="panel">${pick('manual','wifi','Лампа по Wi-Fi','FireLamp Pro, ESP32 и Lite')}${pick('familyEdit','projects','Семейные сцены','Правка по временной ссылке')}${pick('aboutLegacy','projects','Сервер Blynk Legacy','Виртуальные каналы и HTTP API')}${pick('privacy','info','Данные и камера','Хранение и разрешения')}</div><p class="help">FireLamp Remote · 1.8<br>Локальное управление и интернет-радио.</p>`;
+ <h3>Подключение</h3><div class="panel">${pick('manual','wifi','Лампа по Wi-Fi','FireLamp Pro, ESP32 и Lite')}${pick('familyEdit','projects','Семейные сцены','Правка по временной ссылке')}${pick('aboutLegacy','projects','Сервер Blynk Legacy','Виртуальные каналы и HTTP API')}${pick('privacy','info','Данные и камера','Хранение и разрешения')}</div><p class="help">FireLamp Remote · 1.9<br>Локальное управление и интернет-радио.</p>`;
 }
 
 let modeTab='tv';
@@ -748,14 +748,18 @@ async function probe(){
  const base=localAddress();
  if(!base)return;
  const button=$('[data-action="probe"]'),result=$('#probeResult');
- button.disabled=true;result.textContent='Читаем профиль без пароля…';SetupTools.progress('waiting');
- let msg;
+ const network=SetupTools.wifi();
+ if(network==='offline'){
+  SetupTools.progress('offline',network);result.textContent='Подключитесь к Wi-Fi лампы. Интернет не требуется.';return;
+ }
+ button.disabled=true;result.textContent='Читаем профиль без пароля…';SetupTools.progress('waiting',network);
+ let msg,profile,step='done';
  try{
   // Never send credentials to an unconfirmed address.
   const read=async address=>{
    const info=JSON.parse(await request('GET',address+'/state','',''));
    if(!/^FireLamp (Pro|ESP32|S3|Lite)$/.test(info?.profile))throw Error();
-   if(address===base&&result.isConnected&&result.textContent)SetupTools.clock(info);
+   if(address===base)profile=info;
    const fields=[info.profile];
    if(typeof info.chip==='string')fields.push(info.chip.slice(0,32));
    if(Number.isInteger(info.width)&&Number.isInteger(info.height))fields.push(info.width+' × '+info.height);
@@ -767,6 +771,7 @@ async function probe(){
    '. '+(before&&before!==after?'Параметры различаются. ':'')+'Сверьте плату перед сохранением. Профиль не идентифицирует устройство.':
    'На связи · '+after+'. Пароль не проверялся.';
  }catch(e){
+  step=e.status===401?'login':e.status===403?'denied':e.status===0?'timeout':e.status==null?'format':'error';
   if(e.status===401){
    msg='Лампа ответила и требует входа. Пароль пока не проверялся. Сверьте IP, укажите пароль owner и сохраните проект для проверки входа.';
    if(result.isConnected&&result.textContent)$('#secret')?.scrollIntoView({block:'center'});
@@ -776,7 +781,8 @@ async function probe(){
  button.disabled=false;
  if(result.isConnected&&result.textContent&&localAddress()===base){
   result.textContent=msg;
-  SetupTools.progress(msg.startsWith('На связи')||msg.startsWith('Прежний')?'done':msg.includes('не распознан')?'format':'error');
+  SetupTools.progress(step,network);
+  if(profile)SetupTools.clock(profile);
  }
 }
 function saveProject(){

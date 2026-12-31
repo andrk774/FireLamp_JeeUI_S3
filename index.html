@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0d1016">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; script-src 'self'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>FireLamp · Установка прошивки</title>
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./style.css">
+<script defer src="./spark-md5.min.js"></script>
+<script type="module" src="./app.js"></script>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+ <symbol id="usb" viewBox="0 0 24 24"><path d="M12 20V3m-3 3 3-4 3 4M12 16l-6-4v-2m6 3 6-4V7"/><circle cx="6" cy="8" r="1.6"/><circle cx="12" cy="20" r="2"/><path d="M16.5 4.5h3v3h-3z"/></symbol>
+ <symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14"/></symbol>
+ <symbol id="out" viewBox="0 0 24 24"><path d="M5 19 19 5M7 5h12v12"/></symbol>
+ <symbol id="chip" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></symbol>
+ <symbol id="down" viewBox="0 0 24 24"><path d="M12 2v13m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+ <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+ <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+</svg>
+<header class="wrap">
+ <a href="./" class="brand"><img src="./icon.svg" alt="" width="31" height="36">FireLamp</a>
+ <nav><a href="#guide"><svg><use href="#book"/></svg>Инструкция</a>
+ <a href="https://github.com/andrk774/FireLamp_JeeUI_S3" target="_blank" rel="noopener">GitHub <svg><use href="#out"/></svg></a></nav>
+</header>
+<main class="wrap">
+ <noscript>Включите JavaScript в браузере, чтобы подключить плату.</noscript>
+ <section class="hero" id="intro">
+  <div class="copy">
+   <div id="badge" class="tag">Проверка браузера</div>
+   <h1>Установка прошивки</h1>
+   <p id="lead">Подключите плату по USB. Мастер определит чип и объём памяти, затем подберёт прошивку FireLamp.</p>
+   <button class="primary" id="connect" disabled><svg><use href="#usb"/></svg>Подключить плату</button>
+   <small id="hint">Подключение само по себе не меняет данные на плате.</small>
+   <a id="helpLink" href="#help" hidden>Как подключиться с компьютера</a>
+  </div>
+  <img class="art" src="./lamp.svg" alt="" width="540" height="390">
+ </section>
+ <section id="device" class="panel" hidden>
+  <div class="split">
+   <div><div class="tag ready">Плата подключена</div>
+   <h2 id="detected" tabindex="-1"></h2></div>
+   <button id="disconnect">Отключить</button>
+  </div>
+  <fieldset id="profiles"><legend>Подходящая прошивка</legend></fieldset>
+  <p id="match"></p>
+  <div class="backup-row">
+   <div><h3>Резервная копия</h3><p>Снимок памяти может содержать пароли. Храните файл только у себя.</p></div>
+   <button id="backup"><svg><use href="#down"/></svg>Скачать копию</button>
+  </div>
+  <p id="saved" class="saved" hidden></p>
+  <label class="consent"><input type="checkbox" id="consent"><span id="notice"></span></label>
+  <button class="primary" id="install" disabled>Перейти к установке <svg><use href="#arrow"/></svg></button>
+ </section>
+ <section id="success" class="panel" hidden>
+  <div class="tag ready">Готово</div>
+  <h2 tabindex="-1">Прошивка записана и проверена</h2>
+  <p id="next"></p>
+  <button id="again">Подключить ещё одну плату</button>
+ </section>
+ <section id="feedback" class="feedback" hidden>
+  <div id="status" role="status" aria-live="polite"></div>
+  <progress id="progress" max="100" hidden></progress>
+ </section>
+ <div class="columns">
+  <section id="guide">
+   <h2>Перед подключением</h2>
+   <ol>
+    <li><h3>Откройте на компьютере</h3><p>Используйте Chrome или Edge с поддержкой Web Serial. Устанавливать Python не нужно.</p></li>
+    <li><h3>Отключите питание ленты</h3><p>Отсоедините периферию и другие платы. Подключите контроллер кабелем USB с передачей данных.</p></li>
+    <li><h3>Выберите порт платы</h3><p>Закройте монитор порта. Нажмите «Подключить плату» и разрешите доступ в окне браузера.</p></li>
+   </ol>
+  </section>
+  <section id="boards">
+   <h2>Совместимые платы <span>8 прошивок</span></h2>
+   <div class="board-list">
+    <details><summary>ESP32-S3 N16R8 <b>Pro</b></summary><p>16 МБ Flash и 8 МБ встроенной PSRAM. Выход ленты GPIO18. Не подходит для N32R16V.</p></details>
+    <details><summary>ESP32 WROOM-32 <b>Lite / ESP32</b></summary><p>Два варианта для 4 МБ, включая D1 mini32. По умолчанию выбран Lite с большим запасом памяти. Лента на GPIO18.</p></details>
+    <details><summary>D1 mini и NodeMCU <b>Mini × 3</b></summary><p>ESP8285 D1 mini Lite на 1 МБ, ESP8266 D1 mini, D1 R1/R2 или NodeMCU на 4 МБ и D1 mini Pro на 16 МБ. Выход GPIO13. OLED необязателен.</p></details>
+    <details><summary>LOLIN C3 и S2 Mini <b>Mini × 2</b></summary><p>ESP32-C3 и ESP32-S2 на 4 МБ. Выход ленты GPIO4 для C3 и GPIO11 для S2. Сверьте маркировку конкретной платы.</p></details>
+   </div>
+  </section>
+ </div>
+ <section id="help" class="faq">
+  <h2>Частые вопросы</h2>
+  <details><summary>Порт не виден или соединение не установлено</summary><p>Откройте эту страницу в настольном Chrome или Edge. Попробуйте другой кабель и USB-порт, установите драйвер CH340 или CP210x при необходимости. В Linux проверьте доступ к порту. Если на плате есть BOOT и RESET, удерживайте BOOT, нажмите и отпустите RESET, отпустите BOOT и повторите подключение.</p></details>
+  <details><summary>Сохранятся ли мои настройки?</summary><p>На ESP32, S3, C3 и S2 мастер записывает полный образ, включая разделы с настройками. На ESP8266 и ESP8285 файл заменяет программу с адреса 0, сохранность настроек не гарантируется. До установки скачайте копию. Автоматического переноса данных нет. Для совместимой ESP32 можно воспользоваться <a href="https://github.com/andrk774/FireLamp_JeeUI_S3/tree/main/extra/usb" target="_blank" rel="noopener">локальным мастером обновления</a>.</p></details>
+  <details><summary>Что именно определяет мастер?</summary><p>Чип и объём флеш-памяти. Название производителя и разводку контактов сверьте сами. При несовпадении параметров запись блокируется. Платы с Secure Boot или шифрованием флеш-памяти не поддерживаются.</p></details>
+  <details><summary>Куда отправляются данные платы?</summary><p>Программа работает в браузере. Страница загружает прошивку с GitHub Pages и сверяет SHA-256 до записи. Содержимое платы и резервная копия остаются на вашем компьютере. Копия подходит только для восстановления этой же платы. Не загружайте её в OTA.</p></details>
+ </section>
+</main>
+<footer class="wrap"><span>FireLamp <span id="revision"></span></span><a href="https://github.com/andrk774/FireLamp_JeeUI_S3/blob/main/extra/autoinstall/README.md" target="_blank" rel="noopener">Платы и подключение <svg><use href="#out"/></svg></a></footer>
+<dialog id="confirm" aria-labelledby="question">
+ <h2 id="question">Записать прошивку?</h2>
+ <p id="summary"></p><p id="warning"></p>
+ <div class="actions"><button id="cancel" autofocus>Отмена</button><button class="primary" id="write">Записать</button></div>
+</dialog>
+</body>
+</html>

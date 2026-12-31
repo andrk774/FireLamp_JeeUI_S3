@@ -1,0 +1,77 @@
+{
+  "revision": "2adc0fe488a40c0f3725712c9be16c0794465dff",
+  "images": [
+    {
+      "id": "PRO",
+      "chip": "ESP32-S3",
+      "mb": 16,
+      "size": 16777216,
+      "file": "images/pro-298101cc519819542c562f4e79958cda888841d9559688021cfc9121916546c9.bin",
+      "sha256": "298101cc519819542c562f4e79958cda888841d9559688021cfc9121916546c9",
+      "md5": "c5c3b2fce5f874a7451aa83ed3b7be9c"
+    },
+    {
+      "id": "CLASSIC",
+      "chip": "ESP32",
+      "mb": 4,
+      "size": 4194304,
+      "file": "images/classic-5f6e6b421aa366059685c8178e84dd2be57e485c981f752e37717bf6921013ec.bin",
+      "sha256": "5f6e6b421aa366059685c8178e84dd2be57e485c981f752e37717bf6921013ec",
+      "md5": "f43f78da6ba33b023e95ab71423cdd9d"
+    },
+    {
+      "id": "LITE",
+      "chip": "ESP32",
+      "mb": 4,
+      "size": 4194304,
+      "file": "images/lite-80e5c8c555953a7a3ef05a7b9b8a985b2e5518d3185ab7dc1621f2ea29558e9a.bin",
+      "sha256": "80e5c8c555953a7a3ef05a7b9b8a985b2e5518d3185ab7dc1621f2ea29558e9a",
+      "md5": "1b526f3d1ade39d222c8eb4627948fa2"
+    },
+    {
+      "id": "MINI",
+      "chip": "ESP8266",
+      "mb": 4,
+      "size": 371648,
+      "file": "images/mini-f11f6107165927bea2a1c115b408aa8ac86d7647aa9159247f659618e0c10295.bin",
+      "sha256": "f11f6107165927bea2a1c115b408aa8ac86d7647aa9159247f659618e0c10295",
+      "md5": "2160f62a34251b733212984381870124"
+    },
+    {
+      "id": "D1LITE",
+      "chip": "ESP8266",
+      "mb": 1,
+      "size": 371648,
+      "file": "images/d1lite-d36a3ccd20ef077a6cf2f035a80d8ba91f9be4b5468de8eb8568278cb2093d10.bin",
+      "sha256": "d36a3ccd20ef077a6cf2f035a80d8ba91f9be4b5468de8eb8568278cb2093d10",
+      "md5": "2a67fb19a46e3242e747f0c0b69dd43f"
+    },
+    {
+      "id": "D1PRO",
+      "chip": "ESP8266",
+      "mb": 16,
+      "size": 371648,
+      "file": "images/d1pro-2ee24e4211cd12fb5336e3dcb2b7727f7ca5c015375472970abde4708781d3a4.bin",
+      "sha256": "2ee24e4211cd12fb5336e3dcb2b7727f7ca5c015375472970abde4708781d3a4",
+      "md5": "a40a2615a61cdbe7180e51c9cdef02c7"
+    },
+    {
+      "id": "C3MINI",
+      "chip": "ESP32-C3",
+      "mb": 4,
+      "size": 4194304,
+      "file": "images/c3mini-79f315fd879b524e189c228b4d52f7cd7a01d56659619f835ead50210eab61e0.bin",
+      "sha256": "79f315fd879b524e189c228b4d52f7cd7a01d56659619f835ead50210eab61e0",
+      "md5": "ef189e190205c5a4a8a7acaa1200e90f"
+    },
+    {
+      "id": "S2MINI",
+      "chip": "ESP32-S2",
+      "mb": 4,
+      "size": 4194304,
+      "file": "images/s2mini-eb9d5df8d2a614614df033fc130e15f9cdb68acaf2b505cc6d2328d70dbb1de0.bin",
+      "sha256": "eb9d5df8d2a614614df033fc130e15f9cdb68acaf2b505cc6d2328d70dbb1de0",
+      "md5": "c5f5d09570fa052810d5809bafd648d8"
+    }
+  ]
+}

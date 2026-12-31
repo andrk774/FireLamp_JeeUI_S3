@@ -14,6 +14,15 @@ const chips = new Map([
 // 0.5.7 waits for unlocked streams on every baud change. Always release our
 // locks, even when cancel() or a serial write failed after a cable disconnect.
 class SerialTransport extends Transport {
+  // 0.5.7 also formats and traces incoming packets when tracing is off.
+  // Never expose backup bytes to the console or keep them in a trace log.
+  trace() {}
+  hexConvert() { return ''; }
+  // The upstream error path waits for reader.closed before cancelling it.
+  // An unsupported command must fail immediately, even on a live port.
+  async flushInput() {
+    this.buffer = new Uint8Array(0);
+  }
   async disconnect() {
     if (this.reader) {
       await this.reader.cancel().catch(noop);
@@ -28,6 +37,17 @@ class SerialTransport extends Transport {
     if (!writer) throw Error('Нет связи с платой.');
     try { await writer.write(this.slipWriter(data)); }
     finally { writer.releaseLock(); }
+  }
+}
+
+// Avoid millions of one-character string concatenations inside writeFlash
+// when converting the 16 MiB factory image and its compressed payload.
+class BrowserLoader extends ESPLoader {
+  ui8ToBstr(bytes) {
+    let binary = '';
+    for (let i=0; i<bytes.length; i+=16384)
+      binary += String.fromCharCode(...bytes.subarray(i,i+16384));
+    return binary;
   }
 }
 
@@ -111,13 +131,10 @@ async function backup(loader, size, progress) {
 async function flash(loader, bytes, expected, progress) {
   if (!/^[0-9a-f]{32}$/.test(expected) || md5(bytes) !== expected)
     throw Error('Контрольная сумма образа не совпала. Запись отменена.');
-  let binary = '';
-  for (let i=0; i<bytes.length; i+=16384)
-    binary += String.fromCharCode(...bytes.subarray(i,i+16384));
   progress(0,'Подготовка образа');
   let checking = false;
   await loader.writeFlash({
-    fileArray:[{address:0, data:binary}],
+    fileArray:[{address:0, data:loader.ui8ToBstr(bytes)}],
     eraseAll:false, compress:true, flashMode:'keep', flashSize:'keep', flashFreq:'keep',
     // writeFlash compares the supplied checksum to flashMd5sum *before* reset.
     calculateMD5Hash() { checking = true; return expected; },
@@ -138,7 +155,7 @@ export async function connect(port, onProgress = noop) {
     throw Error('Не загрузился модуль проверки данных. Обновите страницу.');
   const transport = new SerialTransport(port);
   try {
-    const loader = new ESPLoader({
+    const loader = new BrowserLoader({
       transport, baudrate:460800, serialOptions:{bufferSize:65536},
       terminal:{writeLine:noop, write:noop, clean:noop}
     });

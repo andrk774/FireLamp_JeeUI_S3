@@ -332,6 +332,81 @@ const {fixtures}=require('./device.cjs');
   assert.match(await p.innerText('#wizard'),/Кабинет/);assert.match(await p.innerText('#wizard'),/Цвет/);
   await tap('wizard:back');assert.ok(await p.isChecked('[data-option="studio"]'));await tap('wizard:discard');
   assert.ok(await p.evaluate(()=>!db.setup));
+  // Mini and ESP32 on the same network have different effect indices,
+  // timer ranges and zero-brightness behaviour.
+  await p.evaluate(()=>{
+   const project={id:'a'.repeat(24),kind:'fire',base:'http://192.168.4.55',name:'Mini',widgets:widgets('fire')};
+   db.projects.push(project);
+   const other=db.projects.find(p=>p.id==='2'.repeat(24));
+   delete other.skipUntil;
+   const esp=states[22]['/json/state'];
+   esp.nl={on:true,dur:240};esp.seg[0].fx=2;
+   const original=Native.request,miniBase=project.base;
+   const mini={profile:'FireLamp Mini',fw:'Mini 1.0',pwr:false,bright:13,brtpct:5,brtscale:255,
+    effect:2,effect_lbl:'rainbow',effects:['fire2012','warm','rainbow','ocean','aurora'],sleep:0,
+    count:16,max:120,ledPin:13,limited:false,drive:0,ip:'192.168.4.55',ssid:'Room',setup:false,
+    connected:true,oled:true,addr:60,sda:14,scl:12,mqtt:false,host:'',port:1883,user:'',prefix:'firelamp/main/'};
+   window.miniWrites=[];
+   Native.request=(id,method,url,body,key)=>{
+    const u=new URL(url);
+    if(u.origin!==miniBase)return original(id,method,url,body,key);
+    let status=200;
+    if(method==='POST'&&u.pathname==='/cmd'){
+     const values=Object.fromEntries(new URLSearchParams(body));miniWrites.push(values);
+     if(values.on)mini.pwr=true;
+     if(values.bright)mini.bright=+values.bright;
+     if(values.sleep)mini.sleep=+values.sleep;
+     if(values.effect!=null){
+      mini.effect=mini.effects.includes(values.effect)?mini.effects.indexOf(values.effect):+values.effect;
+      mini.effect_lbl=mini.effects[mini.effect];
+     }
+     mini.brtpct=Math.round(mini.bright*100/255);mini.drive=mini.pwr?mini.brtpct:0;
+    }else if(method!=='GET'||u.pathname!=='/state')status=404;
+    setTimeout(()=>nativeResult(id,status,JSON.stringify(mini)),0);
+   };
+   loadProject(project);
+  });
+  await on();
+  await p.evaluate(()=>Groups.preset(['2'.repeat(24),current.id]));await read();
+  await g('compare');await put('#different');assert.match(await p.innerText('#groupPanel'),/Mini №2/);await g('config');
+  await choose('#groupOp','copy');await choose('#source',id(2));await choose('#property','sleep');await g('review');
+  assert.match(await p.innerText('#groupPanel'),/180 минут/);assert.equal(await p.locator('[data-action="group:send"]').count(),0);
+  await g('config');await g('back');await g('clear');await put('[data-room="'+'a'.repeat(24)+'"]');await read();
+  assert.equal(await p.locator('#groupOp option[value="color"]').count(),0);
+  await choose('#groupOp','sleep');assert.equal(await p.getAttribute('#amount','max'),'180');
+  await g('review');assert.match(await p.innerText('#groupPanel'),/включите Mini/);await g('config');
+  await choose('#groupOp','absolute');await fill('#amount',0);await g('review');
+  assert.equal(await p.locator('[data-action="group:send"]').count(),0);
+  await g('config');await choose('#groupOp','on');await fill('#ceiling',5);await send();
+  assert.match(await p.innerText('#groupPanel'),/Подтверждено/);
+  assert.equal(await p.evaluate(()=>miniWrites[0].bright),'12');
+  await tap('close');await tap('routines');await r('new');await r('add:yes');
+  assert.equal(await p.locator('#kind option[value="color"]').count(),0);
+  await choose('#kind','sleep');assert.equal(await p.getAttribute('#val','max'),'180');
+  await choose('#kind','fx');assert.equal(await p.locator('#val option').count(),5);
+  await choose('#val','4');await r('commit');await r('real');await r('execute');await done();
+  assert.match(await title(),/Готово/);assert.equal(await p.evaluate(()=>data.fx),4);
+  await p.evaluate(()=>{
+   current.programs=[{id:'esp',name:'Старая плата',yes:[{kind:'bri',value:80},{kind:'fx',value:1}],no:[],level:25,logic:'all',power:'any',dates:[],time:''}];
+   miniWrites=[];
+  });
+  await r('editor');await r('home');await r('edit:esp');await r('real');await r('execute');await done();
+  assert.match(await title(),/Выберите эффект заново/);assert.deepEqual(await p.evaluate(()=>miniWrites),[]);
+  await r('editor');await r('home');await r('record');
+  await p.evaluate(()=>{
+   Routines.captureCommand(current,'fx',1);
+   Routines.captureCommand(current,'bri',0);
+   Routines.act('finish');
+  });
+  await r('save');
+  assert.deepEqual(await p.evaluate(()=>current.programs.at(-1).yes),
+   [{kind:'fx',value:1,mini:true},{kind:'power',value:false}]);
+  await p.evaluate(()=>{
+   writes=[];current.base='http://192.168.4.22';
+   Routines.act('edit',current.programs.at(-1).id);
+  });
+  await r('real');await r('execute');await done();
+  assert.match(await title(),/Выберите эффект заново/);assert.deepEqual(await recorded(),[]);
   assert.deepEqual(errors,[]);
   console.log('Room controls OK. Native mocks, reassignment, copies, groups, deduplication, readback, consent, retry, restoration, plan and offline help.');
  }finally{await browser.close()}

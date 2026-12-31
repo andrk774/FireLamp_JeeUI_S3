@@ -27,7 +27,7 @@ const assert=require('node:assert/strict'),path=require('node:path'),{chromium}=
     password:'neverExportPassword',token:'neverExportToken',lightNote:'личная заметка',firstLimit:5,
     programs:[
      {...scene,id:parent,name:'Подъём',lastLive:'2001-01-01',yes:[{kind:'call',value:child,delay:5}]},
-     {...scene,id:child,name:'Свет',yes:[{kind:'bri',value:23,note:'моя подпись'}]}
+     {...scene,id:child,name:'Свет',yes:[{kind:'bri',value:23,note:'моя подпись'},{kind:'fx',value:4,mini:true}]}
     ],tv:{h:32,v:15,start:1,reverse:false,level:25,smooth:60,fps:12},
     garland:{w:16,h:16,ids:[other],level:25,clock:true,mode:0,snake:false,temp:''}};
    localStorage['firelamp.v1']=JSON.stringify({active:'demo',interval:15,spaceName:'Дом',simple:true,hidden:['tv'],comfort:{step:3,large:true},
@@ -73,6 +73,8 @@ const assert=require('node:assert/strict'),path=require('node:path'),{chromium}=
   ];
   const cycle=JSON.parse(file),scene=cycle.homes[0].projects[1].programs[0];
   scene.yes[0].value=scene.id;invalid.push(JSON.stringify(cycle));
+  const badEffect=JSON.parse(file);
+  badEffect.homes[0].projects[1].programs[1].yes[1].value=5;invalid.push(JSON.stringify(badEffect));
   for(const text of invalid){
    assert.notEqual(text,file);
    await open();await choose(text);await p.waitForSelector('#backupError:not(:empty)');
@@ -121,6 +123,7 @@ const assert=require('node:assert/strict'),path=require('node:path'),{chromium}=
   assert.equal(room.widgets[0].folder,'Утро');assert.equal(room.firstLimit,5);
   assert.notEqual(room.id,before.projects[1].id);assert.match(room.id,/^[a-f0-9]{24}$/);
   assert.equal(room.programs[0].yes[0].value,room.programs[1].id);
+  assert.deepEqual(room.programs[1].yes[1],{kind:'fx',mini:true,value:4});
   assert.equal(set.rooms[0],room.id);assert.equal(set.links[0],room.id+'/'+room.programs[0].id);
   assert.equal(dacha.projects[1].widgets[0].key,'V0');
   assert.doesNotMatch(JSON.stringify(loaded.archives.slice(1)),/neverExport/);

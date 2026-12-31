@@ -10,6 +10,8 @@ for test in TagWriteGuardTest LocalHttpTest TilePowerTest StudioPayloadTest TvOp
   java -cp build/tests ru.firelamp.remote.$test
 done
 node tests/device.cjs
+node tests/mini_device.cjs
+node tests/mini_ui.cjs
 node tests/city_slices.cjs
 python3 tools/demo.py
 if [ -d ../../doc/wiring ]; then python3 tools/wiring.py --check; fi

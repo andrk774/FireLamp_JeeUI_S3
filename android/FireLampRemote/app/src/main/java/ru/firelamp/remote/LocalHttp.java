@@ -148,6 +148,10 @@ final class LocalHttp {
                 body==null || body.length()>LIMIT) throw new IOException();
         URL url = target(raw,secret);
         boolean token=raw.contains("{token}");
+        // Mini accepts URLSearchParams in the body of these two exact POST routes.
+        // Its Wi-Fi password is unrelated to the ESP32 owner credential.
+        boolean miniForm="POST".equals(method) &&
+                ("/cmd".equals(url.getFile()) || "/config".equals(url.getFile()));
         byte[] payload = body.getBytes(StandardCharsets.UTF_8);
         if (payload.length>LIMIT) throw new IOException();
         String auth=null;
@@ -167,13 +171,15 @@ final class LocalHttp {
                 if(auth!=null) conn.setRequestProperty("Authorization",auth);
                 if(!"GET".equals(method)){
                     conn.setDoOutput(true);
-                    conn.setRequestProperty("Content-Type","application/json; charset=utf-8");
+                    if(miniForm) conn.setRequestProperty("X-FireLamp","1");
+                    conn.setRequestProperty("Content-Type",miniForm ?
+                            "application/x-www-form-urlencoded; charset=utf-8" : "application/json; charset=utf-8");
                     conn.setFixedLengthStreamingMode(payload.length);
                     try(OutputStream out=conn.getOutputStream()){out.write(payload);}
                 }
                 int status=conn.getResponseCode();
                 if(status<100 || status>599) throw new IOException();
-                if(status==401 && round==0 && !token && secret!=null && !secret.isEmpty()){
+                if(status==401 && round==0 && !token && !miniForm && secret!=null && !secret.isEmpty()){
                     auth=digest(conn.getHeaderField("WWW-Authenticate"),method,url.getFile(),secret);
                     if(auth!=null) continue;
                 }

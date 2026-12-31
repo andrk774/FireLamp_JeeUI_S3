@@ -127,7 +127,7 @@ const Groups=(()=>{
  }
  function description(r){
   const s=r.state;
-  return !s?r.note||'Проверка прервана':(s.on?'Свет включён':'Выключено')+' · '+pct(s.bri)+'%'+('color' in s?' · Studio':'');
+  return !s?r.note||'Проверка прервана':(s.on?'Свет включён':'Выключено')+' · '+pct(s.bri)+'%'+(Device.isMini(r.p)?' · Mini':'color' in s?' · Studio':'');
  }
  function summaryRows(items){
   return items.map(r=>'<article class="member"><strong>'+esc(r.p.name)+'</strong><small>'+esc(r.report||description(r))+'</small><small>'+context(r.p)+'</small></article>').join('');
@@ -136,7 +136,8 @@ const Groups=(()=>{
  function configure(){
   const count=ready().length,lit=ready().filter(r=>r.state.on).length;
   const unique=new Set(rows.map(r=>r.origin)).size;
-  const options=Object.entries(roles).filter(([k])=>op==='restore'?k==='restore':k!=='restore'&&(!['copy','pair'].includes(k)||count===2));
+  const options=Object.entries(roles).filter(([k])=>op==='restore'?k==='restore':
+   k!=='restore'&&(!['copy','pair'].includes(k)||count===2)&&(k!=='color'||ready().some(r=>'color' in r.state)));
   if(!options.some(([k])=>k===op))op='absolute';
   panel('Управление группой','<p><b>Включено · '+lit+' из '+unique+'</b> · ответили '+count+'</p>'+
    summaryRows(rows)+(count?(count===2?cmd('compare','Сравнить комнаты'):'')+
@@ -150,6 +151,7 @@ const Groups=(()=>{
  }
  function form(){
   const pairs=ready();
+  const anyMini=pairs.some(r=>Device.isMini(r.p)),onlyMini=pairs.every(r=>Device.isMini(r.p));
   const properties=[['bri','Яркость'],['sleep','Таймер сна']];
   if(op==='copy'&&pairs.length===2){
    for(const key of ['sx','ix']){
@@ -159,7 +161,8 @@ const Groups=(()=>{
   const fields={
    absolute:numberField('amount','Яркость, %',30,0,100)+'<small>Применяются поправки комнат.</small>',
    relative:numberField('amount','Доля текущей яркости, %',50,0,200)+'<small>100% сохраняет исходную яркость. 50% уменьшает её вдвое.</small>',
-   sleep:numberField('amount','Минут до выключения, 0 отменяет таймер',30,0,1440),
+   sleep:numberField('amount','Минут до выключения, 0 отменяет таймер',30,0,onlyMini?180:1440)+
+    (anyMini?'<small>Mini поддерживает до 180 минут при включённом свете.</small>':''),
    color:'<label>Цвет Studio<input type="color" id="groupColor" value="#e79040"></label><small>Для включённых ламп Pro со Studio. Собственный цвет заменит текущий показ.</small>',
    copy:select('source','Источник',pairs.map(r=>[r.p.id,r.p.name]))+select('property','Копировать только',properties)+'<small>Регуляторы эффекта доступны только для совместимых Pro с одним и тем же эффектом.</small>',
    restore:'<p>Восстановятся уровни последней группы на совпадающих адресах. Остальные параметры не меняются.</p>',
@@ -178,10 +181,15 @@ const Groups=(()=>{
  }
  function compare(){
   const [a,b]=ready();if(!a||!b)return list();
-  const pairs=[['Питание',s=>s.on?'Вкл.':'Выкл.'],['Яркость',s=>s.bri+'/255'],['Таймер',s=>s.sleep+' мин'],['Эффект',s=>s.fx??'—'],['Цвет',s=>s.color||'—']];
+  // The same numerical index can denote unrelated effects on Mini and ESP32.
+  const fx=(s,p)=>s.fx==null?'—':Device.isMini(p)?'Mini №'+s.fx:s.fx;
+  const pairs=[['Питание',s=>s.on?'Вкл.':'Выкл.'],['Яркость',s=>s.bri+'/255'],['Таймер',s=>s.sleep+' мин'],['Эффект',fx],['Цвет',s=>s.color||'—']];
   panel('Сравнение комнат','<label class="check"><input type="checkbox" id="different"> Только различия</label>'+
    '<table><thead><tr><th>Параметр</th><th>'+esc(a.p.name)+'</th><th>'+esc(b.p.name)+'</th></tr></thead><tbody>'+
-   pairs.map(([name,get])=>'<tr class="'+(get(a.state)===get(b.state)?'same':'different')+'"><td>'+name+'</td><td>'+esc(get(a.state))+'</td><td>'+esc(get(b.state))+'</td></tr>').join('')+'</tbody></table>'+cmd('config','К настройкам'));
+   pairs.map(([name,get])=>{
+    const left=get(a.state,a.p),right=get(b.state,b.p);
+    return '<tr class="'+(left===right?'same':'different')+'"><td>'+name+'</td><td>'+esc(left)+'</td><td>'+esc(right)+'</td></tr>';
+   }).join('')+'</tbody></table>'+cmd('config','К настройкам'));
   $('#different').onchange=e=>overlay.querySelectorAll('.same').forEach(el=>el.hidden=e.target.checked);
  }
  function planned(row){
@@ -218,6 +226,11 @@ const Groups=(()=>{
    }
   }
   if(key==='bri')value=Math.min(cap,value);
+  if(Device.isMini(p)){
+   if(key==='bri'&&value===0)return {...row,note:'Для выключения Mini выберите «Выключить»'};
+   if(key==='sleep'&&value>180)return {...row,note:'Таймер Mini поддерживает до 180 минут'};
+   if(key==='sleep'&&value&&!s.on)return {...row,note:'Для таймера включите Mini'};
+  }
   return {...row,key,value};
  }
  function label(r){

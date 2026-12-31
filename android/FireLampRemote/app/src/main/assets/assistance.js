@@ -583,7 +583,7 @@ const SetupTools=(()=>{
  function limits(){
   const info=Device.profile(current),tips=[];
   if(current.firstLimit)tips.push('Вечерняя проба · до '+current.firstLimit+'%');
-  if(info.current_limited===true)tips.push('Действует ограничение тока');
+  if(info.current_limited===true)tips.push(Device.isMini(current)&&Number.isInteger(info.drive)?'Ограничение тока · на выходе '+info.drive+'%':'Действует ограничение тока');
   if(Number.isInteger(info.engine_bri)&&info.engine_bri>=0&&info.engine_bri<=255){
    tips.push('Выход драйвера '+info.engine_bri+' / 255');
    if(Number.isInteger(data.bri))tips.push('Задано '+data.bri+' / 255');
@@ -798,10 +798,11 @@ const SetupTools=(()=>{
   }
  }
  function version(){
-  const remoteVersion=window.Native?.appVersion?.()??'1.9';
+  const remoteVersion=window.Native?.appVersion?.()??'1.10';
+  if(Device.isMini(current))return Mini.guide();
   const info=Device.profile(current),panel=info.uiInstalled;
   const platform={'FireLamp Pro':'s3','FireLamp S3':'s3','FireLamp ESP32':'esp32','FireLamp Lite':'lite'}[info.profile];
-  const supported=remoteVersion==='1.9'&&[11,12].includes(panel)&&
+  const supported=['1.9','1.10'].includes(remoteVersion)&&[11,12].includes(panel)&&
    (info.uiExpected===undefined||info.uiExpected===panel)&&['s3','esp32','lite'].includes(platform);
   const badges=['Remote '+remoteVersion,info.profile||pretty(current),Number.isInteger(panel)?'Панель '+panel:'Версия панели неизвестна',info.fw];
   let text,action='';

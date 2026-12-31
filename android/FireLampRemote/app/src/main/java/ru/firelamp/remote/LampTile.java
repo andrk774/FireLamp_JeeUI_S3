@@ -87,24 +87,14 @@ public final class LampTile extends TileService {
             try{
                 String[] parts=target.split(" ",2);
                 String secret=new SecretStore(this).read(parts[0]);
-                TilePower.Lamp lamp=new TilePower.Lamp(){
-                    private JSONObject call(String method,String body) throws Exception{
-                        if(destroyed || !selected(LampTile.this).equals(target))throw new IOException();
-                        LocalHttp.Reply result=http.request(url->LocalNetwork.open(LampTile.this,url),
-                            method,parts[1]+"/json/state",body,secret);
-                        if(result.status!=200)throw new IOException();
-                        return new JSONObject(result.text);
-                    }
-                    public boolean read() throws Exception {
-                        Object on=call("GET","").get("on");
-                        if(!(on instanceof Boolean))throw new IOException();
-                        return (Boolean)on;
-                    }
-                    public void send(boolean next) throws Exception {
-                        if(!Boolean.TRUE.equals(call("POST","{\"v\":false,\"on\":"+next+"}").get("success")))
-                            throw new IOException();
-                    }
-                };
+                TilePower.Lamp lamp=TilePower.remote((method,path,body)->{
+                    if(destroyed || !selected(LampTile.this).equals(target))throw new IOException();
+                    LocalHttp.Reply result=http.request(url->LocalNetwork.open(LampTile.this,url),
+                            method,parts[1]+path,body,TilePower.WLED.equals(path)?secret:null);
+                    if(result.status==404)return null;
+                    if(result.status!=200)throw new IOException();
+                    return new JSONObject(result.text)::opt;
+                });
                 state=toggle ? TilePower.switchOnce(lamp) : lamp.read();
             }catch(Exception ignored){
                 // Do not expose device addresses or secrets in the system UI.

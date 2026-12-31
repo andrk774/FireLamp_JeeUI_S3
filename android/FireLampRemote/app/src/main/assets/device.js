@@ -22,19 +22,136 @@
     check(typeof p.base === 'string' && /^https?:\/\/[\d.]+(?::\d+)?\/?$/.test(p.base), 'Проверьте адрес устройства');
     // LocalHttp validates the private address and replaces the literal token natively.
     const base = p.base.replace(/\/$/, '') + (p.kind === 'legacy' ? '/{token}' : '');
-    const id = p.id;
+    const {id,kind,base:address}=p;
+    const guard=()=>check(p.base===address && p.kind===kind && p.id===id,'Адрес проекта изменился');
     return async function (path, payload) {
+      guard();
       const method = payload === undefined ? 'GET' : p.kind === 'fire' ? 'POST' : 'PUT';
-      const raw = await request(method, base + path, method === 'GET' ? '' : JSON.stringify(payload), id);
+      const form = method==='POST' && (path==='/cmd'||path==='/config');
+      const body = form ? new URLSearchParams(payload).toString() : method==='GET' ? '' : JSON.stringify(payload);
+      const raw = await request(method, base + path, body, form || isMini(p) ? '' : id);
+      guard();
       if (method === 'PUT' && !raw.trim()) return;
       return parse(raw);
     };
+  }
+
+  // Mini publishes one native snapshot. It has no WLED or Studio endpoints.
+  const miniNames = new Map([['fire2012','Огонь'], ['warm','Тёплый'], ['rainbow','Радуга'],
+                             ['ocean','Океан'], ['aurora','Сияние']]);
+  const miniProfiles = new WeakMap();
+  function miniInfo(p) {
+    const item = miniProfiles.get(p);
+    return item && item.base===p.base && item.id===p.id && p.kind==='fire' ? item.info : null;
+  }
+  function isMini(p) { return !!miniInfo(p); }
+  function miniSnapshot(s) {
+    check(s?.profile === 'FireLamp Mini' && typeof s.pwr === 'boolean' &&
+          integer(s.bright,255) && s.bright>0 && s.brtscale===255 && integer(s.sleep,180) &&
+          Array.isArray(s.effects) && s.effects.length>0 && s.effects.length<=32 &&
+          s.effects.every(name=>typeof name==='string' && /^[a-zA-Z0-9_-]{1,32}$/.test(name)) &&
+          new Set(s.effects).size===s.effects.length && integer(s.effect,s.effects.length-1) &&
+          s.effects[s.effect]===s.effect_lbl && integer(s.count,120) && s.count>0 &&
+          integer(s.max,120) && s.max>=s.count && typeof s.oled==='boolean',
+          'Проверьте версию прошивки FireLamp Mini');
+    const info = {};
+    for (const k of ['profile','fw','bright','brtscale','ledPin','count','max','oled','addr','sda','scl',
+                     'limited','drive','connected','mqtt','setup','host','port','prefix','ssid','user','ip']) {
+      if (['string','number','boolean'].includes(typeof s[k])) info[k]=s[k];
+    }
+    info.effects=s.effects.slice();
+    info.width=s.count;info.height=1;
+    info.current_limited=s.limited===true;
+    return {state:{on:s.pwr,bri:s.bright,fx:s.effect,sleep:s.sleep},info};
+  }
+  function rememberMini(p,s) {
+    const {state,info}=miniSnapshot(s);
+    controls.delete(p);
+    profiles.delete(p);
+    miniProfiles.set(p,{base:p.base,id:p.id,info});
+    return state;
+  }
+  async function writeMini(p,send,key,value,limit,preview) {
+    const info=miniInfo(p), fields={};
+    const invalid='Значение вне диапазона Mini';
+    let level;
+    switch(key) {
+      case 'on':
+        check(typeof value==='boolean'||integer(value,1),invalid);
+        fields[value?'on':'off']=1;
+        if(value) {
+          level=firstLevel(p,limit,preview);
+          check(level!==0,'Предел ниже первого шага яркости лампы');
+          if(level!==undefined)fields.bright=level;
+        }
+        break;
+      case 'bri':
+        check(integer(value,255),invalid);
+        if(!value)fields.off=1;else fields.bright=value;
+        break;
+      case 'fx':
+        check(integer(value,info.effects.length-1),invalid);
+        fields.effect=info.effects[value];
+        break;
+      case 'sleep':
+        check(integer(value,180),'Таймер Mini работает от 1 до 180 минут. Ноль отменяет таймер.');
+        fields.sleep=value;
+        break;
+      default: throw new Error('Эта команда недоступна на FireLamp Mini');
+    }
+    rememberMini(p,await send('/cmd',fields));
+    return level;
+  }
+  function miniSetup(p,info=miniInfo(p)) {
+    return /^http:\/\/192\.168\.4\.1(?::80)?\/?$/.test(p.base) &&
+      info?.setup===true && info.ip==='192.168.4.1';
+  }
+  async function configureMini(p,request,options) {
+    const send=transport(p,request),info=miniInfo(p);
+    check(info,'Сначала подключите FireLamp Mini');
+    const valid=(s,n)=>typeof s==='string'&&!/[\x00-\x1f\x7f]/.test(s)&&new TextEncoder().encode(s).length<=n;
+    if('count' in options) {
+      const count=options.count;
+      check(integer(count,info.max)&&count>0,'Укажите от 1 до '+info.max+' светодиодов');
+      const result=await send('/config',{count});
+      check(result?.count===count,'Лампа не подтвердила длину ленты');
+      return rememberMini(p,result);
+    }
+    // Credentials must only go to the local setup AP. Recheck before sending
+    // them since the phone may have switched networks while the form was open.
+    const hint='Подключитесь к точке доступа Mini и откройте 192.168.4.1';
+    check(miniSetup(p,info),hint);
+    let fields;
+    if('ssid' in options) {
+      const {ssid,pass}=options;
+      check(valid(ssid,32)&&ssid.length>0,'Имя сети должно занимать от 1 до 32 байт');
+      check(valid(pass,63)&&new TextEncoder().encode(pass).length>=8,'Пароль Wi-Fi должен занимать от 8 до 63 байт');
+      fields={ssid,pass};
+    } else {
+      const {host,port,user,prefix,password}=options;
+      check(valid(host,63)&&(!host||/^[a-z0-9.-]+$/i.test(host)),'Укажите адрес брокера без протокола');
+      fields={host};
+      if(host) {
+        check(integer(port,65535)&&port>0,'Порт MQTT от 1 до 65535');
+        check(valid(user,32)&&valid(password,64)&&(!password||user),'Проверьте имя и пароль MQTT');
+        check(valid(prefix,48)&&/^([a-z0-9-]+\/)+$/i.test(prefix),'Проверьте префикс MQTT, например firelamp/main/');
+        Object.assign(fields,{port,user,prefix});
+        if(password)fields.password=password;
+      }
+    }
+    const fresh=miniSnapshot(await send('/state')).info;
+    check(miniSetup(p,fresh)&&miniInfo(p)===info,hint);
+    const result=await send('/config',fields);
+    check(result?.ok===true&&result.restart===true,'Лампа не подтвердила настройку');
+    return {restart:true};
   }
 
   // Native ids and WLED catalogue indexes are different. Never use seg.sx, ix or
   // col for a single segment, as those are compatibility placeholders.
   async function readFire(p, send, forCopy) {
     const native = await send('/state');
+    if (native?.profile==='FireLamp Mini') return rememberMini(p,native);
+    miniProfiles.delete(p);
     const wled = await send('/json/state');
     check(native && typeof native.profile === 'string' && wled && typeof wled.on === 'boolean' &&
           integer(wled.bri, 255) && wled.nl && typeof wled.nl.on === 'boolean' &&
@@ -140,6 +257,7 @@
   }
 
   async function writeFire(p, send, key, value, limit, preview) {
+    if (isMini(p)) return writeMini(p,send,key,value,limit,preview);
     const cached = controls.get(p);
     const meta = cached && cached.base === p.base && cached.id === p.id ? cached : null;
     const command = {v:false};
@@ -274,6 +392,7 @@
   }
   async function effects(p, request) {
     if (p.kind === 'legacy') return [];
+    if (isMini(p)) return miniInfo(p).effects.map(name=>miniNames.get(name)||name);
     const names = await transport(p, request)('/json/eff');
     check(Array.isArray(names) && names.every(n => typeof n === 'string'));
     return names;
@@ -281,6 +400,7 @@
   async function tvInfo(p, request) {
     check(p.kind === 'fire', 'Для подсветки нужен FireLamp');
     const send = transport(p, request);
+    if (isMini(p)) return {count:miniInfo(p).count,realtime:false};
     const info = await send('/json/info');
     check(info && info.leds && integer(info.leds.count, 0xffffffff));
     let realtime = false;
@@ -313,5 +433,5 @@
     };
     return {key,before,step,compatible};
   }
-  root.Device = Object.freeze({read, effects, write, controlCopy, tvInfo, ceiling, sameBrightness, firstLevel, trialStep, profile:p=>profiles.get(p)||{}});
+  root.Device = Object.freeze({read, effects, write, controlCopy, tvInfo, ceiling, sameBrightness, firstLevel, trialStep, isMini, miniSetup, configureMini, miniSnapshot, profile:p=>miniInfo(p)||profiles.get(p)||{}});
 })(typeof window === 'undefined' ? globalThis : window);

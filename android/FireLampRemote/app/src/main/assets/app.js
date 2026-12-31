@@ -41,6 +41,7 @@ function record(project,key,result='Ожидание ответа'){
 }
 // Never store a URL, IR code, text payload or untrusted error string in the log.
 async function panelRequest(p,path,body){
+ if(Device.isMini(p)&&path!=='/state')throw Error('Этот модуль недоступен на Mini');
  const entry=body&&body.op!=='live'?record(p,null):null;
  if(entry){
   entry.title=path==='/api/ir'?(body.learn===true?'Обучение ИК':body.learn===false?'Отмена обучения ИК':'Сохранение ИК-пультов'):
@@ -143,6 +144,7 @@ const destinations=[
  ['config','comfort:settings','Удобство управления','контраст текст вибрация поворот кнопки шрифт шаг задержка'],
  ['projects','layout','Вид меню','панель вкладки высота разделы навигация скрыть'],
  ['projects','route','Порядок комнат','маршрут порядок список комнаты проекты'],
+ ['bulb','mini:guide','FireLamp Mini · ESP8266','oled d1 mini nodemcu ssd1306 лента подключение'],
  ['projects','profiles','Сравнение сборок','lite esp32 pro функции контроллеры платы'],
  ['info','helpIndex','Справка без интернета','сборки инструкция pro lite модули'],
  ['wifi','diagnose','Нет связи с лампой','проверка роутер диагностика подключение ip сеть wi-fi'],
@@ -175,12 +177,16 @@ function searchMenu(){
  sheet('Поиск по меню','<input type="search" id="menuQuery" placeholder="Например, погасить" aria-label="Поиск по меню"><div id="matches"></div>');
  findMenu('');$('#menuQuery').focus();
 }
+const miniKey=key=>['on','bri','fx','sleep'].includes(key);
+const unsupportedMini=action=>['ir','pocket','workshop','mode:tv','mode:garland','nav:tv','camera','screenAsk','screenLaunch','garland'].includes(action);
 function findMenu(query){
  const words=normalizeMenu(query).trim().split(' ');
  const items=current.widgets.map((w,i)=>[symbol(w),'jump:'+i,w.title,desc(w)+' '+(synonyms[w.key]||'')]);
  const links=destinations.filter(([,a])=>!['ir','pocket','workshop','routines'].includes(a)||current.kind!=='legacy');
  if(current.kind==='demo')links.push(['plus','copyDemo','Перенести демопульт','из демо копировать раскладку']);
  const html=items.concat(links).filter(([,a,t,terms])=>{
+  if(Device.isMini(current)&&(unsupportedMini(a)||a.startsWith('jump:')&&
+    !miniKey(current.widgets[Number(a.slice(5))]?.key)))return false;
   const keys=normalizeMenu(t+' '+terms);
   return words.every(word=>keys.includes(word));
  }).map(([sym,a,t])=>pick(a,sym,t,a.startsWith('jump:')?'Пульт · '+current.name:'')).join('');
@@ -275,6 +281,7 @@ function blocked(){return Household.active()||touching||!overlay.hidden||editing
 // A first switch-on can send both power and brightness in one request.
 // Keep the first-use setting for retry until the lamp confirms both fields.
 function confirmed(p,key,value,state,firstLevel){
+ if(key==='bri'&&value===0&&Device.isMini(p))return state.on===false;
  if(key==='bri'&&p.kind==='fire')return Device.sameBrightness(p,value,state.bri);
  if(state[key]!==value)return false;
  if(firstLevel!==undefined){
@@ -306,8 +313,10 @@ async function sync(key,value,manual=false){
    await new Promise(resolve=>setTimeout(resolve,240));
   }
   if(rev!==revision){if(entry)entry.result='Проверка прервана при смене проекта';return}
+  const wasMini=Device.isMini(p);
   const state=await Device.read(p,request);
   if(rev!==revision){if(entry)entry.result='Проект изменён во время запроса';return}
+  if(p.kind==='fire'&&wasMini!==Device.isMini(p))effects=[];
   data=state;connected=true;latestError='';issue='';Routines.addReading(p,state.bri);
   const matched=key&&confirmed(p,key,value,state,firstLevel);
   if(p.kind==='fire'){
@@ -318,7 +327,7 @@ async function sync(key,value,manual=false){
    entry.result=!key?'Получено состояние':!(key in state)||state[key]==null?'Команда принята без проверки значения':
      matched?'Изменение подтверждено':'Ответ получен, значение отличается';
   }
-  if(p.kind==='fire'&&(!effects.length||manual)){
+  if(p.kind==='fire'&&(!effects.length||manual||Device.isMini(p))){
    try{const items=await Device.effects(p,request);if(rev===revision)effects=items}
    catch(ignore){if(rev===revision){effects=[];if(manual)toast('Список эффектов недоступен')}}
   }
@@ -352,6 +361,7 @@ function refresh(manual=false){
 }
 function send(key,value){
  if(busy||!connected||editing)return;
+ if(Device.isMini(current)&&key==='sleep'&&value&&!data.on)return toast('Для таймера сначала включите свет');
  if(key==='bri'&&current.firstLimit&&current.kind==='fire')value=Math.min(value,Math.floor(current.firstLimit*255/100));
  close();
  if(key==='on'&&!value&&Comfort.delay(()=>sync(key,value)))return;
@@ -372,23 +382,24 @@ setInterval(()=>{
  if(current.kind==='demo'&&!blocked())render();
 },1000);
 document.addEventListener('visibilitychange',()=>{if(!blocked()){render();refresh()}});
-const pretty=p=>p.kind==='demo'?'Демонстрация':p.kind==='legacy'?'Blynk Legacy':'FireLamp';
+const pretty=p=>Device.isMini(p)?'FireLamp Mini':p.kind==='demo'?'Демонстрация':p.kind==='legacy'?'Blynk Legacy':'FireLamp';
 const tvIcon='<svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>';
 let radioView=null,radioOutput='phone';
 function mountRadio(){
  const project=current;
  const phone=window.Native&&typeof Native.radio==='function'?raw=>Native.radio(raw):null;
- const lamp=project.kind==='fire'?async command=>{
+ const lamp=project.kind==='fire'&&!Device.isMini(project)?async command=>{
   const path=command?'/radio':'/radio/status';
   return panelRequest(project,path,command);
  }:null;
- radioView=FireRadio.mount($('#radio-panel'),{app:true,lamp,phone,studio:project.kind==='fire'?cmd=>panelRequest(project,'/studio',cmd):null,name:project.name,
-  output:radioOutput,change:target=>{radioOutput=target}});
+ radioView=FireRadio.mount($('#radio-panel'),{app:true,lamp,phone,studio:lamp?cmd=>panelRequest(project,'/studio',cmd):null,name:project.name,
+  output:Device.isMini(project)?'phone':radioOutput,change:target=>{radioOutput=target}});
 }
 function render(){
  if(radioView){radioView.destroy();radioView=null}
  const links=[['home','Пульт',icon('home')],['tv','Подсветка',tvIcon],['radio','Радио',FireRadio.icon],['projects','Проекты',icon('projects')],['settings','Настройки',icon('config')]];
- const visible=links.filter(([key])=>!['tv','radio'].includes(key)||!db.hidden?.includes(key));
+ const visible=links.filter(([key])=>!(key==='tv'&&Device.isMini(current))&&
+  (!['tv','radio'].includes(key)||!db.hidden?.includes(key)));
  const body=page==='home'?dashboard():page==='tv'?lights():page==='radio'?'<div id="radio-panel"></div>':page==='projects'?projects():settings();
  const active=page==='home'?(editing?btn('edit',icon('play')+'Готово','edit ready'):btn('edit',icon('edit')+'Изменить','edit')):'';
  app.classList.toggle('simpleView',db.simple===true&&!editing&&page==='home');
@@ -405,7 +416,7 @@ function dashboard(){
  const head=`<div class="row title">${btn('nav:projects',`<h1>${esc(p.name)}</h1>`+icon('down'),'projectTitle')}
  ${!editing?btn('comfort:clean',icon('home'),'square cleanToggle','Показать или скрыть служебные кнопки'):''}${btn('refresh',icon(statusIcon)+caption,'status '+(p.kind==='demo'?'demo':connected?'online':''),caption+' · обновить состояние',busy)}</div>`;
  const error=latestError&&!editing?`<div class="alert">${esc(latestError)} ${btn('refresh','Повторить','link','',busy)}${btn('cfg:'+p.id,'Настроить','link')}${btn('history','Журнал','link')}${btn('assist:case',current.repairs?.[issue]?'Что помогло':'Заметка','link')}${p.kind==='fire'?btn('diagnose','Проверить сеть','link'):''}</div>`:'';
- if(editing)return head+btn('comfort:compare','Сравнить и сохранить черновик','outline')+`<p class="help">Меняйте порядок стрелками. Нажмите на название виджета, чтобы настроить его.</p>`+p.widgets.map((w,i)=>`<div class="move">
+ if(editing)return head+btn('comfort:compare','Сравнить и сохранить черновик','outline')+`<p class="help">Меняйте порядок стрелками. Нажмите на название виджета, чтобы настроить его.</p>`+p.widgets.map((w,i)=>Device.isMini(p)&&!miniKey(w.key)?'':`<div class="move">
  ${btn('widget:'+i,`${icon(symbol(w))}<span>${esc(w.title)}<small>${esc(desc(w))}</small></span>`,'pick')}
  ${btn('up:'+i,icon('up'),'square','Выше',!i)}${btn('down:'+i,icon('down'),'square','Ниже',i===p.widgets.length-1)}</div>`).join('')+primary('add','Добавить виджет');
  const folders=new Map();
@@ -419,7 +430,15 @@ function dashboard(){
  }).join('')+Array.from(folders,([name,tiles])=>'<details class="widgetFolder" '+(SetupTools.isOpen(p,name)?'open':'')+'><summary>'+esc(name)+'</summary><div class="grid">'+tiles.join('')+'</div></details>').join('');
  const roomInfo=p.kind==='fire'&&Groups.context(p);
  const pending=p.layoutDraft?'<div class="panel">Есть черновик раскладки '+btn('comfort:resume','Продолжить','link')+btn('comfort:discard','Удалить черновик','link')+'</div>':'';
- return Welcome.banner(p)+Personas.bar()+head+error+pending+Spaces.favorites()+SetupTools.kit(p)+(roomInfo?'<p class="help">'+roomInfo+'</p>':'')+(p.kind==='legacy'?'':'<div class="toolsGrid">'+btn('ir','ИК-пульты','outline')+btn('pocket','Пиксельный экран','outline')+'</div>'+'<div class="toolsGrid">'+btn('workshop','Мастерская света','outline')+btn(Routines.recording()?'routine:finish':'routines',Routines.recording()?'Завершить запись':'Сценарии','outline')+'</div>')+`<div class="grid">${content}</div>`+(content?'':primary('add','Добавить виджет'))+
+ const mini=Device.isMini(p);
+ const scenarios=Routines.recording()?btn('routine:finish','Завершить запись','outline'):btn('routines','Сценарии','outline');
+ const tools=p.kind==='legacy'?'':(mini?'':'<div class="toolsGrid">'+btn('ir','ИК-пульты','outline')+
+  btn('pocket','Пиксельный экран','outline')+'</div>')+
+  '<div class="toolsGrid">'+(mini?btn('mini:guide','Подключение','outline'):btn('workshop','Мастерская света','outline'))+
+  scenarios+'</div>';
+ return Welcome.banner(p)+Personas.bar()+head+error+pending+Spaces.favorites()+(mini?Mini.banner():SetupTools.kit(p))+
+  (roomInfo?'<p class="help">'+roomInfo+'</p>':'')+tools+`<div class="grid">${content}</div>`+
+  (content?'':primary('add','Добавить виджет'))+
  (p.kind==='demo'?(Welcome.visible(p)?'':btn('new',icon('plus')+'Подключить устройство','outline add'))+btn('copyDemo','Перенести демопульт','outline add'): '');
 }
 function symbol(w){return library[w.key]?library[w.key][1]:templates[w.type][1]}
@@ -442,6 +461,7 @@ function card(w,i){
  const pin=isFire?'':`<span class="pin">${esc(key)}</span>`;
  const lock=!connected||busy;
  const off=lock?' disabled':'';
+ if(Device.isMini(current)&&!miniKey(key))return '';
  if(isFire&&current.kind==='fire'&&connected&&!(key in data))return '';
  if(type==='switch'){
   const action=btn('toggle:'+i,`<span class="switch ${v?'lit':''}"></span>`,'toggle',(v?'Выключить ':'Включить ')+voice,lock);
@@ -470,7 +490,7 @@ function card(w,i){
   return `<div class="tile"><div class="row">${title}${pin}</div><h2>${unknown?'—':esc(v)+' '+esc(w.unit||'')}</h2><div class="meter"><i style="width:${pct}%"></i></div></div>`;
  }
  const text=key==='fx'?(data.color?'Свой цвет':effects[v]||(unknown?'—':'№ '+v)):(unknown?'—':v?v+' мин':'Выкл.');
- return btn('select:'+i,`<div class="row">${title}${icon('right')}</div><strong>${esc(text)}</strong>`,'tile half '+key,'',lock||(key==='fx'&&!effects.length));
+ return btn('select:'+i,`<div class="row">${title}${icon('right')}</div><strong>${esc(text)}</strong>`,'tile half '+key,'',lock||(key==='fx'&&!effects.length)||(key==='sleep'&&Device.isMini(current)&&!data.on));
 }
 
 function projects(){
@@ -500,11 +520,11 @@ function projectRoute(){
   primary('nav:projects','К проектам','check'));
 }
 function settings(){
- return `<h1>Настройки</h1>${Welcome.settings()}<div class="panel">${pick('cfg:'+current.id,'config',current.name,'Настройки проекта')}${pick('interval','refresh','Обновление данных',db.interval?`Каждые ${db.interval} с`:'Вручную')}${pick('reset','home','Вернуть исходные виджеты','Только для текущего проекта')}</div>
+ return `<h1>Настройки</h1>${Welcome.settings()}${Device.isMini(current)?Mini.banner():''}<div class="panel">${pick('cfg:'+current.id,'config',current.name,'Настройки проекта')}${pick('interval','refresh','Обновление данных',db.interval?`Каждые ${db.interval} с`:'Вручную')}${pick('reset','home','Вернуть исходные виджеты','Только для текущего проекта')}</div>
  <h3>Семья</h3><div class="panel">${pick('persona:open','projects','Профили телефона','Имя, цвет и свой пульт')}${pick('household','home','Семейный дом','Войти по личной ссылке')}</div>
  <h3>Быстрый доступ</h3><div class="panel">${pick('comfort:settings','sun','Удобство управления','Размер, контраст, шаг и управление одной рукой')}${pick('layout','home','Вид меню','Вкладки и высота окна')}${pick('roomWidgets','projects','Виджеты Android','Пульты и ярлыки на рабочем столе')}${pick('tileSettings','power','Плитка Android','Свет из шторки телефона')}${pick('wiring','bulb','Схемы подключения','Плата, контакты и провода')}${pick('history','graph','Журнал сеанса','Команды и ответы пульта')}</div>
  <h3>Помощь</h3><div class="panel">${pick('tools:path','graph','Маршрут по экранам','Запись только по вашему выбору')}${pick('tools:version','info','Руководство для моей версии')}${pick('tools:check','sun','Проверка регуляторов','Проба с восстановлением')}${pick('support','config','Помощник мастера','Сборка, обслуживание, печать')}${pick('helpIndex','info','Справка без интернета','Платы, разъёмы, обновление APK')}${pick('diagnose','wifi','Нет связи с лампой','Пошаговая проверка сети')}</div>
- <h3>Подключение</h3><div class="panel">${pick('manual','wifi','Лампа по Wi-Fi','FireLamp Pro, ESP32 и Lite')}${pick('familyEdit','projects','Семейные сцены','Правка по временной ссылке')}${pick('aboutLegacy','projects','Сервер Blynk Legacy','Виртуальные каналы и HTTP API')}${pick('privacy','info','Данные и камера','Хранение и разрешения')}</div><p class="help">FireLamp Remote · 1.9<br>Локальное управление и интернет-радио.</p>`;
+ <h3>Подключение</h3><div class="panel">${pick('manual','wifi','Лампа по Wi-Fi','FireLamp Pro, ESP32, Lite и Mini')}${pick('familyEdit','projects','Семейные сцены','Правка по временной ссылке')}${pick('aboutLegacy','projects','Сервер Blynk Legacy','Виртуальные каналы и HTTP API')}${pick('privacy','info','Данные и камера','Хранение и разрешения')}</div><p class="help">FireLamp Remote · 1.10<br>Локальное управление и интернет-радио.</p>`;
 }
 
 let modeTab='tv';
@@ -514,7 +534,7 @@ function lights(){
 const garlandNames=['Северное сияние','Огоньки','Снег','Радуга'];
 function garland(){
  const g=current.garland||{w:16,h:16,mode:0,level:20,clock:true,temp:'',snake:false,ids:[]};
- const other=db.projects.filter(p=>p.kind==='fire'&&p!==current);
+ const other=db.projects.filter(p=>p.kind==='fire'&&p!==current&&!Device.isMini(p));
  const panels=current.kind==='fire'&&other.length?`<h3>Другие окна справа</h3><small>Добавьте до трёх панелей того же размера. Порядок соответствует списку проектов.</small>`+other.map(p=>`<label class="check"><input type="checkbox" data-panel="${esc(p.id)}" ${g.ids.includes(p.id)?'checked':''}> ${esc(p.name)}</label>`).join(''):'';
  return `<h1>Гирлянда на окнах</h1><div class="dots"><span id="digit"></span></div>${pick('nav:projects','wifi',current.name,pretty(current))}
  ${current.kind==='legacy'?'<p>Выберите проект FireLamp с DDP или демонстрацию.</p>':`<p class="help">${current.kind==='demo'?'В демо работает предпросмотр без передачи на ленту.':'Первое окно — выбранный проект. Подключите до четырёх матриц по DDP.'} Размер указывается для одной панели.</p>
@@ -686,7 +706,7 @@ function projectForm(kind,p,source=null){
  const has=!!(p&&window.Native&&Native.hasSecret(p.id));
  const legacy=kind==='legacy';
  const title=legacy?'Blynk Legacy':'FireLamp';
- const form=kind==='demo'?'':`${legacy?'':'<div id="lampDiscovery" class="discovery"></div>'}<small id="shortcutPreview" aria-live="polite"></small>${input('ip',legacy?'Адрес сервера с портом':'IP-адрес лампы',p?p.base:'',48)}
+ const form=kind==='demo'?'':`${legacy?'':'<div id="lampDiscovery" class="discovery"></div><details class="miniSetup"><summary>Mini · ESP8266, NodeMCU или D1 mini</summary><p>Подключите телефон к Wi-Fi лампы. Пароль на OLED или в мониторе USB (115200). В домашней сети введите IP вручную. Пароль owner не требуется.</p>'+btn('mini:ap','Проверить 192.168.4.1','outline')+'</details>'}<small id="shortcutPreview" aria-live="polite"></small>${input('ip',legacy?'Адрес сервера с портом':'IP-адрес лампы',p?p.base:'',48)}
  <small>${legacy?'Например, http://192.168.1.10:8080':'Например, 192.168.1.50'}</small>
  <div class="addressTools">${window.Native?.pastedAddress?btn('pasteIp','Вставить адрес','link'):''}${btn('octets','По частям','link')}</div>
  ${SetupTools.router()}
@@ -704,6 +724,10 @@ function projectForm(kind,p,source=null){
  (kind==='fire'?Groups.fields(p):'')+
  primary('saveProject',p?'Сохранить':'Создать проект','check')+(p&&kind!=='demo'?btn('copyPanel:'+p.id,'Скопировать пульт','outline')+btn('remove:'+p.id,'Удалить проект','outline red'):''));
  if(kind!=='demo'){Assistance.previewShortcut();SetupTools.bindForm()}
+ if(kind==='fire'&&p&&Device.isMini(p)){
+  $('#secret').disabled=true;
+  $('#secret').closest('label').hidden=true;
+ }
  if(kind==='fire')window.FireDiscovery?.mount($('#lampDiscovery'),()=>probe());
 }
 function addressParts(){
@@ -723,7 +747,7 @@ function applyOctets(){
   values.push(Number(el.value));
  }
  $('#ip').value=(parts?.[1]||'')+values.join('.')+(parts?.[3]||'');
- $('#octets').hidden=true;$('#ip').focus();checkDuplicate();
+ $('#ip').dispatchEvent(new Event('input',{bubbles:true}));$('#ip').focus();
 }
 function checkDuplicate(){
  if($('#probeResult'))$('#probeResult').textContent='';
@@ -764,8 +788,10 @@ async function probe(){
   // Never send credentials to an unconfirmed address.
   const read=async address=>{
    const info=JSON.parse(await request('GET',address+'/state','',''));
-   if(!/^FireLamp (Pro|ESP32|S3|Lite)$/.test(info?.profile))throw Error();
+   if(!/^FireLamp (Pro|ESP32|S3|Lite|Mini)$/.test(info?.profile))throw Error();
+   if(info.profile==='FireLamp Mini')Device.miniSnapshot(info);
    if(address===base)profile=info;
+   if(info.profile==='FireLamp Mini')return 'FireLamp Mini · '+Mini.summary(info);
    const fields=[info.profile];
    if(typeof info.chip==='string')fields.push(info.chip.slice(0,32));
    if(Number.isInteger(info.width)&&Number.isInteger(info.height))fields.push(info.width+' × '+info.height);
@@ -775,7 +801,7 @@ async function probe(){
   const [after,before]=await Promise.all([read(base),old&&old!==base?read(old).catch(()=>null):null]);
   msg=old&&old!==base?'Прежний адрес · '+(before||'нет ответа')+'. Новый адрес · '+after+
    '. '+(before&&before!==after?'Параметры различаются. ':'')+'Сверьте плату перед сохранением. Профиль не идентифицирует устройство.':
-   'На связи · '+after+'. Пароль не проверялся.';
+   'На связи · '+after+(profile?.profile==='FireLamp Mini'?'. Пароль owner не нужен.':'. Пароль не проверялся.');
  }catch(e){
   step=e.status===401?'login':e.status===403?'denied':e.status===0?'timeout':e.status==null?'format':'error';
   if(e.status===401){
@@ -788,7 +814,17 @@ async function probe(){
  if(result.isConnected&&result.textContent&&localAddress()===base){
   result.textContent=msg;
   SetupTools.progress(step,network);
-  if(profile)SetupTools.clock(profile);
+  const mini=profile?.profile==='FireLamp Mini';
+  const secret=$('#secret');
+  secret.disabled=mini;
+  secret.closest('label').hidden=mini;
+  if(mini){
+   secret.value='';
+   $('#clockCheck').textContent='';
+   const tip=$('#connectSteps small');
+   if(tip)tip.textContent='Пароль сети с OLED вводится в настройках Wi-Fi телефона.';
+  }
+  else if(profile)SetupTools.clock(profile);
  }
 }
 function saveProject(){
@@ -808,7 +844,7 @@ function saveProject(){
    $('#confirmMove').focus();return toast('Проверьте лампу и подтвердите смену адреса');
   }
   if(p.base&&p.base!==base&&tileId()===p.id)return toast('Перед сменой адреса отключите плитку Android в настройках');
-  const secret=$('#secret').value,drop=$('#drop')&&$('#drop').checked,has=Native.hasSecret(p.id);
+  const secret=$('#secret').disabled?'':$('#secret').value,drop=$('#drop')&&$('#drop').checked,has=Native.hasSecret(p.id);
   if(drop&&secret)return invalid('secret','Снимите отметку удаления пароля');
   if(p.base&&p.base!==base&&has&&!secret&&!drop)return invalid('secret','Для нового адреса повторно укажите секрет или удалите пароль');
   if(p.kind==='legacy'&&!secret.trim()&&!has)return invalid('secret','Укажите токен устройства Legacy');
@@ -828,7 +864,7 @@ function saveProject(){
  if(p.kind==='legacy'&&!p.widgets.length)addWidget();
 }
 function addWidget(){
- const keys=Object.keys(library).filter(k=>!current.widgets.find(w=>w.key===k)&&
+ const keys=Object.keys(library).filter(k=>(!Device.isMini(current)||miniKey(k))&&!current.widgets.find(w=>w.key===k)&&
  (current.kind==='demo'||k in data||['fx','bri','sleep','on','sx','ix'].includes(k)));
  const fire=current.kind==='legacy'?'':keys.map(k=>pick('addFire:'+k,library[k][1],library[k][0],k==='sx'||k==='ix'?'Для совместимых эффектов':'')).join('');
  const pins=current.kind==='fire'?'':`<h3>Виртуальные каналы</h3>`+Object.keys(templates).map(k=>pick('pin:'+k,templates[k][1],templates[k][0])).join('');
@@ -906,8 +942,9 @@ function levelDialog(){
   '<p class="help">Шаг действует только на ползунок яркости. Точный ввод всегда доступен.</p>');
 }
 function choose(w){
+ if(w.key==='sleep'&&Device.isMini(current)&&!data.on)return toast('Для таймера сначала включите свет');
  if(w.key==='sleep')return sheet(w.title,`<div class="choices">${[0,15,30,45,60,120].map(n=>btn('sleep:'+n,n?n+' мин':'Выкл.',data.sleep===n?'selected':'')).join('')}</div>`+
- numberField('minutes','Своё время в минутах',data.sleep||20,1,1440)+primary('sleep:custom','Запустить','clock'));
+ numberField('minutes','Своё время в минутах',data.sleep||20,1,Device.isMini(current)?180:1440)+primary('sleep:custom','Запустить','clock'));
  sheet(w.title,'<input id="search" type="search" placeholder="Найти эффект" aria-label="Найти эффект">'+effects.map((fx,i)=>pick('fx:'+i,'magic',fx||'№ '+i,'',i===data.fx&&!data.color)).join(''));
 }
 function rgb(w){
@@ -935,12 +972,12 @@ function storageHelp(){
  '<p>Сохраните отдельно адреса, данные доступа и нужные материалы. Для системной плитки потребуется заново выбрать проект. Устройства в вашей сети сохранят свои настройки.</p>');
 }
 const capabilities=[
- ['Питание, яркость и таймер сна',0],['Базовое обучение NEC',0],['Передача цветов DDP',1],
+ ['Питание, яркость и таймер сна',0],['Базовое обучение NEC',0,'nec'],['Передача цветов DDP',1],
  ['Расширенный редактор ИК',2],['Свой цвет Studio',2],['Автономные сцены Studio',2],['Радио на плате через I²S',3]
 ];
 function compareBuilds(){
  sheet('Сравнение сборок','<p>Отметьте нужные функции, чтобы подобрать сборку.</p>'+
-  capabilities.map(([name,min])=>'<label class="check"><input type="checkbox" data-tier="'+min+'"> '+name+'</label>').join('')+
+  capabilities.map(([name,min,feature])=>'<label class="check"><input type="checkbox" data-tier="'+min+'"'+(feature==='nec'?' data-nec':'')+'> '+name+'</label>').join('')+
   '<div id="buildOptions" role="status"></div><p class="help">Для радио на плате нужен аудиовыход I²S. Для ИК нужен приёмник. Функции требуют подходящих настроек сборки.</p>'+
   pick('wiring','bulb','Схемы подключения'));
  matchBuilds();
@@ -949,11 +986,12 @@ function matchBuilds(){
  const tier=Math.max(0,...Array.from(overlay.querySelectorAll('[data-tier]:checked'),el=>Number(el.dataset.tier)));
  const names=['ESP32 · Lite','ESP32 · полная','ESP32-S3 N16R8 · Pro','ESP32-S3 N16R8 · Pro Radio'];
  $('#buildOptions').innerHTML='<table><thead><tr><th>Плата и сборка</th><th>Подходит</th></tr></thead><tbody>'+
+  '<tr><td>ESP8266 · Mini</td><td>'+(!tier&&!$('input[data-nec]:checked')?'<b>Да</b>':'Нет')+'</td></tr>'+
   names.map((name,i)=>'<tr><td>'+name+'</td><td>'+(i>=tier?'<b>Да</b>':'Нет')+'</td></tr>').join('')+'</tbody></table>';
 }
 function helpIndex(){
  sheet('Справка без интернета',pick('manual','wifi','Подключение FireLamp','Настройка Wi-Fi')+
-  pick('profiles','projects','Сравнение сборок','Pro, ESP32 и Lite')+pick('wiring','bulb','Схемы подключения','Платы и модули')+
+  pick('profiles','projects','Сравнение сборок','Pro, ESP32, Lite и Mini')+pick('mini:guide','bulb','ESP8266 и D1 mini','OLED, лента и Wi-Fi')+pick('wiring','bulb','Схемы подключения','Платы и модули')+
   pick('pinNames','info','Обозначения контактов','S, OUT, GND, VCC, DIN и другие')+
   pick('diagnose','wifi','Нет связи с лампой','Проверка по шагам')+pick('tvHelp','sun','Лента для ТВ','Подготовка и калибровка')+
   pick('transferHelp','projects','Смена телефона','Что сохранить и указать заново')+
@@ -1004,6 +1042,11 @@ function pocketPanel(ir=false){
 }
 function act(action){
  const [op,arg,extra]=action.split(':'),i=Number(arg),w=current.widgets[i],p=db.projects.find(x=>x.id===arg);
+ if(op==='mini')return Mini.act(arg);
+ if(Device.isMini(current)){
+  if(unsupportedMini(action))return toast('Этот режим недоступен на Mini');
+  if(['wiring','welcome:guide'].includes(action))return Mini.guide();
+ }
  if(op==='persona')return Personas.act(arg,extra);
  if(op==='household')return Household.open();
  if(op==='welcome')return Welcome.act(arg);
@@ -1076,7 +1119,7 @@ function act(action){
   case 'pasteIp':{
    const address=window.Native?.pastedAddress?.();
    if(!address)return invalid('ip','Скопируйте ссылку с локальным IPv4 без имени и пароля');
-   $('#ip').value=address;$('#octets').hidden=true;checkDuplicate();break;
+   $('#ip').value=address;$('#ip').dispatchEvent(new Event('input',{bubbles:true}));break;
   }
   case 'ir':close();pocketPanel(true);break;
   case 'pocket':close();pocketPanel();break;
@@ -1119,7 +1162,7 @@ function act(action){
   case 'applyRGB':send(arg,updateColor());break;
   case 'select':choose(w);break;
   case 'sleep':
-   if(arg==='custom'&&(!$('#minutes').value||!$('#minutes').validity.valid))return invalid('minutes','Введите от 1 до 1440 минут');
+   if(arg==='custom'&&(!$('#minutes').value||!$('#minutes').validity.valid))return invalid('minutes','Введите от 1 до '+$('#minutes').max+' минут');
    send('sleep',arg==='custom'?Number($('#minutes').value):i);break;
   case 'fx':send('fx',i);break;
   case 'widget':widgetForm(w,i);break;
@@ -1165,7 +1208,11 @@ document.addEventListener('input',e=>{
   overlay.querySelector('#correction')?.remove();
  }
  if(el.id==='name'&&$('#shortcutPreview'))Assistance.previewShortcut();
- if(el.id==='ip'){$('#octets').hidden=true;checkDuplicate();SetupTools.progress('clear')}
+ if(el.id==='ip'){
+  $('#secret').disabled=false;$('#secret').closest('label').hidden=false;
+  if($('#probeResult'))$('#probeResult').textContent='';
+  $('#octets').hidden=true;checkDuplicate();SetupTools.progress('clear');
+ }
  if(el.id==='menuQuery')findMenu(el.value);
  if(el.id==='search')overlay.querySelectorAll('.pick').forEach(item=>item.hidden=!item.textContent.toLowerCase().includes(el.value.trim().toLowerCase()));
  if(el.type==='range'){

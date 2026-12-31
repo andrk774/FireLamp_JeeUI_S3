@@ -2,7 +2,7 @@
 
 **[Установщик по USB](extra/autoinstall/README.md)** · [Памятка в PDF](extra/autoinstall/FireLamp-USB-RU.pdf) · [ESP8266 с OLED](firmware/mini8266/README.md) · [Алиса, Маруся и Google Home](deploy/home-assistant/VOICE.md)
 
-[Первый запуск и обновление 1.9](doc/UPDATE-19.md) · [92 сценария Studio](doc/balcony/STUDIO.md#сигналы-без-платы) · [Семейный доступ](extra/family/README.md) · [Мастер USB](extra/usb/README.md) · [Проверки версии 1.6](doc/CHECKS-16.md) · [Проверка 1 000 предложений](doc/ROADMAP-1000.md)
+[Подключение ESP8266 и D1 mini](android/FireLampRemote/#esp8266) · [Обновление 1.9](doc/UPDATE-19.md) · [92 сценария Studio](doc/balcony/STUDIO.md#сигналы-без-платы) · [Семейный доступ](extra/family/README.md) · [Мастер USB](extra/usb/README.md) · [Проверки версии 1.6](doc/CHECKS-16.md) · [Проверка 1 000 предложений](doc/ROADMAP-1000.md)
 
 [Мастерская света](doc/WORKSHOP.md) · [254 макета](doc/balcony/STUDIO.md) · [Календарь и расписания](doc/CALENDAR.md) · [Проверка комплекта](doc/REPAIR.md)
 
@@ -12,7 +12,7 @@
 
 [Цветные схемы подключения](doc/wiring/) · [ИК-пульты и обучение HX1838](doc/IR.md)
 
-[FireLamp Remote 1.9 для Android](android/FireLampRemote/) · [Экспериментальная плитка Wear OS](android/FireLampWrist/) · [Пиксельный экран и игры](doc/POCKET.md) · [Галерея](android/FireLampRemote/images/) · [Лента на балконе и гирлянда на окне](doc/BALCONY.md)
+[FireLamp Remote 1.10 для Android](android/FireLampRemote/) · [Экспериментальная плитка Wear OS](android/FireLampWrist/) · [Пиксельный экран и игры](doc/POCKET.md) · [Галерея](android/FireLampRemote/images/) · [Лента на балконе и гирлянда на окне](doc/BALCONY.md)
 
 <p>
   <a href="android/FireLampRemote/"><img src="android/FireLampRemote/images/v1.2/home.png" alt="Пульт FireLamp Remote" width="168"></a>

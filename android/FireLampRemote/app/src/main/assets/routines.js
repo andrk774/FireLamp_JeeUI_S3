@@ -8,6 +8,8 @@ const Routines=(()=>{
  const get=id=>tree().find(s=>s.id===id);
  const graph=d=>[...tree().filter(s=>s.id!==d.id),d];
  const clone=obj=>JSON.parse(JSON.stringify(obj));
+ const mini=()=>Device.isMini(current);
+ const miniEffects=()=>mini()&&effects.length===5?effects:['Огонь','Тёплый','Радуга','Океан','Сияние'];
  const names={power:'Питание',bri:'Яркость',level:'Общая яркость',sleep:'Таймер сна',color:'Цвет Studio',fx:'Эффект №',delay:'Пауза',gate:'Спросить согласие',wait:'Ждать яркость',poll:'Проверять питание до включения',call:'Вызвать сценарий'};
  const reaction={stop:'Остановить',next:'Продолжить',no:'Выполнить запасную ветвь'};
  const room=()=>esc(current.name);
@@ -31,7 +33,8 @@ const Routines=(()=>{
  function captureCommand(p,key,value){
   if(!capture||p.id!==capture.id||capture.steps.length>=maxSteps)return;
   if(!['on','bri','color','sleep','fx'].includes(key))return;
-  capture.steps.push({kind:key==='on'?'power':key,value});
+  if(key==='bri'&&value===0&&Device.isMini(p)){key='on';value=false}
+  capture.steps.push({kind:key==='on'?'power':key,value,...(key==='fx'&&Device.isMini(p)?{mini:true}:{})});
  }
  const recording=()=>current.id===capture?.id;
  function blank(name='Мой сценарий'){
@@ -42,7 +45,7 @@ const Routines=(()=>{
   screen('Сценарии', '<p>Пульт · '+room()+'. Команды исполняются на открытом экране телефона. Демонстрация и проба работают без отправки.</p>'+
    go('new','Новый сценарий',true)+go('template','Вечер по шаблону')+
    (capture?go('finish','В черновик · '+capture.steps.length+' действий'):go('record','Записать действия пульта'))+
-   '<small>В запись входят питание, яркость, цвет, эффект и таймер. До 32 действий в одном проекте.</small>'+
+   '<small>В запись входят питание, яркость, '+(mini()?'':'цвет, ')+'эффект и таймер. До 32 действий в одном проекте.</small>'+
    tree().map(s=>pick('routine:edit:'+s.id,'play',s.name,'Шагов · '+(s.yes.length+s.no.length))).join(''));
  }
  function describe(s,b){
@@ -51,6 +54,7 @@ const Routines=(()=>{
    case 'power':return value?'Включить свет':'Выключить свет';
    case 'bri':return 'Яркость '+percent(value)+'%';
    case 'level':return 'Общая яркость '+s.level+'%';
+   case 'fx':return b.mini?'Эффект Mini · '+miniEffects()[value]:names.fx+' '+value;
    case 'sleep':return value?'Выключить через '+value+' мин':'Убрать таймер';
    case 'delay':return 'Ждать '+value+' с';
    case 'call':return 'После предыдущего шага подождать '+(b.delay||0)+' с и вызвать «'+(get(value)?.name||'Удалённый сценарий')+'»';
@@ -146,7 +150,7 @@ const Routines=(()=>{
  }
  function conditions(){
   const s=draft;
-  screen('Условия',input('programName','Название',s.name)+numberField('shared','Общая яркость, %',s.level,0,100)+
+  screen('Условия',input('programName','Название',s.name)+numberField('shared','Общая яркость, %',s.level,mini()?1:0,100)+
    pickOne('logic','Совпадают',{all:'Все условия',any:'Хотя бы одно'},s.logic)+
    pickOne('powerCond','Питание',{any:'Не учитывать',on:'Включено',off:'Выключено'},s.power)+
    numberField('threshold','Яркость ниже, % · необязательно',s.threshold??'',0,100)+'<small id="crossings"></small>'+
@@ -170,15 +174,18 @@ const Routines=(()=>{
  }
  function step(b={},index=-1){
   at=index;
-  screen('Шаг сценария',pickOne('kind','Действие',names,b.kind||'level')+'<div id="blockArgs"></div>'+
+  const actions={...names};
+  if(mini()){delete actions.color;actions.fx='Эффект Mini'}
+  screen('Шаг сценария',pickOne('kind','Действие',actions,actions[b.kind]?b.kind:'level')+'<div id="blockArgs"></div>'+
    input('comment','Заметка',b.note||'',100)+go('commit','Применить',true)+go('editor','Отмена'));
   function form(){
    const kind=$('#kind').value,v=kind===b.kind?b.value:null;
    const f={
     power:()=>pickOne('val','Свет',{yes:'Включить',no:'Выключить'},v===false?'no':'yes'),
-    bri:()=>numberField('val','Яркость, %',v==null?25:percent(v),0,100),
-    sleep:()=>numberField('val','Таймер, мин',v??30,0,1440),
-    fx:()=>numberField('val','Номер эффекта',v??0,0,65535),
+    bri:()=>numberField('val','Яркость, %',v==null?25:percent(v),mini()?1:0,100),
+    sleep:()=>numberField('val','Таймер, мин',v??30,0,mini()?180:1440)+
+     (mini()?'<small>Сначала включите Mini. Ноль отменяет таймер.</small>':''),
+    fx:()=>mini()?pickOne('val','Эффект',miniEffects(),b.mini?v:0):numberField('val','Номер эффекта',b.mini?0:v??0,0,65535),
     delay:()=>numberField('val','Пауза, с',v??1,1,600),
     color:()=>'<label>Цвет Studio<input id="val" type="color" value="'+(v||'#ec8943')+'"></label>',
     level:()=>'<p>Значение из условий · '+draft.level+'%</p>',
@@ -197,6 +204,7 @@ const Routines=(()=>{
   if(kind==='call'&&!v)return toast('Сначала сохраните другой сценарий');
   const value=kind==='power'?v==='yes':kind==='bri'?raw(+v):['call','color'].includes(kind)?v:Number(v||0);
   const item={kind,value,delay:Number($('#delay')?.value||0),fail:$('#reaction')?.value,note:$('#comment').value.trim(),skip:!!draft[branch][at]?.skip};
+  if(kind==='fx'&&mini())item.mini=true;
   if(at>=0)draft[branch][at]=item;else draft[branch].push(item);
   editor();
  }
@@ -249,7 +257,7 @@ const Routines=(()=>{
   const append=(msg,kind='')=>{
    const line=document.createElement('p');line.textContent=msg;line.className=kind;trace.appendChild(line);return line;
   };
-  let state=sample,remaining=128,elapsed=0,done='',pending=[];
+  let state=sample,remaining=128,elapsed=0,done='',pending=[],startedOnMini;
   const guard=()=>{
    if(task.stop||!trace.isConnected||document.hidden||p!==current)throw Error('Выполнение прервано');
   };
@@ -262,6 +270,8 @@ const Routines=(()=>{
   }
   async function read(){
    guard();if(real)state=await Device.read(p,request);guard();
+   if(startedOnMini===undefined)startedOnMini=mini();
+   if(startedOnMini!==mini())throw Error('Изменился тип лампы. Проверьте подключение.');
   }
   async function approve(text){
    if(!real)return agree;
@@ -276,6 +286,16 @@ const Routines=(()=>{
    const key=force==='auto'?(conditionsMatch(s,state)?'yes':'no'):force;
    append(s.name+' · '+(key==='yes'?'Тогда':'Иначе'),'stepHead');
    const steps=s[key].slice(start);
+   // A restored project may now point at a different board. Check this
+   // branch before sending its first command, even for a scheduled start.
+   for(const b of steps){
+    if(b.skip)continue;
+    if(b.kind==='fx'&&!!b.mini!==mini())throw Error('Изменился тип лампы. Выберите эффект заново.');
+    if(!mini())continue;
+    if(b.kind==='color')throw Error('Mini не поддерживает цвет Studio. Выберите эффект.');
+    if((b.kind==='bri'&&!b.value)||(b.kind==='level'&&!s.level))throw Error('Чтобы погасить Mini, выберите действие «Питание».');
+    if(b.kind==='sleep'&&b.value>180)throw Error('Таймер Mini поддерживает до 180 минут.');
+   }
    for(let i=0;i<steps.length;i++){
     const b=steps[i],text=describe(s,b);
     pending=steps.slice(i).map(step=>describe(s,step));
@@ -301,6 +321,7 @@ const Routines=(()=>{
     }else{
      let key=b.kind==='power'?'on':b.kind==='level'?'bri':b.kind;
      let value=b.kind==='level'?raw(s.level):b.value;
+     if(mini()&&key==='sleep'&&value&&!state.on)throw Error('Для таймера включите Mini.');
      if(real&&key==='color'&&!('color' in state)){
       if(!await approve('Studio недоступен. Заменить цвет установкой общей яркости '+s.level+'% без смены эффекта?'))throw Error('Замена отклонена');
       key='bri';value=raw(s.level);append('Выбрана замена · яркость '+s.level+'%');

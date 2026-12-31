@@ -278,3 +278,12 @@ nav.short{grid-template-columns:none;grid-auto-columns:minmax(0,1fr);grid-auto-f
 .discoveryLamp strong{color:var(--mint)}.discoveryLamp small{font-size:13px}
 #probeResult{margin:10px 0;line-height:1.5}
 @media(max-width:360px){.firstCopy h2{font-size:21px}.welcome{padding:15px 13px 5px}.signalArt{width:63px}.firstLinks button.link{font-size:12px}}
+
+/* FireLamp Mini */
+.miniPanel,.miniData{width:100%;text-align:left;padding:14px 16px;margin:10px 0 14px;border-radius:18px;background:var(--card);border:1px solid var(--line)}
+.miniPanel{justify-content:space-between;gap:10px;background:linear-gradient(105deg,#ffad5c12,transparent),var(--card)}
+.miniPanel strong,.miniData strong{font-size:16px;letter-spacing:-.3px}
+.miniPanel em{color:#ffc080;font-style:normal}
+.miniPanel small,.miniData small{display:block;margin-top:4px}
+.miniPanel .icon{flex:none;color:var(--mint)}
+#miniStatus:not(:empty){margin:12px 0;color:#ffbf89}

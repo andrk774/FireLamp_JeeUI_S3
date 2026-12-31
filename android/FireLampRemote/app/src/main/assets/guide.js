@@ -107,7 +107,7 @@ window.LampGuide=(()=>{
    try{
     const s=await read('/state');
     if(!root.isConnected)return;
-    if(!/^FireLamp (Pro|S3|ESP32|Lite)$/.test(s?.profile))throw Error('Устройство не сообщило профиль FireLamp. Проверьте адрес.');
+    if(!/^FireLamp (Pro|S3|ESP32|Lite|Mini)$/.test(s?.profile))throw Error('Устройство не сообщило профиль FireLamp. Проверьте адрес.');
     row(s.profile,'На связи'+(s.width&&s.height?' · '+s.width+' × '+s.height:''));
     row('Веб-панель',s.uiMatch===false?'Нужна версия '+s.uiExpected+'. Установлена '+s.uiInstalled+'. Обновите файлы панели.':s.uiMatch===true?'Версия '+s.uiInstalled+' подходит':'Прошивка не сообщила версию. Проверьте комплект вручную.');
     row('Свет',s.current_limited?'Работает ограничение тока. Проверьте питание и яркость.':s.pwr===false?'Лампа выключена':s.pwr===true?'Включено'+(Number.isFinite(s.brtpct)?' · '+s.brtpct+'%':''):'Нет сведений о питании');

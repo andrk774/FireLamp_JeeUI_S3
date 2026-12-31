@@ -68,7 +68,7 @@ const Transfer=(()=>{
    case 'power':out.value=choice(v,[true,false]);break;
    case 'bri':out.value=integer(v,0,255);break;
    case 'sleep':out.value=integer(v,0,1440);break;
-   case 'fx':out.value=integer(v,0,65535);break;
+   case 'fx':flags(b,out,['mini']);out.value=integer(v,0,out.mini?4:65535);break;
    case 'delay':out.value=integer(v,1,600);break;
    case 'poll':out.value=integer(v,1,30);break;
    case 'wait':out.value=integer(v,0,100);out.delay=integer(b.delay,1,60);break;

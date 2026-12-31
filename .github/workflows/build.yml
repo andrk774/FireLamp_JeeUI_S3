@@ -371,6 +371,24 @@ jobs:
           name: FireLamp-USB
           path: out/FireLamp-USB/
           if-no-files-found: error
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - name: Package the browser installer with verified local dependencies
+        run: |
+          npm install --ignore-scripts --no-save --no-audit --no-fund esptool-js@0.5.7 spark-md5@3.0.2 playwright
+          python -B extra/package_pages.py out/FireLamp-USB out/FireLamp-Pages --revision "$GITHUB_SHA"
+          python -B extra/tests/package_pages_test.py out/FireLamp-USB out/FireLamp-Pages --revision "$GITHUB_SHA"
+      - name: Test the eight profiles, serial adapter and installation dialogs
+        run: |
+          node extra/tests/pages_flasher.cjs out/FireLamp-Pages
+          npx playwright install --with-deps chromium
+          node extra/tests/pages.cjs out/FireLamp-Pages
+      - uses: actions/upload-artifact@v6
+        with:
+          name: FireLamp-Pages
+          path: out/FireLamp-Pages/
+          if-no-files-found: error
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')

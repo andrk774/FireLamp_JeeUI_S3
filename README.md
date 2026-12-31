@@ -1,5 +1,9 @@
 # FireLamp Pro · ESP32-S3 N16R8
 
+**[Установить FireLamp в браузере](https://andrk774.github.io/FireLamp_JeeUI_S3/)** · [Инструкция и восемь вариантов прошивки](extra/pages/)
+
+Откройте установщик в Chrome или Edge на компьютере. Отключите ленту, подключите плату USB-кабелем с передачей данных и нажмите «Подключить плату». Python не нужен. Мастер определит чип и объём памяти. Для ESP32 на 4 МБ можно выбрать Lite или обычную версию. Сверьте маркировку и скачайте копию перед записью. На ESP32 заменяются все данные, на ESP8266 и ESP8285 настройки тоже могут быть потеряны.
+
 **[Установщик по USB](extra/autoinstall/README.md)** · [Памятка в PDF](extra/autoinstall/FireLamp-USB-RU.pdf) · [Все платы Mini и OLED](firmware/mini8266/README.md) · [Алиса, Маруся и Google Home](deploy/home-assistant/VOICE.md)
 
 [Подключение D1, NodeMCU, C3 и S2 Mini](android/FireLampRemote/#esp8266) · [Обновление 1.9](doc/UPDATE-19.md) · [92 сценария Studio](doc/balcony/STUDIO.md#сигналы-без-платы) · [Семейный доступ](extra/family/README.md) · [Мастер USB](extra/usb/README.md) · [Проверки версии 1.6](doc/CHECKS-16.md) · [Проверка 1 000 предложений](doc/ROADMAP-1000.md)

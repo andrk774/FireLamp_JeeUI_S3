@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 390">
+ <defs>
+  <linearGradient id="rim">
+   <stop stop-color="#11141f"/><stop offset=".07" stop-color="#424154"/><stop offset=".27" stop-color="#282940"/><stop offset=".54" stop-color="#151826"/><stop offset=".85" stop-color="#090b14"/><stop offset=".97" stop-color="#292734"/><stop offset="1" stop-color="#111320"/>
+  </linearGradient>
+  <linearGradient id="top" x2=".35" y2="1">
+   <stop stop-color="#635a7e"/><stop offset=".5" stop-color="#383754"/><stop offset="1" stop-color="#1f2031"/>
+  </linearGradient>
+  <linearGradient id="light" x1=".25" y1=".9" x2=".64" y2=".06">
+   <stop stop-color="#6933ff"/><stop offset=".24" stop-color="#ee2fe0"/><stop offset=".53" stop-color="#ff6561"/><stop offset=".78" stop-color="#ffb14e"/><stop offset="1" stop-color="#ffdda9"/>
+  </linearGradient>
+  <linearGradient id="shade">
+   <stop stop-color="#1d073e" stop-opacity=".55"/><stop offset=".15" stop-color="#39134d" stop-opacity=".04"/><stop offset=".45" stop-color="white" stop-opacity=".14"/><stop offset=".69" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#641958" stop-opacity=".37"/>
+  </linearGradient>
+  <linearGradient id="metal" x2=".95" y2=".45">
+   <stop stop-color="#525e7c"/><stop offset=".21" stop-color="#bbc7da"/><stop offset=".46" stop-color="#8491ab"/><stop offset=".91" stop-color="#c6b0ca"/><stop offset="1" stop-color="#706780"/>
+  </linearGradient>
+  <linearGradient id="pcb" x2=".2" y2="1">
+   <stop stop-color="#383856"/><stop offset=".6" stop-color="#192037"/><stop offset="1" stop-color="#2d3853"/>
+  </linearGradient>
+  <radialGradient id="violet"><stop stop-color="#894cff" stop-opacity=".65"/><stop offset="1" stop-color="#8f55ff" stop-opacity="0"/></radialGradient>
+  <radialGradient id="pink"><stop stop-color="#ff5d4b" stop-opacity=".46"/><stop offset="1" stop-color="#ff763c" stop-opacity="0"/></radialGradient>
+  <radialGradient id="glow"><stop stop-color="#4efffa"/><stop offset=".26" stop-color="#12eedf" stop-opacity=".65"/><stop offset="1" stop-color="#15bddb" stop-opacity="0"/></radialGradient>
+  <pattern id="cells" width="13" height="14" patternUnits="userSpaceOnUse">
+   <rect width="10.4" height="11.6" rx="4" fill="#fff" opacity=".23"/>
+  </pattern>
+  <pattern id="pins" width="12" height="12" patternUnits="userSpaceOnUse">
+   <circle cx="6" cy="6" r="4.5" fill="#e3b878"/><circle cx="6" cy="6" r="2.6" fill="#111828"/>
+  </pattern>
+  <pattern id="pads" width="6" height="4" patternUnits="userSpaceOnUse">
+   <rect width="4" height="4" fill="#a79c9c"/>
+  </pattern>
+  <filter id="soft" x="-.5" y="-.5" width="2" height="2"><feGaussianBlur stdDeviation="13"/></filter>
+  <path id="glass" d="M237 77a101 24 0 0 0 202 0v206a101 25 0 0 1-202 0Z"/>
+  <clipPath id="mask"><use href="#glass"/></clipPath>
+  <g id="switch"><rect width="20" height="18" rx="3" fill="#97a3b7"/><rect x="2" y="1" width="16" height="15" rx="2" fill="#57627e"/><circle cx="10" cy="9" r="6" fill="#151825"/></g>
+ </defs>
+ <ellipse cx="327" cy="149" rx="224" ry="160" fill="url(#pink)"/>
+ <ellipse cx="314" cy="275" rx="231" ry="130" fill="url(#violet)"/>
+ <g fill="none" stroke="#b3bcd6" opacity=".16">
+  <ellipse cx="338" cy="312" rx="166" ry="47"/><ellipse cx="338" cy="312" rx="205" ry="59" stroke-dasharray="3 7"/>
+ </g>
+ <ellipse cx="334" cy="318" rx="125" ry="24" filter="url(#soft)" fill="#070a1e"/>
+ <path fill="url(#rim)" stroke="#76718e" stroke-width=".6" d="M235 278h206v25a103 26 0 0 1-206 0Z"/>
+ <use href="#glass" fill="url(#light)" filter="url(#soft)"/>
+ <use href="#glass" fill="url(#light)"/>
+ <g clip-path="url(#mask)">
+  <g filter="url(#soft)">
+   <path fill="#ff4086" d="M211 124q58-7 99 41t153 27v85H199Z"/>
+   <path fill="#ffe590" d="M290 65q-25 86 57 137-41-66 63-134Z"/>
+   <path fill="#8122ff" d="M211 234q81 43 160-11t99 4v122H214Z"/>
+   <path fill="#ff5ee7" d="M220 271q55 17 83-31t66-28q-44 59-23 126l-99-11Z"/>
+  </g>
+  <path fill="url(#cells)" d="M235 69h207v244H235z"/>
+  <use href="#glass" fill="url(#shade)"/>
+ </g>
+ <path d="M235 72a103 24 0 1 1 206 0v9a103 24 0 1 1-206 0Z" fill="url(#rim)"/>
+ <ellipse cx="338" cy="72" rx="103" ry="24" fill="url(#top)" stroke="#8b829e"/>
+ <ellipse cx="338" cy="72" rx="90" ry="18" fill="#202135" stroke="#171928" stroke-width="3"/>
+ <ellipse cx="338" cy="72" rx="17" ry="4" fill="#111324" stroke="#6a6787"/>
+ <circle cx="350" cy="317" r="2.2" fill="#6af7dd"/>
+ <path d="M238 281a100 25 0 0 0 200 0" fill="none" stroke="#ffacf9" opacity=".55"/>
+ <ellipse cx="155" cy="318" rx="129" ry="27" transform="rotate(-15 155 318)" fill="#050919" opacity=".8" filter="url(#soft)"/>
+ <path d="M-12 359Q37 382 96 333" fill="none" stroke="#080b16" stroke-width="13"/>
+ <path d="M-12 355Q37 378 96 329" fill="none" stroke="#4c5069" stroke-width="2"/>
+ <g transform="matrix(.87 -.41 .68 .54 57 284)">
+  <rect y="12" width="200" height="110" rx="10" fill="#0a1020" stroke="#56617c"/>
+  <rect y="4" width="200" height="110" rx="10" fill="#16192d"/>
+  <rect width="200" height="110" rx="10" fill="url(#pcb)" stroke="#7c789c" stroke-width="2"/>
+  <path d="M55 20h40l20 20h28m-81 7 29-27m-38 2v65l7 7h90M54 82h33l28-28m-64 8h10l12-12h59" fill="none" stroke="#7382a5" opacity=".65"/>
+  <rect x="12" width="180" height="12" fill="url(#pins)"/>
+  <rect x="12" y="96" width="180" height="12" fill="url(#pins)"/>
+  <rect x="105" y="17" width="95" height="74" rx="3" fill="#151a29"/>
+  <path d="M109 19h65m-65 69h65" stroke="url(#pads)" stroke-width="6"/>
+  <path d="M180 23h12v9h-12v9h12v9h-12v9h12v10h-12v12h12" stroke="#c99f73" stroke-width="3" fill="none"/>
+  <rect x="109" y="22" width="65" height="64" rx="4" fill="#4a526d"/>
+  <rect x="109" y="18" width="65" height="64" rx="4" fill="url(#metal)" stroke="#d1c7df"/>
+  <text x="141" y="55" text-anchor="middle" font-family="monospace" font-size="14" font-weight="bold" fill="#49506b">ESP32</text>
+  <use href="#switch" x="14" y="18"/><use href="#switch" x="14" y="73"/>
+  <path d="M52 28h15v5H52zM80 80h15v6H80zM83 23h11v6H83z" fill="#d8b79a"/>
+  <rect x="58" y="38" width="29" height="29" rx="3" fill="#0c1120" stroke="#787d9c"/>
+  <circle cx="47" cy="77" r="22" fill="url(#glow)"/><circle cx="47" cy="77" r="4" fill="#d7fff6"/>
+  <rect x="-6" y="39" width="26" height="28" rx="5" fill="url(#metal)" stroke="#cccfe4"/>
+  <rect x="-44" y="40" width="43" height="28" rx="6" fill="#121827" stroke="#535e7a"/>
+  <path d="M-37 44h27" stroke="#777f98" stroke-width="2"/>
+ </g>
+</svg>

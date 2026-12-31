@@ -23,13 +23,21 @@ const shot=process.env.MINI_SHOTS;
      effect:0,effect_lbl:'fire2012',effects:['fire2012','warm','rainbow','ocean','aurora'],count:16,max:120,
      sleep:0,drive:0,limited:false,oled,addr:60,sda:14,scl:12,ledPin:13,ip:'192.168.4.1',ssid:'',
      setup:true,connected:false,mqtt:false,host:'',user:'',prefix:'firelamp/main/',port:1883};
-    window.miniErrors=[];window.commands=[];
+    window.esp=old;window.miniErrors=[];window.commands=[];
     window.Native={
      hasSecret:()=>false,saveSecret:()=>{miniErrors.push('credential saved');return false},
      request(id,method,url,body,key){
       const u=new URL(url),fields=Object.fromEntries(new URLSearchParams(body));
       const done=(code,s)=>setTimeout(()=>nativeResult(id,code,JSON.stringify(s)),5);
-      if(u.host==='192.168.1.22')return done(200,old[u.pathname]);
+      if(u.host==='192.168.1.22'){
+       if(method==='POST'&&u.pathname==='/json/state'){
+        const sent=JSON.parse(body);commands.push(sent);
+        old['/json/state'].seg[0].fx=sent.seg[0].fx;
+        old['/state'].show12=0;
+        return done(200,{success:true});
+       }
+       return done(200,old[u.pathname]);
+      }
       if(u.search||u.hash||u.host!=='192.168.4.1')miniErrors.push('unexpected address');
       if(u.pathname==='/state'&&method==='GET')return done(200,state);
       if(key||method!=='POST'||!['/cmd','/config'].includes(u.pathname)){
@@ -137,6 +145,23 @@ const shot=process.env.MINI_SHOTS;
     if(chip==='ESP32-C3')await capture('remote-mini-wiring');
     await tap('close');
    }
+   assert.equal(await page.locator('.balancePreview').count(),0);
+   await board({effects:['fire2012','warm','rainbow','ocean','aurora','balance']});
+   await page.emulateMedia({reducedMotion:width===320?'reduce':'no-preference'});
+   await page.locator('.tile.fx').click();
+   assert.equal(await page.locator('[data-action^="fx:"]').count(),6);
+   await capture('remote-balance-picker');
+   await page.fill('#search','качели');
+   assert.equal(await page.locator('[data-action^="fx:"]:visible').count(),1);
+   assert.match(await page.innerText('#overlay'),/Световой балансир/);
+   assert.equal(await page.locator('#overlay .balancePreview').evaluate(el=>getComputedStyle(el).animationName),
+     width===320?'none':'balanceTravel');
+   await fits();
+   await tap('fx:5');await ready();
+   assert.deepEqual(await page.evaluate(()=>commands.at(-1)),{effect:'balance'});
+   assert.match(await page.innerText('.tile.fx'),/Световой балансир/);
+   assert(await page.isVisible('.tile.fx .balancePreview'));
+   await capture('remote-balance');
    await board({setup:false,connected:true});
    await tap('mini:settings');
    assert.match(await page.innerText('#overlay'),/BOOT \(GPIO9\)/);
@@ -151,6 +176,21 @@ const shot=process.env.MINI_SHOTS;
    assert(await page.isVisible('#app .colors'));
    assert(await page.isVisible('#app [data-action="nav:tv"]'));
    assert.equal(await page.locator('.miniPanel').count(),0);
+   // ESP32 variants advertise a different ordinal over their WLED API.
+   await page.locator('.tile.fx').click();
+   assert.equal(await page.locator('#overlay .balancePreview').count(),0);
+   await tap('close');
+   await page.evaluate(async lite=>{
+    if(lite)Object.assign(esp['/state'],{profile:'FireLamp Lite',studio:0});
+    esp['/json/eff'].push('balance');
+    await sync(null,null,true);
+   },width===320);
+   await ready();await page.locator('.tile.fx').click();
+   assert.match(await page.innerText('[data-action="fx:4"]'),/Световой балансир/);
+   await tap('fx:4');await ready();
+   assert.deepEqual(await page.evaluate(()=>commands.at(-1)),{v:false,seg:[{fx:4}]});
+   assert(await page.isVisible('.tile.fx .balancePreview'));
+   await fits();
    assert.deepEqual(await page.evaluate(()=>miniErrors),[]);
    assert.deepEqual(issues,[]);
    await page.close();

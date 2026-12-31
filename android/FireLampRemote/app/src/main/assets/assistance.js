@@ -798,11 +798,11 @@ const SetupTools=(()=>{
   }
  }
  function version(){
-  const remoteVersion=window.Native?.appVersion?.()??'1.11';
+  const remoteVersion=window.Native?.appVersion?.()??'1.12';
   if(Device.isMini(current))return Mini.guide();
   const info=Device.profile(current),panel=info.uiInstalled;
   const platform={'FireLamp Pro':'s3','FireLamp S3':'s3','FireLamp ESP32':'esp32','FireLamp Lite':'lite'}[info.profile];
-  const supported=['1.9','1.10','1.11'].includes(remoteVersion)&&[11,12].includes(panel)&&
+  const supported=['1.9','1.10','1.11','1.12'].includes(remoteVersion)&&[11,12].includes(panel)&&
    (info.uiExpected===undefined||info.uiExpected===panel)&&['s3','esp32','lite'].includes(platform);
   const badges=['Remote '+remoteVersion,info.profile||pretty(current),Number.isInteger(panel)?'Панель '+panel:'Версия панели неизвестна',info.fw];
   let text,action='';

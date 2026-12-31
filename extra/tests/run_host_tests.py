@@ -42,7 +42,8 @@ for name in ("effects_extra.h", "effects_extra.cpp"):
     shutil.copy(root / "src" / name, effects / name)
 shutil.copy(tests / "stubs/effects_host/effectworker.h", effects / "effectworker.h")
 run("effects_test", [tests / "effects_test.cpp", effects / "effects_extra.cpp"], "-O1", "-g",
-    "-fsanitize=address,undefined,float-divide-by-zero,float-cast-overflow", "-fno-sanitize-recover=all", "-I" + str(effects))
+    "-fsanitize=address,undefined,float-divide-by-zero,float-cast-overflow", "-fno-sanitize-recover=all", "-I" + str(effects),
+    "-I" + str(root / "src"))
 run("plus_test", [tests / "plus_test.cpp"])
 run("frame_stats", [tests / "frame_stats.cpp"])
 run("access_logic", [tests / "access_logic.cpp"])

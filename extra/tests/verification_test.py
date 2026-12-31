@@ -15,7 +15,7 @@ class Verification(unittest.TestCase):
         self.assertEqual(jobs['remote_upgrade']['permissions'],{'contents':'read'})
         self.assertIn('[test-remote-upgrade]',jobs['remote_upgrade']['if'])
         self.assertEqual(REVISIONS[-1],'HEAD')
-        self.assertEqual(len(REVISIONS),7)
+        self.assertEqual(len(REVISIONS),8)
         self.assertEqual(len(set(REVISIONS)),len(REVISIONS))
         for rev in REVISIONS[:-1]:
             self.assertRegex(rev,'^[a-f0-9]{40}$')

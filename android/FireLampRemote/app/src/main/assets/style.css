@@ -291,3 +291,20 @@ nav.short{grid-template-columns:none;grid-auto-columns:minmax(0,1fr);grid-auto-f
 .miniPins span{text-align:center;padding:8px 0;background:var(--bg);border-radius:10px;color:var(--muted);font-size:12px}
 .miniPins b{display:block;font-size:14px}
 .miniPins span:first-child b{color:#ffc080}
+/* The local swatch uses the lamp's 8.192 s travel and 16.384 s palette periods. */
+.balancePreview{display:block;position:relative;height:9px;margin:9px 0 3px;max-width:340px;overflow:hidden;border-radius:12px;box-shadow:0 0 12px #b543e850}
+.balancePreview,.balancePreview:before,.balancePreview:after{
+ --edge:#f113d7;--core:#00f6d6;
+ background:linear-gradient(90deg,var(--edge) 34%,var(--core) 45%,var(--core) 55%,var(--edge) 66%) 50% 0/200% 100%;
+}
+.balancePreview:before,.balancePreview:after{content:"";position:absolute;top:0;bottom:0;left:0;right:0;opacity:0;background-position:inherit}
+.balancePreview:before{--edge:#8a22eb;--core:#498cff}
+.balancePreview:after{--edge:#2231ff;--core:#ff00b0}
+@keyframes balanceTravel{from{background-position:82% 0}to{background-position:18% 0}}
+@keyframes balanceMid{0%,100%{opacity:0}25%,75%{opacity:1}}
+@keyframes balanceBlue{0%,25%,75%,100%{opacity:0}50%{opacity:1}}
+@media(prefers-reduced-motion:no-preference){
+ .balancePreview{animation:balanceTravel 4096ms ease-in-out calc(var(--phase) - 2048ms) infinite alternate}
+ .balancePreview:before{animation:balanceMid 16384ms ease-in-out var(--phase) infinite}
+ .balancePreview:after{animation:balanceBlue 16384ms ease-in-out var(--phase) infinite}
+}

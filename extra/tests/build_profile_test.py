@@ -7,6 +7,8 @@ with tempfile.TemporaryDirectory() as base:
     for mode, driver, lang in [('audio','rmt','ru'),('lamp','hub75','en'),('clock','both','all')]:
         folder=Path(base)/mode
         prepare(folder,'esp32S3_16MiB',mode,lang,driver)
+        shared=Path('firmware/mini8266/src/balance.hpp')
+        assert (folder/shared).read_bytes()==(ROOT/shared).read_bytes()
         source=(folder/'src/display.cpp').read_text()
         assert ('new ESP32HUB75_DisplayEngine' in source)==(driver!='rmt')
         assert 'LEDDisplay::' in source and not (folder/'include/user_config.h').exists()

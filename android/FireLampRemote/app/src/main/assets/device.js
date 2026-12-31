@@ -37,8 +37,9 @@
   }
 
   // Mini publishes one native snapshot. It has no WLED or Studio endpoints.
+  const balanceName = 'Световой балансир';
   const miniNames = new Map([['fire2012','Огонь'], ['warm','Тёплый'], ['rainbow','Радуга'],
-                             ['ocean','Океан'], ['aurora','Сияние']]);
+                             ['ocean','Океан'], ['aurora','Сияние'], ['balance',balanceName]]);
   // Expected pins are the Mini firmware defaults, not a guess from the project name.
   const miniBoards = Object.freeze([
     {name:'D1 mini, R1/R2, NodeMCU',chip:'ESP8266',flashMB:4,ledPin:13,buttonPin:0,sda:4,scl:5},
@@ -405,12 +406,15 @@
     const send = transport(p, request);
     return p.kind === 'fire' ? writeFire(p, send, key, value, limit, preview) : writeLegacy(p, send, key, value);
   }
+  function miniEffects(p) {
+    return (miniInfo(p)?.effects || []).map(name=>miniNames.get(name)||name);
+  }
   async function effects(p, request) {
     if (p.kind === 'legacy') return [];
-    if (isMini(p)) return miniInfo(p).effects.map(name=>miniNames.get(name)||name);
+    if (isMini(p)) return miniEffects(p);
     const names = await transport(p, request)('/json/eff');
     check(Array.isArray(names) && names.every(n => typeof n === 'string'));
-    return names;
+    return names.map(name=>name==='balance'?balanceName:name);
   }
   async function tvInfo(p, request) {
     check(p.kind === 'fire', 'Для подсветки нужен FireLamp');
@@ -448,5 +452,5 @@
     };
     return {key,before,step,compatible};
   }
-  root.Device = Object.freeze({read, effects, write, controlCopy, tvInfo, ceiling, sameBrightness, firstLevel, trialStep, isMini, miniSetup, configureMini, miniSnapshot, miniBoards, profile:p=>miniInfo(p)||profiles.get(p)||{}});
+  root.Device = Object.freeze({read, effects, balanceName, miniEffects, write, controlCopy, tvInfo, ceiling, sameBrightness, firstLevel, trialStep, isMini, miniSetup, configureMini, miniSnapshot, miniBoards, profile:p=>miniInfo(p)||profiles.get(p)||{}});
 })(typeof window === 'undefined' ? globalThis : window);

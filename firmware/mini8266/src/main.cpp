@@ -161,7 +161,7 @@ void draw(uint32_t now) {
     strip.clear();
     if (level) {
         for (uint8_t i = 0; i < lamp.count; ++i) {
-            auto px = mini::color(lamp.effect, i, lamp.count, now / 40);
+            auto px = mini::color(lamp.effect, i, lamp.count, now);
             strip.setPixelColor(i, adjust(px.r), adjust(px.g), adjust(px.b));
         }
     }

@@ -346,7 +346,7 @@ const {fixtures}=require('./device.cjs');
     effect:2,effect_lbl:'rainbow',effects:['fire2012','warm','rainbow','ocean','aurora'],sleep:0,
     count:16,max:120,ledPin:13,limited:false,drive:0,ip:'192.168.4.55',ssid:'Room',setup:false,
     connected:true,oled:true,addr:60,sda:14,scl:12,mqtt:false,host:'',port:1883,user:'',prefix:'firelamp/main/'};
-   window.miniWrites=[];
+   window.testMini=mini;window.miniWrites=[];
    Native.request=(id,method,url,body,key)=>{
     const u=new URL(url);
     if(u.origin!==miniBase)return original(id,method,url,body,key);
@@ -386,6 +386,17 @@ const {fixtures}=require('./device.cjs');
   await choose('#kind','fx');assert.equal(await p.locator('#val option').count(),5);
   await choose('#val','4');await r('commit');await r('real');await r('execute');await done();
   assert.match(await title(),/Готово/);assert.equal(await p.evaluate(()=>data.fx),4);
+  // The next Mini adds one effect. If an older board is then restored,
+  // reject the branch before any brightness or power commands reach it.
+  await p.evaluate(async()=>{testMini.effects.push('balance');await Device.read(current,request)});
+  await r('editor');await r('add:yes');await choose('#kind','fx');
+  assert.equal(await p.locator('#val option').count(),6);
+  assert.equal(await p.locator('#val option[value="5"]').innerText(),'Световой балансир');
+  await choose('#val','5');await r('commit');await r('real');await r('execute');await done();
+  assert.match(await title(),/Готово/);assert.equal(await p.evaluate(()=>miniWrites.at(-1).effect),'balance');
+  await p.evaluate(()=>{testMini.effects.pop();testMini.effect=4;testMini.effect_lbl='aurora';miniWrites=[]});
+  await r('editor');await r('real');await r('execute');await done();
+  assert.match(await title(),/Эффект недоступен/);assert.deepEqual(await p.evaluate(()=>miniWrites),[]);
   await p.evaluate(()=>{
    current.programs=[{id:'esp',name:'Старая плата',yes:[{kind:'bri',value:80},{kind:'fx',value:1}],no:[],level:25,logic:'all',power:'any',dates:[],time:''}];
    miniWrites=[];

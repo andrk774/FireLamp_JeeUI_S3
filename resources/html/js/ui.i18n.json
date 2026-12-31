@@ -154,7 +154,8 @@
       "curtain":"Штора",
       "dawn":"Рассвет",
       "patchwork":"Палитра",
-      "patterns":"Фоновые узоры"
+      "patterns":"Фоновые узоры",
+      "balance":"Световой балансир"
     }    
   },
   "en":{
@@ -312,7 +313,8 @@
       "curtain":"Curtain",
       "dawn":"Sunrise",
       "patchwork":"Patchwork",
-      "patterns":"Wallpaper Patterns"
+      "patterns":"Wallpaper Patterns",
+      "balance":"Light Seesaw"
     }
   }
 }

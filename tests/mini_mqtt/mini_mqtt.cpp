@@ -31,6 +31,7 @@ int main() {
     assert(msg.find(config.password)==String::npos && !deserializeJson(d,msg));
     assert(d["default_entity_id"]=="light.firelamp" && d["cmd_t"]==light);
     assert(d["fx_list"].size()==EFFECT_COUNT && d["fx_list"][0]=="fire2012");
+    assert(d["fx_list"][5]=="balance");
     assert(!deserializeJson(d,c.messages.at("homeassistant/number/A0A1A2A3A4A5_sleep/config")));
     assert(d["default_entity_id"]=="number.firelamp_sleep" && d["cmd_t"]==sleep);
     c.send(sleep,R"({"data":30})");
@@ -49,6 +50,11 @@ int main() {
     assert(lamp.power && lamp.brightness==128 && lamp.sleep(clockMs)==30);
     assert(!deserializeJson(d,c.messages.at(config.prefix+"ha/light/state")));
     assert(d["state"]=="ON" && d["effect"]=="aurora" && d["brightness"]==128);
+    c.send(light,R"({"data":{"effect":"balance"}})");
+    mqttTick();
+    assert(lamp.power && lamp.effect==5 && lamp.brightness==128 && lamp.sleep(clockMs)==30);
+    assert(!deserializeJson(d,c.messages.at(config.prefix+"ha/light/state")));
+    assert(d["effect"]=="balance");
     clockMs+=60000;
     mqttTick();
     assert(c.messages.at(config.prefix+"ha/sleep/state")=="29");

@@ -42,6 +42,14 @@ function saveFile(name,data){
 function paint(canvas,id,name){
   const kind=({magma:0,stars:2,waves:1,bubbles:3})[name]??id%4;
   const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
+  if(name==='balance'){
+    const band=ctx.createLinearGradient(0,0,w,0);
+    for(const [at,color] of [[0,'#f113d7'],[.2,'#f113d7'],[.4,'#00f6d6'],[.6,'#00f6d6'],[.8,'#f113d7'],[1,'#f113d7']])
+      band.addColorStop(at,color);
+    ctx.fillStyle='#130f27';ctx.fillRect(0,0,w,h);
+    ctx.fillStyle=band;ctx.shadowColor='#bf4df5';ctx.shadowBlur=h*.26;
+    ctx.fillRect(0,h*.32,w,h*.36);ctx.shadowBlur=0;return;
+  }
   const colors=[['#461653','#ff3553','#ffab44','#fff4be'],['#101b54','#415cff','#36dadf','#e0ffe7'],['#321055','#9237e8','#f354cb','#ffd4de'],['#003b48','#008c98','#55e996','#fff2b4']][kind];
   ctx.fillStyle='#1a112a';ctx.fillRect(0,0,w,h);
   const step=w>300?9:5;
@@ -269,7 +277,7 @@ $('save').onclick=()=>{
   if(!label)return;
   halt();prefs.scenes.unshift({seconds:30,label,id:lamp.effect,name:lamp.effect_lbl,bri:lamp.brtpct});persist();scenes();
 };
-const aliases={spectrum:'Спектр',bouncingballs:'Мячики',fireveil:'Огненная вуаль',dawn:'Рассвет',tetris:'Тетрис',snakegame:'Змейка',arkanoid:'Арканоид',traffic:'Трафик',curtain:'Штора',patchwork:'Палитра',patterns:'Узоры',whitelight:'Белый свет',magma:'Магма',fire2012:'Огонь',rainbow2d:'Радуга',stars:'Звёзды',bubbles:'Пузыри',waves:'Волны'};
+const aliases={balance:'Световой балансир',spectrum:'Спектр',bouncingballs:'Мячики',fireveil:'Огненная вуаль',dawn:'Рассвет',tetris:'Тетрис',snakegame:'Змейка',arkanoid:'Арканоид',traffic:'Трафик',curtain:'Штора',patchwork:'Палитра',patterns:'Узоры',whitelight:'Белый свет',magma:'Магма',fire2012:'Огонь',rainbow2d:'Радуга',stars:'Звёзды',bubbles:'Пузыри',waves:'Волны'};
 function reason(x){
   if(!lamp?.width)return 'Настройте матрицу';
   if(x.name==='spectrum'&&!lamp.mic)return 'Нет сигнала I2S';
@@ -351,7 +359,7 @@ function group(name){
   if(/tetris|snake|arkanoid|game|puzzle/i.test(name))return 'games';
   if(/fire|flame|magma|lava|torch|candle|spark/i.test(name))return 'fire';
   if(/spectrum|audio|music/i.test(name))return 'audio';
-  if(/wave|cloud|dawn|star|rain|snow|ocean|aqua|bubble|white|aurora/i.test(name))return 'calm';
+  if(/balance|wave|cloud|dawn|star|rain|snow|ocean|aqua|bubble|white|aurora/i.test(name))return 'calm';
   return 'other';
 }
 let sharedPreview=null;

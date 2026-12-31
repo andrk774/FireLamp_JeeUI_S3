@@ -102,6 +102,10 @@ async function main() {
   assert.deepEqual(await d.read(fire, request), {...normal,color:'#167baa'});
   assert.equal(calls.length, 2);
   assert.deepEqual(await d.effects(fire, request), fixtures.fire['/json/eff']);
+  table['/json/eff']=['empty','balance','rainbow'];
+  assert.deepEqual(await d.effects(fire,request),['empty','Световой балансир','rainbow']);
+  await command(fire,'fx',1,'POST','/json/state',{v:false,seg:[{fx:1}]});
+  table['/json/eff']=fixtures.fire['/json/eff'];
   assert.deepEqual(await d.tvInfo(fire, request), {count:96,realtime:true});
   table['/bridge/info'] = new Error('HTTP 404');
   assert.deepEqual(await d.tvInfo(fire, request), {count:96,realtime:false});

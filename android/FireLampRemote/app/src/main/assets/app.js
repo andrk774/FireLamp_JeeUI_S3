@@ -23,7 +23,7 @@ if(!db||!Array.isArray(db.projects)||!db.projects.some(p=>p.id===db.active))db=d
 function save(){
  try{localStorage.setItem('firelamp.v1',JSON.stringify(db));return true}catch(ignore){if(window.Native)toast('Не удалось сохранить настройки на телефоне');return false}
 }
-const demoEffects=['Закат','Сияние','Пламя','Океан','Космос'];
+const demoEffects=['Закат','Сияние','Пламя','Океан','Космос',Device.balanceName];
 const initial={on:true,bri:184,fx:0,sleep:0,color:null,sx:108,ix:128};
 let page='home',editing=false,current=db.projects.find(p=>p.id===db.active);
 let issue='',data={},effects=[],latestError='',busy=false,connected=false,revision=0,toastId,timerId,touching=false;
@@ -182,7 +182,8 @@ const miniKey=key=>['on','bri','fx','sleep'].includes(key);
 const unsupportedMini=action=>['ir','pocket','workshop','mode:tv','mode:garland','nav:tv','camera','screenAsk','screenLaunch','garland'].includes(action);
 function findMenu(query){
  const words=normalizeMenu(query).trim().split(' ');
- const items=current.widgets.map((w,i)=>[symbol(w),'jump:'+i,w.title,desc(w)+' '+(synonyms[w.key]||'')]);
+ const items=current.widgets.map((w,i)=>[symbol(w),'jump:'+i,w.title,desc(w)+' '+(synonyms[w.key]||'')+
+  (w.key==='fx'&&effects.includes(Device.balanceName)?' световой балансир качели':'')]);
  const links=destinations.filter(([,a])=>!['ir','pocket','workshop','routines'].includes(a)||current.kind!=='legacy');
  if(current.kind==='demo')links.push(['plus','copyDemo','Перенести демопульт','из демо копировать раскладку']);
  const html=items.concat(links).filter(([,a,t,terms])=>{
@@ -262,8 +263,8 @@ function btn(action,content,cls='',label='',disabled=false){
  return `<button type="button" class="${cls}" data-action="${esc(action)}" ${label?'aria-label="'+esc(label)+'"':''} ${disabled?'disabled':''}>${content}</button>`;
 }
 function primary(action,title,sym='plus'){return btn(action,icon(sym)+esc(title),'primary')}
-function pick(action,sym,title,hint='',checked=false){
- return btn(action,`${icon(sym)}<span>${esc(title)}${hint?'<small>'+esc(hint)+'</small>':''}</span>${icon(checked?'check':'right')}`,'pick'+(checked?' selected':''));
+function pick(action,sym,title,hint='',checked=false,balance=false){
+ return btn(action,`${icon(sym)}<span>${esc(title)}${hint?'<small>'+esc(hint)+'</small>':''}${balance?Visuals.balancePreview():''}</span>${icon(checked?'check':'right')}`,'pick'+(checked?' selected':''));
 }
 function loadProject(p){
  SetupTools.log('Пульт');
@@ -466,7 +467,7 @@ function card(w,i){
  if(isFire&&current.kind==='fire'&&connected&&!(key in data))return '';
  if(type==='switch'){
   const action=btn('toggle:'+i,`<span class="switch ${v?'lit':''}"></span>`,'toggle',(v?'Выключить ':'Включить ')+voice,lock);
-  if(key==='on')return `<div class="tile power">${lamp(Object.assign({},initial,data,{on:connected&&data.on}))}<div>${title}<strong>${!connected||unknown?'—':v?'Включено':'Выключено'}</strong>${action}</div></div>`;
+  if(key==='on')return `<div class="tile power">${lamp(Object.assign({},initial,data,{on:connected&&data.on}),effects[data.fx]===Device.balanceName)}<div>${title}<strong>${!connected||unknown?'—':v?'Включено':'Выключено'}</strong>${action}</div></div>`;
   return `<div class="tile row">${title}${pin}${action}</div>`;
  }
  if(type==='slider'){
@@ -491,7 +492,8 @@ function card(w,i){
   return `<div class="tile"><div class="row">${title}${pin}</div><h2>${unknown?'—':esc(v)+' '+esc(w.unit||'')}</h2><div class="meter"><i style="width:${pct}%"></i></div></div>`;
  }
  const text=key==='fx'?(data.color?'Свой цвет':effects[v]||(unknown?'—':'№ '+v)):(unknown?'—':v?v+' мин':'Выкл.');
- return btn('select:'+i,`<div class="row">${title}${icon('right')}</div><strong>${esc(text)}</strong>`,'tile half '+key,'',lock||(key==='fx'&&!effects.length)||(key==='sleep'&&Device.isMini(current)&&!data.on));
+ const preview=key==='fx'&&text===Device.balanceName?Visuals.balancePreview():'';
+ return btn('select:'+i,`<div class="row">${title}${icon('right')}</div><strong>${esc(text)}</strong>${preview}`,'tile half '+key,'',lock||(key==='fx'&&!effects.length)||(key==='sleep'&&Device.isMini(current)&&!data.on));
 }
 
 function projects(){
@@ -525,7 +527,7 @@ function settings(){
  <h3>Семья</h3><div class="panel">${pick('persona:open','projects','Профили телефона','Имя, цвет и свой пульт')}${pick('household','home','Семейный дом','Войти по личной ссылке')}</div>
  <h3>Быстрый доступ</h3><div class="panel">${pick('comfort:settings','sun','Удобство управления','Размер, контраст, шаг и управление одной рукой')}${pick('layout','home','Вид меню','Вкладки и высота окна')}${pick('roomWidgets','projects','Виджеты Android','Пульты и ярлыки на рабочем столе')}${pick('tileSettings','power','Плитка Android','Свет из шторки телефона')}${pick('wiring','bulb','Схемы подключения','Плата, контакты и провода')}${pick('history','graph','Журнал сеанса','Команды и ответы пульта')}</div>
  <h3>Помощь</h3><div class="panel">${pick('tools:path','graph','Маршрут по экранам','Запись только по вашему выбору')}${pick('tools:version','info','Руководство для моей версии')}${pick('tools:check','sun','Проверка регуляторов','Проба с восстановлением')}${pick('support','config','Помощник мастера','Сборка, обслуживание, печать')}${pick('helpIndex','info','Справка без интернета','Платы, разъёмы, обновление APK')}${pick('diagnose','wifi','Нет связи с лампой','Пошаговая проверка сети')}</div>
- <h3>Подключение</h3><div class="panel">${pick('manual','wifi','Лампа по Wi-Fi','FireLamp Pro, ESP32, Lite и Mini')}${pick('familyEdit','projects','Семейные сцены','Правка по временной ссылке')}${pick('aboutLegacy','projects','Сервер Blynk Legacy','Виртуальные каналы и HTTP API')}${pick('privacy','info','Данные и камера','Хранение и разрешения')}</div><p class="help">FireLamp Remote · 1.11<br>Локальное управление и интернет-радио.</p>`;
+ <h3>Подключение</h3><div class="panel">${pick('manual','wifi','Лампа по Wi-Fi','FireLamp Pro, ESP32, Lite и Mini')}${pick('familyEdit','projects','Семейные сцены','Правка по временной ссылке')}${pick('aboutLegacy','projects','Сервер Blynk Legacy','Виртуальные каналы и HTTP API')}${pick('privacy','info','Данные и камера','Хранение и разрешения')}</div><p class="help">FireLamp Remote · 1.12<br>Локальное управление и интернет-радио.</p>`;
 }
 
 let modeTab='tv';
@@ -946,7 +948,13 @@ function choose(w){
  if(w.key==='sleep'&&Device.isMini(current)&&!data.on)return toast('Для таймера сначала включите свет');
  if(w.key==='sleep')return sheet(w.title,`<div class="choices">${[0,15,30,45,60,120].map(n=>btn('sleep:'+n,n?n+' мин':'Выкл.',data.sleep===n?'selected':'')).join('')}</div>`+
  numberField('minutes','Своё время в минутах',data.sleep||20,1,Device.isMini(current)?180:1440)+primary('sleep:custom','Запустить','clock'));
- sheet(w.title,'<input id="search" type="search" placeholder="Найти эффект" aria-label="Найти эффект">'+effects.map((fx,i)=>pick('fx:'+i,'magic',fx||'№ '+i,'',i===data.fx&&!data.color)).join(''));
+ // Feature the gradient without changing the board's effect indices.
+ const balance=effects.indexOf(Device.balanceName);
+ const choices=effects.map((fx,i)=>pick('fx:'+i,'magic',fx||'№ '+i,
+  i===balance?'Качели · бирюза, фуксия и синий':'',i===data.fx&&!data.color,
+  i===balance));
+ if(balance>0)choices.unshift(choices.splice(balance,1)[0]);
+ sheet(w.title,'<input id="search" type="search" placeholder="Найти эффект" aria-label="Найти эффект">'+choices.join(''));
 }
 function rgb(w){
  const c=data[w.key]||'#ffb958';

@@ -21,12 +21,16 @@ const Visuals = (() => {
  function icon(name){return '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[name]+'"/></svg>'}
  const mark='<svg class="brand" viewBox="27 17 56 74" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M51 19C51 34 30 44 30 62C30 77 41 87 54 87C72 87 81 73 79 57C78 48 73 42 68 38C69 46 66 49 64 50C67 38 61 25 51 19Z M55 49C55 57 43 61 43 70C43 77 48 81 54 81C69 81 68 63 55 49Z"/></svg>';
  const palettes=[['#6437ef','#eb5f96','#ff9243','#ffde92'],['#0c4462','#28dbce','#8cfcad','#f1ffb0'],['#8e1637','#fc4527','#ff9f43','#fff898'],['#2e23b1','#357dec','#40cbdc','#bce3ff'],['#150e50','#b330ed','#fa56ae','#ffbea0']];
- function lamp(state){
+ // Keep the local preview moving across automatic refreshes of the dashboard.
+ function balancePreview(){
+  return '<i class="balancePreview" aria-hidden="true" style="--phase:-'+Math.floor(performance.now()%16384)+'ms"></i>';
+ }
+ function lamp(state,balance=false){
   const color=state.color;
-  const [a,b,c,d]=color ? [color,color,color,color] : palettes[(state.fx||0)%palettes.length];
+  const [a,b,c,d]=color ? [color,color,color,color] : balance ? ['#f113d7','#00f6d6','#498cff','#f113d7'] : palettes[(state.fx||0)%palettes.length];
   const gain=state.on ? .16+.84*state.bri/255 : 0;
   return `<svg class="lamp" viewBox="0 0 190 170" aria-hidden="true"><defs>
-  <linearGradient id="fire" x2=".15" y2="1"><stop stop-color="${a}"/><stop offset=".43" stop-color="${b}"/><stop offset=".72" stop-color="${c}"/><stop offset="1" stop-color="${d}"/></linearGradient>
+  <linearGradient id="fire" ${balance?'x2="1" y2="0"':'x2=".15" y2="1"'}><stop stop-color="${a}"/><stop offset=".43" stop-color="${b}"/><stop offset=".72" stop-color="${c}"/><stop offset="1" stop-color="${d}"/></linearGradient>
   <radialGradient id="halo"><stop stop-color="${b}" stop-opacity=".76"/><stop offset="1" stop-color="${b}" stop-opacity="0"/></radialGradient>
   <radialGradient id="pool"><stop stop-color="${c}" stop-opacity=".9"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>
   <linearGradient id="metal"><stop stop-color="#090f18"/><stop offset=".14" stop-color="#404356"/><stop offset=".44" stop-color="#242535"/><stop offset=".82" stop-color="#151620"/><stop offset="1" stop-color="#06070f"/></linearGradient>
@@ -42,5 +46,5 @@ const Visuals = (() => {
   <ellipse cx="95" cy="26" rx="43" ry="8" fill="#424252" stroke="#59596c"/><ellipse cx="95" cy="26" rx="37" ry="6" fill="#2a2c3a"/>
   <ellipse cx="95" cy="26" rx="8" ry="1.8" fill="#666477"/><circle cx="95" cy="146" r="1.4" fill="${state.on?'#79ffe6':'#58586a'}"/></svg>`;
  }
- return {icon,mark,lamp};
+ return {icon,mark,lamp,balancePreview};
 })();

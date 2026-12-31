@@ -220,7 +220,8 @@ traffic,
 curtain,
 dawn,
 patchwork,
-patterns
+patterns,
+balance
 };
 
 
@@ -380,13 +381,14 @@ static constexpr const char* T_curtain = "curtain";
 static constexpr const char* T_dawn = "dawn";
 static constexpr const char* T_patchwork = "patchwork";
 static constexpr const char* T_patterns = "patterns";
+static constexpr const char* T_balance = "balance";
 
 
 // firmware defined static index names for each of available effects
 #ifdef LAMP_FEATURE_MIC
-static constexpr std::array<effect_t, 150> fw_effects_index = {
+static constexpr std::array<effect_t, 151> fw_effects_index = {
 #else
-static constexpr std::array<effect_t, 149> fw_effects_index = {
+static constexpr std::array<effect_t, 150> fw_effects_index = {
 #endif
   effect_t::empty,
   effect_t::bouncingballs,
@@ -542,13 +544,14 @@ static constexpr std::array<effect_t, 149> fw_effects_index = {
   , effect_t::dawn
   , effect_t::patchwork
   , effect_t::patterns
+  , effect_t::balance
 };
 
 /**
  * @brief firmware defined index label for each of available effects
  * @warning the order of elements in this array MUST match the order in effect_t enum!
  */
-static constexpr std::array<const char*, 154> fw_effects_nameindex = {
+static constexpr std::array<const char*, 155> fw_effects_nameindex = {
 T_empty,
 T_whitelight,
 T_colors,
@@ -702,7 +705,8 @@ T_traffic,
 T_curtain,
 T_dawn,
 T_patchwork,
-T_patterns
+T_patterns,
+T_balance
 };
 
 

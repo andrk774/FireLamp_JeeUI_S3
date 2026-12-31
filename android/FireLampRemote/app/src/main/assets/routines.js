@@ -9,7 +9,7 @@ const Routines=(()=>{
  const graph=d=>[...tree().filter(s=>s.id!==d.id),d];
  const clone=obj=>JSON.parse(JSON.stringify(obj));
  const mini=()=>Device.isMini(current);
- const miniEffects=()=>mini()&&effects.length===5?effects:['Огонь','Тёплый','Радуга','Океан','Сияние'];
+ const miniEffects=()=>Device.miniEffects(current);
  const names={power:'Питание',bri:'Яркость',level:'Общая яркость',sleep:'Таймер сна',color:'Цвет Studio',fx:'Эффект №',delay:'Пауза',gate:'Спросить согласие',wait:'Ждать яркость',poll:'Проверять питание до включения',call:'Вызвать сценарий'};
  const reaction={stop:'Остановить',next:'Продолжить',no:'Выполнить запасную ветвь'};
  const room=()=>esc(current.name);
@@ -54,7 +54,7 @@ const Routines=(()=>{
    case 'power':return value?'Включить свет':'Выключить свет';
    case 'bri':return 'Яркость '+percent(value)+'%';
    case 'level':return 'Общая яркость '+s.level+'%';
-   case 'fx':return b.mini?'Эффект Mini · '+miniEffects()[value]:names.fx+' '+value;
+   case 'fx':return b.mini?'Эффект Mini · '+(miniEffects()[value]||('№ '+value+' недоступен')):names.fx+' '+value;
    case 'sleep':return value?'Выключить через '+value+' мин':'Убрать таймер';
    case 'delay':return 'Ждать '+value+' с';
    case 'call':return 'После предыдущего шага подождать '+(b.delay||0)+' с и вызвать «'+(get(value)?.name||'Удалённый сценарий')+'»';
@@ -292,6 +292,7 @@ const Routines=(()=>{
     if(b.skip)continue;
     if(b.kind==='fx'&&!!b.mini!==mini())throw Error('Изменился тип лампы. Выберите эффект заново.');
     if(!mini())continue;
+    if(b.kind==='fx'&&!miniEffects()[b.value])throw Error('Эффект недоступен на этой Mini. Обновите прошивку или выберите другой эффект.');
     if(b.kind==='color')throw Error('Mini не поддерживает цвет Studio. Выберите эффект.');
     if((b.kind==='bri'&&!b.value)||(b.kind==='level'&&!s.level))throw Error('Чтобы погасить Mini, выберите действие «Питание».');
     if(b.kind==='sleep'&&b.value>180)throw Error('Таймер Mini поддерживает до 180 минут.');

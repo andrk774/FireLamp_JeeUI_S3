@@ -216,3 +216,12 @@ public:
   EffectPatterns(LedFB<CRGB> *framebuffer) : EffectGridBase(framebuffer) {}
   bool run() override;
 };
+
+// A strip, a portrait panel and a landscape panel use the same animation.
+class EffectBalance : public EffectCalc {
+  uint32_t _ts{0}, _phase{0};
+
+public:
+  explicit EffectBalance(LedFB<CRGB> *framebuffer) : EffectCalc(framebuffer) { speed = 128; }
+  bool run() override;
+};

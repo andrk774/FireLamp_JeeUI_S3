@@ -16,6 +16,7 @@
 */
 
 #include "effects_extra.h"
+#include "../firmware/mini8266/src/balance.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -911,6 +912,23 @@ bool EffectPatterns::run(){
       else
         plot(x, y, bg_level ? ColorFromPalette(*curPalette, color_idx + 128, bg_level) : CRGB(0, 0, 0));
     }
+  }
+  return true;
+}
+
+bool EffectBalance::run(){
+  // Keep fractional milliseconds and preserve the current position on speed changes.
+  _phase += frame_time(_ts) * std::clamp<int32_t>(speed, 1, 255);
+  const firelamp_balance::Frame frame(_phase >> 7);
+  const uint16_t w = fb->w(), h = fb->h();
+  const bool horizontal = w >= h;
+  const uint16_t length = horizontal ? w : h;
+  const uint16_t breadth = horizontal ? h : w;
+  for (uint16_t i = 0; i < length; ++i) {
+    const uint32_t rgb = frame.pixel(i, length);
+    const CRGB c(uint8_t(rgb >> 16), uint8_t(rgb >> 8), uint8_t(rgb));
+    for (uint16_t j = 0; j < breadth; ++j)
+      fb->at(horizontal ? i : j, horizontal ? j : i) = c;
   }
   return true;
 }

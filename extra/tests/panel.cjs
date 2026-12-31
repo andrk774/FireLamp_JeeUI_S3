@@ -13,11 +13,12 @@ const path=require('node:path');
    await p.route('**/*',async route=>{
     const url=new URL(route.request().url()),name=url.pathname;
     if(['/pro.js','/pro.html','/command-confirmation.js'].includes(name))return route.fulfill({path:path.join(__dirname,'../../data',name)});
-    if(name==='/catalog')return route.fulfill({json:[{id:4,name:'magma'},{id:8,name:'tetris'},{id:9,name:'spectrum'},{id:5,name:'waves'},{id:6,name:'stars'},{id:7,name:'bubbles'}]});
+    if(name==='/catalog')return route.fulfill({json:[{id:4,name:'magma'},{id:8,name:'tetris'},{id:9,name:'spectrum'},{id:5,name:'waves'},{id:6,name:'stars'},{id:7,name:'bubbles'},{id:154,name:'balance'}]});
     if(name==='/restore-preview')return route.fulfill({json:{count:1,bytes:75,paths:['/eff/magma.json']}});
     if(name==='/restore')writes.push(name);
     if(name==='/cmd'){
      writes.push(url.search);
+     if(url.searchParams.get('effect')==='154'){state.effect=154;state.effect_lbl='balance'}
      if(url.searchParams.has('off'))state.pwr=false;
      if(url.searchParams.has('on'))state.pwr=true;
     }
@@ -57,7 +58,14 @@ const path=require('node:path');
     assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),tab);
     if(tab==='fx'){
      assert.equal(await p.locator('#list button:disabled').count(),2);
-     await p.selectOption('#filter','fit');assert.equal(await p.locator('#list button').count(),4);
+     await p.selectOption('#filter','fit');assert.equal(await p.locator('#list button').count(),5);
+     await p.fill('#search','балансир');
+     const band=p.locator('#list button');
+     assert.equal(await band.count(),1);
+     assert.equal(await band.getAttribute('title'),'Световой балансир');
+     await band.click();
+     await p.waitForFunction(()=>document.getElementById('title').textContent==='Световой балансир');
+     assert.equal(writes.at(-1),'?effect=154');
      await p.fill('#search','магма');assert.equal(await p.locator('#list button').count(),1);
     }
    }
@@ -73,7 +81,7 @@ const path=require('node:path');
    assert(!((await p.textContent('#changes')).includes('hidden')));
    await p.setInputFiles('#file',{name:'preset.json',mimeType:'application/json',buffer:Buffer.from('{}')});
    await p.waitForSelector('#restore:enabled');await p.click('#restore');
-   assert.deepEqual(writes,['?off','?effect=4&brtpct=40&on',...(width===320?['?brtpct=21','?brtpct=2','?effect=4&brtpct=2&on','?brtpct=21','?brtpct=40']:[])]);assert.deepEqual(errors,[]);
+   assert.deepEqual(writes,['?off','?effect=4&brtpct=40&on',...(width===320?['?brtpct=21','?brtpct=2','?effect=4&brtpct=2&on','?brtpct=21','?brtpct=40']:[]),'?effect=154']);assert.deepEqual(errors,[]);
    await p.close();console.log('Panel',width,'OK');
   }
  }finally{await browser.close()}

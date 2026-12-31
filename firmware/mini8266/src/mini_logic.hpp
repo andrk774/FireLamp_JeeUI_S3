@@ -2,8 +2,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include "balance.hpp"
 
-constexpr const char* EFFECTS[] = {"fire2012", "warm", "rainbow", "ocean", "aurora"};
+constexpr const char* EFFECTS[] = {"fire2012", "warm", "rainbow", "ocean", "aurora", "balance"};
 constexpr unsigned EFFECT_COUNT = sizeof(EFFECTS) / sizeof(EFFECTS[0]);
 constexpr unsigned MAX_PIXELS = 120;
 constexpr unsigned CURRENT_LIMIT_MA = 800;
@@ -160,7 +161,13 @@ inline uint8_t wave(uint8_t phase) {
 }
 
 // No heap, floating point or random state in the render loop.
-inline Pixel color(unsigned effect, unsigned pos, unsigned count, uint32_t frame) {
+inline Pixel color(unsigned effect, unsigned pos, unsigned count, uint32_t now) {
+    if (!count) return {};
+    if (effect == 5) {
+        const uint32_t rgb = firelamp_balance::color(pos, count, now);
+        return {uint8_t(rgb >> 16), uint8_t(rgb >> 8), uint8_t(rgb)};
+    }
+    const uint32_t frame = now / 40;
     const uint8_t x = pos * 255U / count;
     const uint8_t a = wave(x + frame);
     const uint8_t b = wave(3 * x - frame * 2);

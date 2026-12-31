@@ -95,6 +95,12 @@ async function boards() {
     await d.write(p,'bri',25,reply({...state,bright:25}));
     assert.equal(d.profile(p).chip,chip);
     expectCalls(['GET',ap+'/state','',p.id],fresh,post('/config','ssid=Lamp&pass=test-123'),post('/cmd','bright=25'));
+    // Mini 1.1 devices can report either five or six effects.
+    const next={...state,effects:[...effects,'balance']};
+    await d.read(p,reply(next));
+    assert.equal((await d.effects(p,reply()))[5],'Световой балансир');
+    await d.write(p,'fx',5,reply({...next,effect:5,effect_lbl:'balance'}));
+    expectCalls(fresh,post('/cmd','effect=balance'));
     const bad={...state,flashOK:false};
     await assert.rejects(d.configureMini(p,reply(bad),wifi));
     await d.read(p,reply(bad));

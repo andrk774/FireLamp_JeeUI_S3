@@ -28,7 +28,7 @@ svg{width:21px;height:21px;vertical-align:middle;stroke:currentColor;stroke-widt
 main{display:grid;gap:14px;grid-template-areas:"lamp fx" "timer fx";grid-template-columns:1.25fr 1fr}
 section,details{background:var(--card);border:1px solid var(--rim);border-radius:22px;padding:20px;min-width:0}
 #lamp{grid-area:lamp;background:radial-gradient(ellipse at 50% 52%,var(--glow,#191e29),transparent 75%),var(--card)}
-#power{width:62px;height:62px;border-radius:50%}#power svg{width:29px;height:29px}
+#power{flex-shrink:0;width:62px;height:62px;border-radius:50%}#power svg{width:29px;height:29px}
 #power[aria-pressed=true],.save{background:var(--sun);color:#281905;border-color:transparent}
 #power[aria-pressed=true]{box-shadow:0 0 28px #ffad5526}
 canvas{width:100%;height:86px;display:block;margin:6px 0}
@@ -38,7 +38,7 @@ canvas{width:100%;height:86px;display:block;margin:6px 0}
 #brightness::-moz-range-thumb{border:4px solid var(--sun);background:var(--ink);width:16px;height:16px;border-radius:50%}
 #fx{grid-area:fx}#effects{display:grid;gap:8px;margin-top:15px}
 #effects button{display:flex;align-items:center;gap:15px;text-align:left;min-height:64px}
-#effects i{width:37px;height:37px;border-radius:50%;background:var(--swatch);box-shadow:inset 0 2px 5px #ffffff25,inset 0 -5px 10px #0002}
+#effects i{flex-shrink:0;width:37px;height:37px;border-radius:50%;background:var(--swatch);box-shadow:inset 0 2px 5px #ffffff25,inset 0 -5px 10px #0002}
 #effects [aria-pressed=true]{border-color:var(--sun);color:var(--sun);background:#332b26}
 #effects [aria-pressed=true]:after{margin-left:auto;content:"✓";font-size:20px}
 #timer{grid-area:timer}#timer svg{margin-right:6px;color:var(--dim)}
@@ -57,8 +57,8 @@ form{display:grid;gap:15px;margin-top:16px}form input{display:block;width:100%;m
 @media(max-width:680px){
 body{max-width:490px}main{grid-template-areas:"lamp" "fx" "timer";grid-template-columns:100%;gap:12px}
 section,details{padding:16px}#lamp{padding-bottom:8px}
-#effects{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin:12px -6px 0}
-#effects button{flex-direction:column;padding:10px 0;gap:6px;font-size:12px;background:none;border-color:transparent}
+#effects{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:12px -6px 0}
+#effects button{flex-direction:column;text-align:center;padding:8px 0;gap:6px;font-size:13px;background:none;border-color:transparent}
 #effects button[aria-pressed=true]{background:#332b26;border-color:var(--sun)}
 #effects [aria-pressed=true]:after{display:none}#effects i{width:32px;height:32px}
 #remaining{font-size:13px}#times{margin-top:12px}canvas{height:74px}
@@ -124,11 +124,21 @@ const colors={
   warm:['Тёплый','#ffbf6a','#ffd49a','#ffedcd'],
   rainbow:['Радуга','#fa6470','#ffdf59','#6fe893','#37cdfb','#9d75ff','#ff67ba'],
   ocean:['Океан','#144aca','#199fff','#51e4ee'],
-  aurora:['Сияние','#9755ec','#40b8d8','#52edb8']
+  aurora:['Сияние','#9755ec','#40b8d8','#52edb8'],
+  balance:['Световой балансир','#f113d7','#00f6d6','#f113d7']
 };
 let state,online=false,saving=false,drag=false,restart=false,poll,revision=0;
 const slider=$('brightness'),ctx=$('preview').getContext('2d');
 const preset=()=>colors[state.effect_lbl]||colors.warm;
+function balanceColor(x,t){
+  const phase=t*2*Math.PI/16.384, u=.5-.5*Math.cos(phase);
+  const mid=.5+.32*Math.sin(2*phase);
+  const v=Math.min(1,Math.max(0,(.32-Math.abs(x-mid))/.22));
+  const mix=(a,b,f)=>a.map((c,i)=>c+(b[i]-c)*f);
+  const edge=mix([241,19,215],[34,49,255],u), blue=[73,140,255];
+  const center=u<.5?mix([0,246,214],blue,u*2):mix(blue,[255,0,176],u*2-1);
+  return '#'+mix(edge,center,v*v*(3-2*v)).map(c=>Math.round(c).toString(16).padStart(2,'0')).join('');
+}
 function preview(t){
   if(!state)return;
   const p=preset(),n=Math.min(24,state.count),lit=state.pwr;
@@ -141,7 +151,8 @@ function preview(t){
     if(state.effect_lbl==='fire2012')k=.5+.3*Math.sin(i*6.9+t*2)+.2*Math.cos(i*9.4-t*3);
     if(state.effect_lbl==='warm')k=.55;
     if(state.effect_lbl==='rainbow')k=(i/n+t/10)%1;
-    const col=lit?p[1+Math.min(p.length-2,Math.floor(k*(p.length-1)))]:'#454c5a';
+    const col=!lit?'#454c5a':state.effect_lbl==='balance'?balanceColor(n>1?i/(n-1):.5,t):
+      p[1+Math.min(p.length-2,Math.floor(k*(p.length-1)))];
     if(lit){
       const g=ctx.createRadialGradient(x,75,3,x,75,67);
       g.addColorStop(0,col+'b0');g.addColorStop(1,col+'00');

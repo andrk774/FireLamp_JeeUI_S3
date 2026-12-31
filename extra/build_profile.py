@@ -51,6 +51,10 @@ def prepare(dest, board, mode, lang, driver):
     for name in inputs:
         if (ROOT/name).is_dir():
             shutil.copytree(ROOT/name, dest/name, ignore=shutil.ignore_patterns('user_config.h', 'user_cfg*','__pycache__','*.pyc','.git'))
+    # Keep the strip and panel renderer in sync even in isolated builds.
+    shared = Path('firmware/mini8266/src/balance.hpp')
+    (dest/shared).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(ROOT/shared, dest/shared)
     for name in ['LICENSE','LICENSE-MIT','ci_envs.ini']:
         shutil.copyfile(ROOT/name, dest/name)
     (dest/'platformio.ini').write_text(cfg)

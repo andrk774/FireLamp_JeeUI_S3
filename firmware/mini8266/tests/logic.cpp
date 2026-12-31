@@ -34,11 +34,25 @@ int main() {
     assert(!cmd({{"brtpct","-1"}}));
     assert(!cmd({{"brtpct","100.0"}}));
     assert(!cmd({{"bright","4294967300"}}));
-    assert(!cmd({{"off",""},{"effect","5"}}));
+    assert(!cmd({{"off",""},{"effect","6"}}));
     assert(!cmd({{"effect","warm"},{"sleep","-2"}}));
     assert(!cmd({{"off",""},{"sleep","30"}}));
     assert(!cmd({{"effect","ocean"},{"next","1"}}));
     assert(state.power && state.brightness == 128 && state.effect == 3 && !state.sleep(start));
+    assert(cmd({{"effect","4"}}) && !std::strcmp(state.label(), "aurora"));
+    assert(cmd({{"next","1"}}) && state.effect == 5 && !std::strcmp(state.label(), "balance"));
+    assert(cmd({{"effect","5"}}) && state.effect == 5);
+    assert(cmd({{"effect","balance"}}) && state.effect == 5);
+    // The highlight moves to the right, then back. Its colours change without a sensor.
+    auto middle = mini::color(state.effect, 8, 17, 0);
+    auto end = mini::color(state.effect, 0, 17, 0);
+    assert(middle.g > 220 && middle.r < 20 && end.r > 220 && end.g < 35);
+    auto right = mini::color(state.effect, 13, 17, 2048);
+    auto left = mini::color(state.effect, 3, 17, 2048);
+    assert(right.g > left.g && right.r < left.r);
+    middle = mini::color(state.effect, 8, 17, 8192);
+    end = mini::color(state.effect, 0, 17, 8192);
+    assert(middle.r > 220 && middle.g < 20 && end.b > 220 && end.r < 55);
     assert(cmd({{"effect","0"}}));
     assert(cmd({{"prev","1"}}) && state.effect == EFFECT_COUNT - 1);
     assert(cmd({{"next",""}}) && state.effect == 0);
@@ -47,10 +61,10 @@ int main() {
 
     for (unsigned i = 0; i < EFFECT_COUNT; ++i) {
         assert(state.setEffect(EFFECTS[i]) && !std::strcmp(state.label(), EFFECTS[i]));
-        for (uint32_t frame : {0U, 1U, 255U, 256U, UINT32_MAX}) {
+        for (uint32_t ms : {0U, 40U, 255U * 40, 256U * 40, UINT32_MAX}) {
             for (unsigned count : {1U, 16U, MAX_PIXELS})
                 for (unsigned j = 0; j < count; ++j) {
-                    auto p = mini::color(i, j, count, frame);
+                    auto p = mini::color(i, j, count, ms);
                     assert(p.r || p.g || p.b);
                 }
         }

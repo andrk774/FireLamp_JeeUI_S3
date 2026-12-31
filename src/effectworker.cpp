@@ -768,6 +768,9 @@ void EffectWorker::_spawn(effect_t eid, bool rnd_ctrls){
   case effect_t::patchwork :
     worker = std::make_unique<EffectPatchwork>(canvas);
     break;
+  case effect_t::balance :
+    worker = std::make_unique<EffectBalance>(canvas);
+    break;
   case effect_t::patterns :
     worker = std::make_unique<EffectPatterns>(canvas);
     break;

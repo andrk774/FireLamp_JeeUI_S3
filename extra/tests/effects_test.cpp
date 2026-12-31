@@ -105,6 +105,32 @@ int main(int argc, char** argv) {
   std::cout << std::unitbuf;
   std::srand(12345);
 
+  // The long axis is identical on vertical and horizontal strips, including
+  // across a millis() wrap. At normal speed the palette returns after 16.384s.
+  {
+    LedFB<CRGB> row(33, 1), col(1, 33);
+    auto a = make<EffectBalance>(row, {128,0,0,0});
+    auto b = make<EffectBalance>(col, {128,0,0,0});
+    fake_millis = UINT32_MAX - 12;
+    for (unsigned t = 0; t <= 16384; t += 32, fake_millis += 32) {
+      assert(a->run() && b->run());
+      for (int j=0; j<33; ++j) {
+        const auto& x = row.at(j,0);
+        const auto& y = col.at(0,j);
+        assert(x.r == y.r && x.g == y.g && x.b == y.b);
+      }
+      if (t == 0 || t == 16384) {
+        assert(row.at(0,0).r == 241 && row.at(16,0).g == 246);
+      } else if (t == 8192) {
+        assert(row.at(0,0).b == 255 && row.at(16,0).r == 255);
+      } else if (t == 2048) {
+        assert(row.at(26,0).g > row.at(16,0).g + 100);
+      } else if (t == 6144) {
+        assert(row.at(6,0).r > row.at(16,0).r + 100);
+      }
+    }
+  }
+
   // ---- snake: body cells are unique and match occupied map, it eats and it dies ----
   {
     LedFB<CRGB> fb(16, 16);
@@ -214,6 +240,7 @@ int main(int argc, char** argv) {
   // ---- all effects on all canvas sizes, on slowest and fastest speed ----
   std::cout << "Canvas bounds:\n";
   for (int32_t sp : {1, 255}) {
+    soak<EffectBalance>("balance", {sp, 0, 0, 0}, 1000);
     soak<EffectTetris>("tetris", {sp, 4, 0, 0}, 6000, 4);
     soak<EffectSnakeGame>("snake", {sp, 3, 0, 0}, 6000);
     soak<EffectArkanoid>("arkanoid", {sp, 5, 0, 0}, 6000, 1, [](EffectArkanoid& e){

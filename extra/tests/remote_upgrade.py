@@ -2,7 +2,7 @@
 
 Default: build the released Git revisions using one throwaway signing key.
 The default chain includes a verified 1.7 fixture. Alternatively use signed local files:
-    python3 extra/tests/remote_upgrade.py --apks v13.apk v14.apk v16.apk v17.apk v18.apk v19.apk --voice
+    python3 extra/tests/remote_upgrade.py --apks v13.apk v14.apk v16.apk v17.apk v18.apk v19.apk v110.apk v111.apk --voice
 """
 import argparse
 import hashlib
@@ -17,8 +17,10 @@ from zipfile import ZipFile
 
 PACKAGE='ru.firelamp.remote'
 REMOTE_18='7e5076dc865424c1926591b74ef1f4ca47c91e82'
+REMOTE_19='5dc7db98c787476c33f0303e291827975d9dc5a2'
+REMOTE_110='8f10f8219e7f8c6ac446691e3dfaf24514ee1944'
 REVISIONS=('b7126336954db42f803f2028e8536c8d7d525dde','2871f20c441a085743e540e07f2d2aac578bef56',
-           '14f90a4926d205ea1498eb33959201f2b9c876ec',REMOTE_18,'HEAD')
+           '14f90a4926d205ea1498eb33959201f2b9c876ec',REMOTE_18,REMOTE_19,REMOTE_110,'HEAD')
 TIMEOUT=100
 SERIAL=os.environ.get('ANDROID_SERIAL','')
 ROOM='UpgradeDemo'

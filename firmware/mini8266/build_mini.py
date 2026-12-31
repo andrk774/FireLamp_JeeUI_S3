@@ -17,6 +17,17 @@ PIO = {installer.MINI: 'nodemcuv2', installer.D1LITE: 'd1_mini_lite',
 ARDUINO = {installer.C3MINI: 'lolin_c3_mini', installer.S2MINI: 'lolin_s2_mini'}
 
 
+def source_revision():
+    # GitHub and git archive ZIPs contain the sources, without repository metadata.
+    if not (ROOT.parents[1] / '.git').exists():
+        return 'source-archive'
+    revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+    if subprocess.run(['git', 'status', '--porcelain', '--', '.'], cwd=ROOT,
+                      check=True, capture_output=True).stdout:
+        revision += '-dirty'
+    return revision
+
+
 def build(work, jobs):
     subprocess.run(['pio', 'run', '-d', ROOT, '-j', str(jobs)], check=True)
     images = {p: ROOT / '.pio/build' / env / 'firmware.bin' for p, env in PIO.items()}
@@ -58,8 +69,5 @@ if __name__ == '__main__':
     parser.add_argument('--work', type=Path, default=ROOT / '.pio/arduino')
     parser.add_argument('--jobs', type=int, default=3)
     args = parser.parse_args()
-    revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
-    if subprocess.run(['git', 'status', '--porcelain', '--', '.'], cwd=ROOT,
-                      check=True, capture_output=True).stdout:
-        revision += '-dirty'
+    revision = source_revision()
     package(build(args.work.resolve(), args.jobs), args.output, revision)

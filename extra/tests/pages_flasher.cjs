@@ -37,6 +37,9 @@ function hardware(proto) {
   proto._connectAttempt = async () => 'success';
   proto.main = async function() {
     const b = this.fixture = this.transport.device;
+    assert.equal(this.transport.hexConvert(Uint8Array.of(0x41)), '');
+    this.transport.trace('test packet');
+    assert.equal(this.transport.traceLog, '');
     await this.detectChip();
     this.IS_STUB = true;
     this.transport.read = async function* () {

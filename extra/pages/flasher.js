@@ -14,6 +14,10 @@ const chips = new Map([
 // 0.5.7 waits for unlocked streams on every baud change. Always release our
 // locks, even when cancel() or a serial write failed after a cable disconnect.
 class SerialTransport extends Transport {
+  // 0.5.7 also formats and traces incoming packets when tracing is off.
+  // Never expose backup bytes to the console or keep them in a trace log.
+  trace() {}
+  hexConvert() { return ''; }
   // The upstream error path waits for reader.closed before cancelling it.
   // An unsupported command must fail immediately, even on a live port.
   async flushInput() {

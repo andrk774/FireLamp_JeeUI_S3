@@ -76,11 +76,14 @@ class InstallerTest(unittest.TestCase):
         # Never include seeded USB images in the legacy OTA release.
         download, = [s for s in jobs['release']['steps'] if 'download-artifact' in s.get('uses', '')]
         self.assertEqual(download['with']['pattern'], 'firmware-*')
-        for job, name in [('mini8266', 'board-mini8266'), ('compatibility', 'board-esp32-lite'),
-                          ('usb_installer', 'FireLamp-USB')]:
-            upload, = [s for s in jobs[job]['steps'] if 'upload-artifact' in s.get('uses', '')]
-            self.assertEqual(upload['with']['name'], name)
-            self.assertEqual(upload['with']['if-no-files-found'], 'error')
+        for job, names in [('mini8266', ['board-mini8266']), ('compatibility', ['board-esp32-lite']),
+                           ('usb_installer', ['FireLamp-USB', 'FireLamp-Pages'])]:
+            uploads = [s['with'] for s in jobs[job]['steps'] if 'upload-artifact' in s.get('uses', '')]
+            self.assertCountEqual([artifact['name'] for artifact in uploads], names)
+            for artifact in uploads:
+                self.assertEqual(artifact['if-no-files-found'], 'error')
+                if job == 'usb_installer':
+                    self.assertEqual(artifact['path'], 'out/' + artifact['name'] + '/')
 
 
 if __name__ == '__main__':

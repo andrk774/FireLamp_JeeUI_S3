@@ -75,6 +75,41 @@ async function controls() {
   }
 }
 
+async function boards() {
+  const p=project();
+  const wifi={ssid:'Lamp',pass:'test-123'};
+  const old=d.miniSnapshot(snapshot).info;
+  assert.deepEqual([old.chip,old.flashMB,old.ledPin,old.buttonPin],['ESP8266',4,13,0]);
+  for(const [chip,flashMB,ledPin,buttonPin,sda,scl] of [
+    ['ESP8285',1,13,0,4,5], ['ESP8266',4,13,0,4,5], ['ESP8266',16,13,0,4,5],
+    ['ESP32-C3',4,4,9,8,10], ['ESP32-S2',4,11,0,33,35]
+  ]){
+    const p=project();
+    const state={...snapshot,fw:'Mini 1.1',chip,flashMB,ledPin,buttonPin,sda,scl,flashOK:true};
+    await d.read(p,reply(state));
+    const info=d.profile(p);
+    assert.deepEqual([info.chip,info.flashMB,info.ledPin,info.buttonPin,info.sda,info.scl],
+      [chip,flashMB,ledPin,buttonPin,sda,scl]);
+    assert.ok(d.miniSetup(p));
+    await d.configureMini(p,reply(state,{ok:true,restart:true}),wifi);
+    await d.write(p,'bri',25,reply({...state,bright:25}));
+    assert.equal(d.profile(p).chip,chip);
+    expectCalls(['GET',ap+'/state','',p.id],fresh,post('/config','ssid=Lamp&pass=test-123'),post('/cmd','bright=25'));
+    const bad={...state,flashOK:false};
+    await assert.rejects(d.configureMini(p,reply(bad),wifi));
+    await d.read(p,reply(bad));
+    assert.ok(!d.miniSetup(p));
+    await assert.rejects(d.configureMini(p,reply(),{count:3}));
+    expectCalls(fresh,fresh);
+    for(const invalid of [{chip:'ESP32-S3'},{flashMB:8},{ledPin:99},{buttonPin:88},{flashOK:'true'}])
+      assert.throws(()=>d.miniSnapshot({...state,...invalid}));
+  }
+  // The same setup IP can now belong to a different board after switching networks.
+  await d.read(p,reply(snapshot));
+  await assert.rejects(d.configureMini(p,reply({...snapshot,fw:'Mini 1.1',chip:'ESP8266',flashMB:16}),wifi));
+  expectCalls(['GET',ap+'/state','',p.id],fresh);
+}
+
 async function settings() {
   const p=project(), wifi={ssid:'Дом & +',pass:'a=b +&%#'};
   const broker={host:'mqtt.lan',port:1883,user:'room 1',prefix:'firelamp/balcony/',password:'demo&=+'};
@@ -154,6 +189,7 @@ async function changeProfile() {
 
 (async()=>{
   await controls();
+  await boards();
   await settings();
   await changeProfile();
   const moved=project();

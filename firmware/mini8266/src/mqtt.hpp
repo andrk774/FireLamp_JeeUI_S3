@@ -27,7 +27,7 @@ inline bool discovery(bool timer) {
     doc["dev"]["ids"].add(id);
     doc["dev"]["name"] = String("FireLamp Mini ") + (id.c_str() + 8);
     doc["dev"]["mf"] = "FireLamp";
-    doc["dev"]["mdl"] = "NodeMCU ESP8266 OLED";
+    doc["dev"]["mdl"] = board::chip;
     doc["dev"]["cu"] = String("http://") + WiFi.localIP().toString();
     doc["avty_t"] = availability;
     doc["retain"] = false;
@@ -129,6 +129,9 @@ inline void connectBroker() {
         id = hex;
         availability = String("firelamp/") + id + "/available";
         tcp.setTimeout(750);
+#if defined(ESP32)
+        tcp.setConnectionTimeout(750);
+#endif
         brokerHost = config.host;
         client.setServer(brokerHost.c_str(), config.port);
         client.setCallback(receive);

@@ -50,7 +50,8 @@ form{display:grid;gap:15px;margin-top:16px}form input{display:block;width:100%;m
 .save{font-weight:650}.row label{flex:1}.row .port{flex:0 0 95px}
 #info{overflow-wrap:anywhere;line-height:1.8;margin-top:8px}
 #notice{position:sticky;top:8px;z-index:1;margin-bottom:14px;background:#15332f;color:#9ff2d9;border-radius:14px;padding:13px}
-#notice.error{background:#41262e;color:#ffbec4}
+#notice.error,#flashError{background:#41262e;color:#ffbec4}
+#flashError{border-radius:14px;padding:13px;margin-bottom:14px}
 #retry{background:none;border:0;padding:4px;display:block;color:inherit;text-decoration:underline}
 [hidden]{display:none!important}
 @media(max-width:680px){
@@ -71,6 +72,7 @@ section,details{padding:16px}#lamp{padding-bottom:8px}
 <button class="icon" id="menu" aria-label="Настройки" aria-expanded="false" aria-controls="settings"><svg viewBox="0 0 24 24"><path id="menuIcon" d="M3 7h4m4 0h10M3 17h10m4 0h4"/><g id="knobs"><circle cx="9" cy="7" r="2.3"/><circle cx="15" cy="17" r="2.3"/></g></svg></button>
 </header>
 <div id="notice" role="status" hidden><span id="message"></span><button id="retry" hidden>Повторить</button></div>
+<p id="flashError" role="alert" hidden>Объём памяти платы не совпадает с прошивкой. Настройки нельзя сохранить. Проверьте плату через FireLamp-USB с параметром --check.</p>
 <main id="home" hidden>
 <section id="lamp">
 <div class="row"><div><h1 id="effect"></h1><small id="strip"></small></div>
@@ -91,15 +93,15 @@ section,details{padding:16px}#lamp{padding-bottom:8px}
 <details open><summary>Светодиодная лента</summary>
 <form id="lengthForm" method="post" action="/config">
 <label>Число светодиодов<input name="count" type="number" required inputmode="numeric" min="1" max="120"></label>
-<p>WS2812B · D7 (GPIO13) · до 120 точек. Питайте ленту отдельным источником 5 В с общей землёй.</p>
+<p>WS2812B · <span id="ledPin"></span> · до 120 точек. Используйте преобразователь уровня 74AHCT125 и отдельное питание 5 В с общей землёй.</p>
 <button class="save">Сохранить длину</button></form>
 </details>
-<p id="setupHelp" style="margin-top:18px">Чтобы изменить сеть или MQTT, удерживайте FLASH 3 секунды на работающей плате. Подключитесь к сети FireLamp по паролю с OLED или из USB-монитора и откройте 192.168.4.1.</p>
+<p id="setupHelp" style="margin-top:18px">Чтобы изменить сеть или MQTT, удерживайте <span id="setupButton"></span> 3 секунды после запуска. Подключитесь к сети FireLamp по паролю с OLED или из USB-монитора (115200) и откройте 192.168.4.1.</p>
 <details id="wifiSection"><summary>Сеть Wi-Fi</summary>
 <form id="wifiForm" method="post" action="/config" autocomplete="off">
 <label>Название сети 2,4 ГГц<input name="ssid" required maxlength="32" autocapitalize="none" spellcheck="false"></label>
 <label>Пароль Wi-Fi<input name="pass" type="password" autocomplete="new-password" required minlength="8" maxlength="63" placeholder="От 8 символов"></label>
-<p>После перезапуска подключите телефон к этой сети и откройте IP с экрана лампы.</p>
+<p>После перезапуска подключите телефон к этой сети и откройте IP лампы с OLED, из USB-монитора или списка устройств роутера.</p>
 <button class="save">Подключить и перезапустить</button></form>
 </details>
 <details id="mqttSection"><summary>MQTT и Home Assistant</summary>
@@ -164,7 +166,8 @@ function showNotice(text='',error=false,retry=false){
 }
 function controls(){
   const blocked=!online||saving;
-  document.querySelectorAll('main button,main input,form button').forEach(b=>b.disabled=blocked);
+  document.querySelectorAll('main button,main input').forEach(b=>b.disabled=blocked);
+  document.querySelectorAll('form button').forEach(b=>b.disabled=blocked||state.flashOK===false);
   for(const b of $('times').children)b.disabled=blocked||(b.value==='0'?!state.sleep:!state.pwr);
   $('link').textContent=online?'На связи':restart?'Запуск':'Нет связи';
   $('link').classList.toggle('online',online);
@@ -184,7 +187,7 @@ $('menu').onclick=()=>{location.hash=location.hash==='#settings'?'home':'setting
 window.onhashchange=view;
 function render(s,form){
   if(!s||typeof s.pwr!=='boolean'||!Array.isArray(s.effects)||!s.count)throw Error();
-  const first=!state||restart||s.setup!==state.setup;
+  const first=!state||restart||s.setup!==state.setup||s.chip!==state.chip||s.flashMB!==state.flashMB||s.flashOK!==state.flashOK;
   state=s;online=true;restart=false;
   if(first){
     $('effects').replaceChildren();
@@ -196,8 +199,12 @@ function render(s,form){
       $('effects').append(b);
     }
     $('menu').disabled=false;
-    $('wifiSection').hidden=$('mqttSection').hidden=!s.setup;
-    $('setupHelp').hidden=s.setup;
+    const mismatch=s.flashOK===false;
+    $('flashError').hidden=!mismatch;
+    $('wifiSection').hidden=$('mqttSection').hidden=!s.setup||mismatch;
+    $('setupHelp').hidden=s.setup||mismatch;
+    $('lengthForm').elements.count.disabled=mismatch;
+    $('wifiForm').elements.pass.value=$('mqttForm').elements.password.value='';
     $('wifiForm').elements.ssid.value=s.ssid||'';
     for(const name of ['host','port','user','prefix'])$('mqttForm').elements[name].value=s[name]||'';
     view();
@@ -212,7 +219,11 @@ function render(s,form){
   $('limit').hidden=!(s.pwr&&s.limited&&Number.isFinite(s.drive));
   $('limit').textContent=$('limit').hidden?'':'Защита по току · яркость ограничена до '+s.drive+' %';
   $('remaining').textContent=s.sleep?'Осталось '+s.sleep+' мин':s.pwr?'Выключен':'Включите ленту';
-  $('info').textContent='ESP8266 · '+(s.oled?'OLED подключён':'OLED не обнаружен')+'\n'+
+  // Mini 1.0 only reported ledPin and ran on ESP8266 with 4 MB.
+  const chip=s.chip||'ESP8266',esp32=chip.startsWith('ESP32-');
+  $('ledPin').textContent='GPIO'+(s.ledPin??13)+(esp32?'':' (D7)');
+  $('setupButton').textContent=(esp32?'BOOT':'FLASH')+' (GPIO'+(s.buttonPin??0)+')';
+  $('info').textContent=(s.flashOK===false?'Прошивка для ':'')+chip+' · '+(s.flashMB??4)+' МБ · '+(s.oled?'OLED подключён':'OLED не обнаружен')+'\n'+
     (s.setup?'Точка доступа':s.connected?'Wi-Fi · '+s.ssid:'Wi-Fi отключён')+' · '+s.ip+'\nMQTT · '+
     (s.mqtt?'на связи':s.host?'нет связи':'отключён')+
     (Number.isInteger(s.sda)&&Number.isInteger(s.scl)?'\nSDA · GPIO'+s.sda+'   SCL · GPIO'+s.scl:'');
@@ -250,7 +261,7 @@ async function refresh(){
   }finally{if(turn===revision)schedule()}
 }
 async function write(data,form){
-  if(!online||saving)return;
+  if(!online||saving||(form&&state.flashOK===false))return;
   saving=true;revision++;clearTimeout(poll);controls();showNotice();
   try{
     const s=await request(form?'/config':'/cmd',data);

@@ -1,4 +1,4 @@
-// Exercise the actual flash-resident UI without an ESP8266 or network.
+// Exercise the actual flash-resident UI without a board or network.
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const path=require('node:path');
@@ -48,20 +48,47 @@ const origin='http://lamp.test/';
    await p.click('#menu');
    await p.waitForSelector('#info');
    assert.match(await p.textContent('#info'),/OLED не обнаружен/);
+   assert.match(await p.textContent('#info'),/ESP8266 · 4 МБ/);
+   assert.equal(await p.textContent('#ledPin'),'GPIO13 (D7)');
+   assert.equal(await p.textContent('#setupButton'),'FLASH (GPIO0)');
    assert(await p.isHidden('#wifiSection')&&await p.isHidden('#mqttSection'));
    await p.fill('[name=count]','121');
    await p.click('#lengthForm button');
    assert(await p.isVisible('[name=count]:invalid'));
-   state.setup=true;state.connected=false;state.ip='192.168.4.1';
+   for(const [chip,flashMB,ledPin,buttonPin,sda,scl,button] of [
+    ['ESP8285',1,13,0,4,5,'FLASH'],['ESP8266',4,13,0,14,12,'FLASH'],
+    ['ESP8266',16,13,0,4,5,'FLASH'],['ESP32-C3',4,4,9,8,10,'BOOT'],['ESP32-S2',4,11,0,33,35,'BOOT']
+   ]){
+    Object.assign(state,{chip,flashMB,ledPin,buttonPin,oled:true,sda,scl});
+    await p.reload();
+    await p.waitForSelector('#setupHelp');
+    const info=await p.textContent('#info');
+    assert(info.includes(chip+' · '+flashMB+' МБ · OLED подключён'));
+    assert(info.includes('SDA · GPIO'+sda+'   SCL · GPIO'+scl));
+    assert.equal(await p.textContent('#ledPin'),'GPIO'+ledPin+(ledPin===13?' (D7)':''));
+    assert.equal(await p.textContent('#setupButton'),button+' (GPIO'+buttonPin+')');
+    await fits();
+   }
+   state.setup=true;state.connected=false;state.ip='192.168.4.1';state.flashOK=false;
    await p.reload();
+   await p.waitForSelector('#flashError');
+   assert(await p.isHidden('#wifiSection')&&await p.isHidden('#mqttSection'));
+   assert(await p.isDisabled('#lengthForm button')&&await p.isDisabled('[name=count]'));
+   await p.evaluate(()=>document.getElementById('lengthForm').requestSubmit());
+   await fits();
+   state.flashOK=true;
+   await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+   await p.waitForSelector('#lengthForm button:enabled');
+   assert(await p.isHidden('#flashError')&&await p.isEnabled('[name=count]'));
    await p.click('#wifiSection summary');
+   assert(await p.isHidden('#setupHelp'));
    await p.click('#mqttSection summary');
    await fits();
    await p.fill('[name=host]','bad/host');
    await p.click('#mqttForm button');
    await p.waitForSelector('#notice.error');
    assert.deepEqual(errors,[]);
-   await p.close();console.log('Mini ESP8266',width,'OK');
+   await p.close();console.log('Mini ESP8266, ESP8285, C3, S2',width,'OK');
   }
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

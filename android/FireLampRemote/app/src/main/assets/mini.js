@@ -8,42 +8,66 @@ const Mini=(()=>{
   const address=[60,61].includes(info.addr)?' 0x'+info.addr.toString(16).toUpperCase():'';
   return 'OLED'+address+pins;
  }
+ function model(info){
+  return info.chip+' · '+info.flashMB+' МБ';
+ }
  function summary(info){
-  return 'ESP8266 · '+info.count+' LED · '+(info.oled?'OLED подключён':'Без OLED');
+  return model(info)+' · '+info.count+' LED · '+(info.oled?'OLED подключён':'Без OLED')+
+   (info.flashOK?'':'. Проверьте объём памяти и прошивку');
  }
  function banner(){
   const info=Device.profile(current);
   const link=info.setup?'Точка доступа':info.mqtt?'MQTT':'Wi-Fi';
-  const title=connected?info.count+' LED · '+(info.oled?'OLED':'Без OLED')+' · '+link:'Обновите состояние';
-  return btn('mini:settings','<span><strong>FireLamp <em>Mini</em></strong><small>'+esc(title)+'</small></span>'+icon('config'),
-   'miniPanel','Настроить FireLamp Mini · '+title,busy||!connected);
+  const title=!connected?'Обновите состояние':!info.flashOK?'Проверьте прошивку':
+   info.count+' LED · '+(info.oled?'OLED':'Без OLED')+' · '+link;
+  return btn('mini:settings','<span><strong>FireLamp <em>Mini</em> · '+esc(info.chip)+'</strong><small>'+esc(title)+'</small></span>'+icon('config'),
+   'miniPanel','Настроить FireLamp Mini · '+info.chip+' · '+title,busy||!connected);
  }
- function instructions(){
-  return '<p>Подключите телефон к сети FireLamp-… и выберите «Оставаться в этой сети». Пароль и IP появятся на OLED. Без экрана откройте монитор USB на скорости 115200 и нажмите RST.</p>'+
-    '<p>Для первого подключения используйте 192.168.4.1. В домашней сети введите адрес с экрана, из USB-монитора или списка устройств роутера.</p>'+
-    '<h3>Лента WS2812B</h3><p>GPIO13 (D7 на D1 mini) → 74AHCT125 → 330 Ом → DIN. Подключайте при выключенном питании. Нужны отдельный источник 5 В для ленты, предохранитель и общая земля с платой.</p>'+
-    '<h3>Внешний OLED на D1 mini</h3><p>SSD1306 128×64, I²C на 3,3 В. SDA → D2 (GPIO4), SCL → D1 (GPIO5), VCC → 3V3, GND → GND. Встроенный экран NodeMCU подключать повторно не нужно.</p>'+
-    '<p>На D1 R1 другие подписи. SDA → GPIO4 (D4), SCL → GPIO5 (D3). Перед подачей питания сверьте GPIO со схемой своей ревизии.</p>';
+ function setupButton(board){
+  return (board.chip.startsWith('ESP32-')?'BOOT':'FLASH')+' (GPIO'+board.buttonPin+')';
+ }
+ function pinCard(board){
+  const pin=(label,n)=>'<span>'+label+'<b>GPIO'+n+'</b></span>';
+  return '<div class="miniData"><strong>'+esc(board.name)+'</strong><small>'+model(board)+'</small>'+
+   '<div class="miniPins">'+pin('Лента',board.ledPin)+pin('SDA',board.sda)+pin('SCL',board.scl)+'</div>'+
+   '<small>Кнопка настройки · '+setupButton(board)+'</small></div>';
  }
  function guide(){
-  sheet('ESP8266 · FireLamp Mini','<p>Пульт распознаёт Mini по прошивке. Для D1 mini, D1 R1/R2 и NodeMCU на ESP8266 с 4 МБ используйте Mini. Проверьте чип и объём флеш-памяти. Образ на 4 МБ не подходит для D1 mini Lite (1 МБ) и Pro (16 МБ). Для D1 mini32 на ESP32 с 4 МБ выберите ESP32 или Lite.</p>'+
-    instructions()+pick('make:fire','plus','Подключить лампу','Ввести IP или использовать адрес точки доступа'));
+  const info=Device.isMini(current)&&connected?Device.profile(current):null;
+  const board=info?.board;
+  const boards=Device.miniBoards.filter(b=>b!==board).map(pinCard).join('');
+  sheet('Подключение Mini',
+    (board?pinCard(board):'<p>Сверьте чип и память с маркировкой платы. Для каждой строки нужен свой образ FireLamp Mini из USB-установщика.</p>'+boards)+
+    (board&&info.oled?'<p>На вашей плате обнаружен '+esc(display(info))+'. Повторно подключать дисплей не нужно.</p>':'')+
+    '<h3>Лента WS2812B</h3><p>От контакта ленты на плате → 74AHCT125 → 330 Ом → DIN. Нужны отдельный источник 5 В для ленты, предохранитель и общая земля с платой. Подключайте при выключенном питании.</p>'+
+    '<h3>Внешний OLED</h3><p>SSD1306 128×64, I²C на 3,3 В. Подключите SDA и SCL по схеме выше, VCC → 3V3, GND → GND. Сверьте номера GPIO со схемой своей ревизии.</p>'+
+    (!board||board.ledPin===13?'<p>На D1 mini контакты ленты, SDA и SCL подписаны D7, D2 и D1. На D1 R1 это D7, D4 и D3 соответственно.</p>':'')+
+    '<h3>Подключение телефона</h3><p>Подключитесь к Wi-Fi FireLamp-… и выберите «Оставаться в этой сети». Пароль и IP появятся на OLED. Без экрана откройте монитор USB на 115200 бод. Для повторного вывода отправьте «?» в Mini 1.1 или нажмите RST в Mini 1.0.</p>'+
+    '<p>Для первого подключения используйте 192.168.4.1. В домашней сети введите адрес с экрана, из USB-монитора или списка устройств роутера.</p>'+
+    (board?'<details><summary>Остальные платы Mini</summary>'+boards+'</details>':'')+
+    '<p>D1 mini32 на обычной ESP32 с 4 МБ использует прошивку ESP32 или Lite. У D1 mini Lite на ESP8285 свой образ Mini.</p>'+
+    pick('make:fire','plus','Подключить лампу','Ввести IP или использовать адрес точки доступа'));
  }
  function settings(){
   if(!connected||!Device.isMini(current))return toast('Обновите состояние Mini на пульте');
   const info=Device.profile(current);
   const portal=Device.miniSetup(current);
-  sheet('FireLamp Mini','<div class="miniData"><strong>'+esc(info.fw||'ESP8266')+' · GPIO13</strong><small>'+esc(display(info))+
+  const status='<div class="miniData"><strong>'+esc(model(info))+'</strong><small>'+esc(info.fw)+
+    ' · Лента GPIO'+info.ledPin+'</small><small>'+esc(display(info))+
     '</small><small>'+esc(info.setup?'Точка доступа':info.connected?'Wi-Fi · '+(info.ssid||'подключено'):'Wi-Fi отключён')+
-    ' · '+esc(info.ip||current.base)+'</small><small>MQTT · '+(info.mqtt?'подключён':info.host?'нет связи':'выключен')+'</small></div>'+
+    ' · '+esc(info.ip||current.base)+'</small><small>MQTT · '+(info.mqtt?'подключён':info.host?'нет связи':'выключен')+'</small></div>';
+  const help=btn('mini:guide','Как подключить ленту и OLED','link');
+  if(!info.flashOK)return sheet('FireLamp Mini',status+
+    '<p class="alert">Объём памяти не совпадает с прошивкой. Настройки недоступны. Проверьте плату через USB-установщик.</p>'+help);
+  sheet('FireLamp Mini',status+
     '<h3>Лента WS2812B</h3>'+numberField('miniCount','Число светодиодов от 1 до '+info.max,info.count,1,info.max)+
     btn('mini:length','Сохранить длину','outline')+
     (info.limited?'<p class="help">Действует ограничение тока. Яркость на выходе '+esc(info.drive)+'%.</p>':'')+
     (portal?'<h3>Настройка через точку доступа</h3><div class="panel">'+
      pick('mini:wifi','wifi','Домашняя сеть','Wi-Fi 2,4 ГГц')+
      pick('mini:mqtt','projects','MQTT и Home Assistant',info.host||'Настроить брокер')+'</div>':
-     '<h3>Wi-Fi и MQTT</h3><p>Для настройки удерживайте FLASH три секунды после загрузки. На D1 mini без FLASH используйте кнопку между GPIO0 и GND после запуска. Подключитесь к точке доступа и откройте проект с адресом 192.168.4.1.</p>')+
-    '<div id="miniStatus" role="status"></div>'+btn('mini:guide','Как подключить ленту и OLED','link'));
+     '<h3>Wi-Fi и MQTT</h3><p>Для настройки после загрузки удерживайте '+setupButton(info.board)+' три секунды. Если кнопки нет, можно установить нормально разомкнутую кнопку между GPIO'+info.buttonPin+' и GND. При подаче питания отпустите её. Подключитесь к точке доступа и откройте проект с адресом 192.168.4.1.</p>')+
+    '<div id="miniStatus" role="status"></div>'+help);
  }
  function credentials(wifi){
   const s=Device.profile(current);

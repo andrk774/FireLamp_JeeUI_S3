@@ -103,15 +103,23 @@ jobs:
 
   mini8266:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
       - run: python -m pip install platformio
-      - name: Build NodeMCU OLED firmware
-        run: pio run -d firmware/mini8266 -e nodemcuv2
+      - uses: arduino/setup-arduino-cli@v2
+        with:
+          version: 1.6.1
+      - name: Install Arduino core for LOLIN C3 and S2 Mini
+        run: |
+          index=https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index --additional-urls "$index"
+          arduino-cli core install esp32:esp32@3.3.12 --additional-urls "$index"
+      - name: Build and validate all five FireLamp Mini images
+        run: python -B firmware/mini8266/build_mini.py --output out
       - name: Test FireLamp Mini and its Home Assistant adapter
         run: |
           set -eu
@@ -120,17 +128,6 @@ jobs:
             -I"$mini/.pio/libdeps/nodemcuv2/ArduinoJson/src" tests/mini_mqtt/mini_mqtt.cpp -o /tmp/mini-mqtt
           /tmp/mini-mqtt
           bash firmware/mini8266/tests/run.sh
-      - name: Record source and image digest
-        run: |
-          mkdir -p out
-          cp firmware/mini8266/.pio/build/nodemcuv2/firmware.bin out/firmware-mini8266.bin
-          python - <<'PYTHON'
-          from pathlib import Path
-          import hashlib, json, os
-          data = Path('out/firmware-mini8266.bin').read_bytes()
-          info = {"revision": os.environ["GITHUB_SHA"], "sha256": hashlib.sha256(data).hexdigest()}
-          Path('out/report-mini8266.json').write_text(json.dumps(info))
-          PYTHON
       - uses: actions/upload-artifact@v6
         with:
           name: board-mini8266
@@ -365,7 +362,7 @@ jobs:
         with:
           path: out/images
           merge-multiple: true
-      - name: Prepare and verify automatic installation for all four boards
+      - name: Prepare and verify automatic installation for all eight profiles
         run: python -B extra/build_autoinstall.py out/images out/FireLamp-USB "$GITHUB_SHA"
       - uses: actions/upload-artifact@v6
         with:

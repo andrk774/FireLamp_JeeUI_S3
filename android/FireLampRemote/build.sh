@@ -10,7 +10,7 @@ out=$(mktemp -d "$PWD/build/tmp.XXXXXX")
 mkdir -p "$out/classes" "$out/dex"
 "$A/aapt2" compile --dir "$src/res" -o "$out/res.zip"
 python3 tools/city_slices.py "$out/assets"
-"$A/aapt2" link -0 dat -I "$J" --manifest "$src/AndroidManifest.xml" --version-name 1.10 --version-code 12 -o "$out/app.apk" "$out/res.zip" -A "$out/assets"
+"$A/aapt2" link -0 dat -I "$J" --manifest "$src/AndroidManifest.xml" --version-name 1.11 --version-code 13 -o "$out/app.apk" "$out/res.zip" -A "$out/assets"
 javac --release 11 -Xlint:deprecation -Werror -encoding UTF-8 -cp "$J" -d "$out/classes" "$src"/java/ru/firelamp/remote/*.java
 jar cf "$out/classes.jar" -C "$out/classes" .
 "$A/d8" --release --min-api 26 --lib "$J" --output "$out/dex" "$out/classes.jar"

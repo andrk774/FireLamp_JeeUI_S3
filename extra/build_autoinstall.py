@@ -1,4 +1,4 @@
-"""Assemble a new-install USB kit from the four build artifacts, without changing them."""
+"""Assemble a new-install USB kit from the build artifacts without changing them."""
 import argparse
 import hashlib
 import json
@@ -10,7 +10,7 @@ from littlefs import LittleFS
 from autoinstall import installer
 import release_check
 
-# The three ESP32 firmware profiles read /display.json through LEDDisplay::_start_rmt.
+# The three full-size firmware profiles read /display.json through LEDDisplay::_start_rmt.
 # GPIO18 is used in both the WROOM and S3 wiring guides. GRB is selector 2.
 DISPLAY = {"dtype": 0, "ws2812": {
     "mx_gpio": 18, "col_order": 2, "width": 16, "height": 1,
@@ -79,6 +79,17 @@ def prepare_esp32(inputs, profile, env, suffix, revision):
     return image[:at] + modified + image[at + size:]
 
 
+def prepare_mini(inputs, profile, revision):
+    # Mini includes its web UI in the application on both ESP8266 and ESP32.
+    suffix = installer.MINI_TARGETS[profile]
+    image = (inputs / profile.filename).read_bytes()
+    meta = json.loads((inputs / f'report-{suffix}.json').read_text())
+    if meta != {'revision': revision, 'sha256': sha(image)}:
+        raise ValueError(f'Wrong {suffix} revision or checksum')
+    installer.check_layout(profile, image)
+    return image
+
+
 def build(inputs, output, revision):
     if output.exists():
         raise FileExistsError('Select a new output directory')
@@ -89,15 +100,12 @@ def build(inputs, output, revision):
             shutil.copyfile(installer.ROOT / name, folder / name)
         for profile, env, suffix in PROFILES:
             (folder / profile.filename).write_bytes(prepare_esp32(inputs, profile, env, suffix, revision))
-        mini = (inputs / installer.MINI.filename).read_bytes()
-        meta = json.loads((inputs / 'report-mini8266.json').read_text())
-        if meta != {'revision': revision, 'sha256': sha(mini)}:
-            raise ValueError('Wrong Mini revision or checksum')
-        (folder / installer.MINI.filename).write_bytes(mini)
+        for profile in installer.MINI_TARGETS:
+            (folder / profile.filename).write_bytes(prepare_mini(inputs, profile, revision))
         (folder / 'REVISION.txt').write_text(revision + '\n')
         checksums = ''.join(f'{sha(path.read_bytes())}  {path.name}\n' for path in sorted(folder.iterdir()))
         (folder / 'SHA256SUMS').write_text(checksums, encoding='ascii')
-        for profile in (installer.PRO, installer.CLASSIC, installer.LITE, installer.MINI):
+        for profile in (*installer.DEFAULTS, installer.CLASSIC):
             installer.load_image(profile, folder)
         folder.rename(output)
 

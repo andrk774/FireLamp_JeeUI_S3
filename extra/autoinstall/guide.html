@@ -1,0 +1,69 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><title>FireLamp · Первый запуск по USB</title>
+<!-- Print with Chromium, A4, background graphics enabled, margins and headers off. -->
+<style>
+@page{size:A4;margin:0}
+*{box-sizing:border-box;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+body{width:794px;margin:0 auto;color:#142638;background:white;font:14px/1.35 "Open Sans",sans-serif}
+main{padding:26px 38px 20px}
+header,footer,.split{display:flex;justify-content:space-between;align-items:center}
+header{font-weight:750;letter-spacing:.07em;color:#147369}header b{background:#112d40;color:white;border-radius:6px;padding:5px 11px;letter-spacing:.02em;font-size:17px}header strong{color:#ffb667}
+h1{font-size:37px;letter-spacing:-1.4px;margin:13px 0 3px;line-height:1.12}
+h2{font-size:20px;letter-spacing:-.4px;margin:10px 0 7px}
+p{margin:0 0 9px}
+.sub,aside,footer{color:#536576}
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:13px;margin:13px 0 10px}
+th,td{text-align:left;padding:4px 9px;border-bottom:1px solid #d7e2ea}
+th{background:#163347;color:#fff;font-size:12.5px;font-weight:600}
+th:first-child{border-radius:8px 0 0}th:last-child{border-radius:0 8px 0 0}
+td:nth-last-child(-n+2){color:#036f64;font-weight:700}
+code{font:bold 13px "DejaVu Sans Mono";white-space:nowrap;color:#194e64}
+.note{border-left:4px solid #ee942b;padding:10px 15px;background:#fff5e5;border-radius:0 7px 7px 0;font-size:13.7px;margin:12px 0 4px}
+.split{align-items:flex-start;gap:24px}
+aside{padding-top:19px;text-align:center;font-size:11.5px}
+img{display:block;width:172px;border-radius:12px;margin-bottom:7px}
+section{flex:1}
+.line{display:flex;align-items:baseline;gap:10px}
+i{flex:0 0 23px;border-radius:100%;font:700 13px/23px "Open Sans";text-align:center;color:#075e55;background:#d8f6ee}
+.line p{flex:1}
+.wiring{background:#edf5f8;border-radius:10px;padding:13px 16px;margin:11px 0}
+.wiring h2{margin:0 0 7px}
+.wiring p{font-size:13.7px;margin:7px 0 0}
+.pinrow{display:flex;align-items:center;justify-content:space-between;color:#13586c;gap:4px;font-weight:700;font-size:13.5px}
+.pinrow b{background:white;border:1px solid #cfdfea;padding:5px 8px;border-radius:6px}
+footer{font-size:12px;padding-top:10px;border-top:1px solid #d7e2ea}
+a{font-weight:650;color:#086b63;text-underline-offset:3px}
+</style>
+<main>
+<header><b>Fire<strong>Lamp</strong></b><span>ПЕРВЫЙ ЗАПУСК &nbsp; / &nbsp; USB</span></header>
+<h1>Как установить FireLamp</h1>
+<p class="sub">Сверьте чип и флеш-память с таблицей. Для Mini дисплей SSD1306 128×64 необязателен.</p>
+<table>
+<thead><tr><th>Плата и память</th><th>Прошивка</th><th>Подтверждение</th><th>Лента</th><th>SDA / SCL</th></tr></thead>
+<tbody>
+<tr><td>ESP32-WROOM или D1 mini32 · 4 МБ</td><td>Lite</td><td><code>WRITE LITE</code></td><td>GPIO18</td><td>—</td></tr>
+<tr><td>Эта же плата с <code>--regular</code></td><td>Обычная</td><td><code>WRITE ESP32</code></td><td>GPIO18</td><td>—</td></tr>
+<tr><td>ESP32-S3 · N16R8</td><td>Pro</td><td><code>WRITE N16R8</code></td><td>GPIO18</td><td>—</td></tr>
+<tr><td>D1 mini Lite · ESP8285 · 1 МБ</td><td>Mini</td><td><code>WRITE D1LITE</code></td><td>GPIO13</td><td>4 / 5</td></tr>
+<tr><td>D1 mini, R1/R2, NodeMCU · ESP8266 · 4 МБ</td><td>Mini</td><td><code>WRITE OLED</code></td><td>GPIO13</td><td>4 / 5</td></tr>
+<tr><td>D1 mini Pro · ESP8266 · 16 МБ</td><td>Mini</td><td><code>WRITE D1PRO</code></td><td>GPIO13</td><td>4 / 5</td></tr>
+<tr><td>LOLIN C3 Mini · ESP32-C3 · 4 МБ</td><td>Mini</td><td><code>WRITE C3MINI</code></td><td>GPIO4</td><td>8 / 10</td></tr>
+<tr><td>LOLIN S2 Mini · ESP32-S2 · 4 МБ</td><td>Mini</td><td><code>WRITE S2MINI</code></td><td>GPIO11</td><td>33 / 35</td></tr>
+</tbody></table>
+<div class="note"><b>Установка на ESP32 заменяет все настройки, в том числе на C3 и S2.</b> До записи установщик сохранит копию памяти на компьютере. Храните её у себя. В ней могут быть пароли.</div>
+<div class="split"><section>
+<h2>1. Установите прошивку с компьютера</h2>
+<div class="line"><i>1</i><p>Обесточьте схему и отсоедините ленту и внешние модули. Подключите одну плату USB-кабелем с передачей данных.</p></div>
+<div class="line"><i>2</i><p>Распакуйте <b>FireLamp-USB</b>. Нужны Python 3.10 или новее и интернет при первом запуске. В Windows откройте <code>start.cmd</code>. Для Linux и macOS см. <b>README.md</b> из архива.</p></div>
+<div class="line"><i>3</i><p>Сверьте плату с таблицей. Введите фразу с экрана и дождитесь проверки записи. Enter без текста отменяет установку.</p></div>
+<h2>2. Откройте панель на телефоне</h2>
+<p><b>Для Mini</b> возьмите пароль с OLED или отправьте <code>?</code> в монитор USB-порта на скорости 115200. После запуска для настройки держите 3 с FLASH (GPIO0), на C3 — BOOT (GPIO9), на S2 — BOOT (GPIO0).</p>
+<p>В сети <b>FireLamp-…</b> откройте <b>http://192.168.4.1/</b> и настройте Wi-Fi 2,4 ГГц. Для Mini укажите 1–120 пикселей. Для других профилей задайте пароль точки доступа и проверьте параметры (16 пикселей, 300 мА).</p>
+</section>
+<aside><img src="../../firmware/mini8266/panel.png" alt="Управление светом через веб-панель Mini">Панель Mini · пример</aside></div>
+<div class="wiring">
+<h2>3. Обесточьте схему и подключите ленту WS2812B</h2>
+<div class="pinrow"><b>GPIO из таблицы</b> → <b>1A &nbsp;·&nbsp; 74AHCT125 &nbsp;·&nbsp; 1Y</b> → <b>330 Ом</b> → <b>DIN ленты</b></div>
+<p>Плату питайте от USB, ленту и буфер от отдельного источника 5 В с предохранителем. Соедините GND источников, платы, буфера и ленты. Плюсовые линии оставьте раздельными. Подключите /1OE буфера к GND. Для OLED в таблице указаны номера GPIO. Питание и подтяжки I²C к 3,3 В.</p>
+</div>
+<footer><a href="https://github.com/andrk774/FireLamp_JeeUI_S3/tree/main/extra/autoinstall">Установщик и восстановление</a><a href="https://github.com/andrk774/FireLamp_JeeUI_S3/tree/main/firmware/mini8266">Инструкция Mini</a><a href="https://github.com/andrk774/FireLamp_JeeUI_S3/tree/main/android/FireLampRemote">FireLamp Remote</a><span>ESP32 · ESP8266 · ESP8285</span></footer>
+</main></html>

@@ -5,6 +5,7 @@ struct Config {
     uint16_t port=1883;
 } config;
 MiniState lamp;
+namespace board { constexpr char chip[] = "ESP8266"; }
 #include "mqtt.hpp"
 
 int main() {

@@ -1,8 +1,8 @@
 # FireLamp Pro · ESP32-S3 N16R8
 
-**[Установщик по USB](extra/autoinstall/README.md)** · [Памятка в PDF](extra/autoinstall/FireLamp-USB-RU.pdf) · [ESP8266 с OLED](firmware/mini8266/README.md) · [Алиса, Маруся и Google Home](deploy/home-assistant/VOICE.md)
+**[Установщик по USB](extra/autoinstall/README.md)** · [Памятка в PDF](extra/autoinstall/FireLamp-USB-RU.pdf) · [Все платы Mini и OLED](firmware/mini8266/README.md) · [Алиса, Маруся и Google Home](deploy/home-assistant/VOICE.md)
 
-[Подключение ESP8266 и D1 mini](android/FireLampRemote/#esp8266) · [Обновление 1.9](doc/UPDATE-19.md) · [92 сценария Studio](doc/balcony/STUDIO.md#сигналы-без-платы) · [Семейный доступ](extra/family/README.md) · [Мастер USB](extra/usb/README.md) · [Проверки версии 1.6](doc/CHECKS-16.md) · [Проверка 1 000 предложений](doc/ROADMAP-1000.md)
+[Подключение D1, NodeMCU, C3 и S2 Mini](android/FireLampRemote/#esp8266) · [Обновление 1.9](doc/UPDATE-19.md) · [92 сценария Studio](doc/balcony/STUDIO.md#сигналы-без-платы) · [Семейный доступ](extra/family/README.md) · [Мастер USB](extra/usb/README.md) · [Проверки версии 1.6](doc/CHECKS-16.md) · [Проверка 1 000 предложений](doc/ROADMAP-1000.md)
 
 [Мастерская света](doc/WORKSHOP.md) · [254 макета](doc/balcony/STUDIO.md) · [Календарь и расписания](doc/CALENDAR.md) · [Проверка комплекта](doc/REPAIR.md)
 
@@ -12,7 +12,7 @@
 
 [Цветные схемы подключения](doc/wiring/) · [ИК-пульты и обучение HX1838](doc/IR.md)
 
-[FireLamp Remote 1.10 для Android](android/FireLampRemote/) · [Экспериментальная плитка Wear OS](android/FireLampWrist/) · [Пиксельный экран и игры](doc/POCKET.md) · [Галерея](android/FireLampRemote/images/) · [Лента на балконе и гирлянда на окне](doc/BALCONY.md)
+[FireLamp Remote 1.11 для Android](android/FireLampRemote/) · [Экспериментальная плитка Wear OS](android/FireLampWrist/) · [Пиксельный экран и игры](doc/POCKET.md) · [Галерея](android/FireLampRemote/images/) · [Лента на балконе и гирлянда на окне](doc/BALCONY.md)
 
 <p>
   <a href="android/FireLampRemote/"><img src="android/FireLampRemote/images/v1.2/home.png" alt="Пульт FireLamp Remote" width="168"></a>
@@ -67,11 +67,15 @@
 | **ESP32-S3 N16R8** или **N16R8-U** (16 МБ флеша, 8 МБ PSRAM) | `esp32S3_16MiB` | Основной вариант для Pro с интернет-радио |
 | Обычный ESP32, 4 МБ (WROOM-32, Wemos D1 mini32) | `esp32` | Работает, но в разделе программы остаётся около 3% свободного места |
 | ESP32-WROOM-32, 4 МБ, включая 30-pin CH340C | `esp32_lite` | Установщик предлагает Lite по умолчанию. Есть управление светом и таймером через MQTT |
-| NodeMCU ESP8266, 4 МБ, OLED SSD1306 128×64 | [Mini](firmware/mini8266/) | Отдельная прошивка для WS2812B, пять эффектов, веб-панель, таймер сна и MQTT |
+| D1 mini Lite, ESP8285 1 МБ | [Mini](firmware/mini8266/) · D1LITE | DOUT, лента на GPIO13 |
+| NodeMCU или D1 mini, R1, R2 на ESP8266, 4 МБ | [Mini](firmware/mini8266/) · OLED | GPIO13, экран SSD1306 128×64 по желанию |
+| D1 mini Pro, ESP8266 16 МБ | [Mini](firmware/mini8266/) · D1PRO | GPIO13, разметка для 16 МБ |
+| LOLIN C3 Mini, ESP32-C3 4 МБ | [Mini](firmware/mini8266/) · C3MINI | GPIO4, кнопка BOOT на GPIO9 |
+| LOLIN S2 Mini, ESP32-S2 4 МБ | [Mini](firmware/mini8266/) · S2MINI | GPIO11, кнопка BOOT на GPIO0 |
 | ESP32-S3, 4 МБ | `esp32S3` | После изменений в этом форке не проверялась |
 | Huidu HD-WF2 | `huidu_hdwf2` | Для панелей HUB75. После изменений в этом форке не проверялась |
 
-Для ESP8266 подходит только Mini. ESP32-C3 не поддерживается. Плата ESP32-S3 N32R16V с питанием памяти 1,8 В под текущую сборку не подходит.
+Все пять сборок Mini поддерживают одну ленту WS2812B на 1–120 светодиодов, пять эффектов, таймер сна, MQTT и управление через FireLamp Remote 1.11 или веб-панель. Они работают с OLED и без него. Сверяйте чип, память и распиновку конкретной ревизии, особенно для клонов. Плата ESP32-S3 N32R16V с питанием памяти 1,8 В под текущую сборку не подходит.
 
 **Пины на ESP32-S3 N16R8** задаются в веб-интерфейсе:
 - свободны для подключения: 1, 2, 4–18, 21, 39–42;
@@ -86,8 +90,8 @@
 
 1. Откройте [GitHub Actions](https://github.com/andrk774/FireLamp_JeeUI_S3/actions/workflows/build.yml), выберите успешный запуск для `main` и скачайте **FireLamp-USB** в разделе Artifacts. Распакуйте ZIP полностью в отдельную папку. Для скачивания артефактов GitHub нужен вход в аккаунт.
 2. Отключите нагрузку от платы. Подключите одну плату по USB. В Windows запустите `start.cmd` с установленным Python 3.10 или новее. Для Linux, macOS и выбора обычной ESP32 вместо Lite см. [инструкцию](extra/autoinstall/README.md).
-3. Проверьте модель и объём памяти на экране. Без подтверждения установщик не записывает прошивку. Если подтвердить установку, он сохранит резервную копию, запишет образ и проверит результат. **Полная установка ESP32 заменяет текущие настройки.** Для обновления работающей лампы с той же разметкой используйте обычный файл программы через `/update`.
-4. Только в комплекте FireLamp-USB для ESP32 уже подготовлена лента WS2812B на GPIO18, GRB, 16 × 1, программный лимит 300 мА. Настройте реальную длину и питание в веб-панели. Для Mini используйте D7 (GPIO13), пароль при первом запуске появится на OLED и в USB Serial при 115200 бод.
+3. Проверьте модель и объём памяти на экране. Без подтверждения установщик не записывает прошивку. Если подтвердить установку, он сохранит резервную копию, запишет образ и проверит результат. **Полная установка ESP32 заменяет текущие настройки.** На классической ESP32 и S3 с той же разметкой доступно обновление файла программы через `/update`. Для Mini используйте USB.
+4. В комплекте FireLamp-USB для классической ESP32 и S3 уже подготовлена лента WS2812B на GPIO18, GRB, 16 × 1, программный лимит 300 мА. Настройте реальную длину и питание в веб-панели. Для Mini сверьте GPIO в таблице выше. При первом запуске пароль появится на OLED и в USB Serial при 115200 бод. Отправьте `?` в мониторе порта, если пропустили сообщение.
 5. Подключайте светодиоды только после обесточивания платы. Нужны отдельное питание 5 В с подходящей защитой, общая земля и согласование сигнала 3,3 → 5 В. [Схема ESP32-WROOM-32](doc/wiring/classic-strip.svg) · [Схема ESP32-S3](doc/wiring/s3-strip.svg).
 
 Автоопределение проверяет чип и память. Размер матрицы, маркировку дисплея и правильность проводки по USB определить нельзя. [Панель Mini на телефоне](firmware/mini8266/panel.png).

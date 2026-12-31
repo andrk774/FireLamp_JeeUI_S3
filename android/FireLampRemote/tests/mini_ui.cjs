@@ -84,10 +84,10 @@ const shot=process.env.MINI_SHOTS;
    await page.fill('#minutes','181');await tap('sleep:custom');assert(await page.isVisible('#correction'));
    await page.fill('#minutes','30');await tap('sleep:custom');await ready();
    assert.equal(await page.evaluate(()=>miniState.sleep),30);
-   await capture('remote-mini');
+   assert.match(await page.innerText('.miniPanel'),/ESP8266/);
    await tap('mini:settings');
    assert.match(await page.innerText('#overlay'),width===390?/SDA 14 · SCL 12/:/Без OLED/);
-   await capture('remote-mini-settings');
+   assert.match(await page.innerText('#overlay'),/Лента GPIO13/);
    await page.fill('#miniCount','121');await tap('mini:length');
    await page.waitForSelector('#miniStatus:text("120")');
    await page.fill('#miniCount','44');await tap('mini:length');await ready();
@@ -108,6 +108,43 @@ const shot=process.env.MINI_SHOTS;
    await page.evaluate(()=>{miniState.setup=false;miniState.connected=true;miniState.ip='192.168.1.50'});
    await tap('recheck');await ready();
    await tap('mini:settings');assert.equal(await page.locator('[data-action="mini:wifi"],[data-action="mini:mqtt"]').count(),0);
+   await tap('close');
+   // The same project may connect to the setup AP of any Mini model.
+   const board=async options=>{
+    await page.evaluate(async values=>{
+     Object.assign(miniState,{fw:'Mini 1.1',flashOK:true,setup:true,connected:false,ip:'192.168.4.1'},values);
+     await sync(null,null,true);
+    },options);
+    await ready();
+   };
+   for(const [chip,flashMB,ledPin,buttonPin,sda,scl] of [
+    ['ESP8285',1,13,0,4,5], ['ESP8266',16,13,0,4,5], ['ESP32-S2',4,11,0,33,35], ['ESP32-C3',4,4,9,8,10]
+   ]){
+    await board({chip,flashMB,ledPin,buttonPin,sda,scl,count:16});
+    assert.ok((await page.innerText('.miniPanel')).includes(chip));
+    if(chip==='ESP32-C3')await capture('remote-mini');
+    await tap('mini:settings');
+    const settings=await page.innerText('#overlay');
+    assert.ok(settings.includes(chip+' · '+flashMB+' МБ'));
+    assert.ok(settings.includes('Лента GPIO'+ledPin));
+    assert.ok(settings.includes(width===390?'SDA '+sda+' · SCL '+scl:'Без OLED'));
+    if(chip==='ESP32-C3')await capture('remote-mini-settings');
+    await tap('mini:guide');
+    const guide=page.locator('#overlay .miniData').first();
+    assert.ok((await guide.innerText()).includes('GPIO'+buttonPin));
+    assert.deepEqual(await guide.locator('.miniPins b').allTextContents(),[ledPin,sda,scl].map(n=>'GPIO'+n));
+    await fits();
+    if(chip==='ESP32-C3')await capture('remote-mini-wiring');
+    await tap('close');
+   }
+   await board({setup:false,connected:true});
+   await tap('mini:settings');
+   assert.match(await page.innerText('#overlay'),/BOOT \(GPIO9\)/);
+   await tap('close');
+   await board({flashOK:false});
+   await tap('mini:settings');
+   assert.match(await page.innerText('#overlay'),/Настройки недоступны/);
+   assert.equal(await page.locator('#miniCount,[data-action="mini:wifi"],[data-action="mini:mqtt"]').count(),0);
    await tap('close');
    await page.evaluate(()=>{const p={kind:'fire',id:uid(),name:'Pro',base:'http://192.168.1.22',widgets:widgets('fire')};db.projects.push(p);loadProject(p)});
    await ready();

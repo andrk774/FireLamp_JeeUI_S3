@@ -104,10 +104,11 @@ function recolorWire(){
  save();
 }
 function showWiring(){
+ if(Device.isMini(current))return Mini.guide();
  sheet('Схемы подключения',`<div class="two"><label>Плата<select id="wireBoard"><option value="s3">ESP32-S3 N16R8</option><option value="classic">ESP32 WROOM</option></select></label>
  <label>Модуль<select id="wirePart">${Object.entries(wireAtlas.s3).map(([key,card])=>'<option value="'+key+'" '+(key==='hx1838'?'selected':'')+'>'+esc(card.title)+'</option>').join('')}</select></label></div>
  <p class="help">Выключите питание и USB. Сверяйте надписи, порядок ножек может отличаться. Не подавайте 5 В на GPIO. Нажмите контакт или провод.</p>
- <div id="connections"></div>`);
+ <div id="connections"></div>${pick('mini:guide','bulb','Схемы Mini','D1, NodeMCU, C3 и S2')}`);
  drawWiring();
 }
 function drawWiring(){
@@ -144,7 +145,7 @@ const destinations=[
  ['config','comfort:settings','Удобство управления','контраст текст вибрация поворот кнопки шрифт шаг задержка'],
  ['projects','layout','Вид меню','панель вкладки высота разделы навигация скрыть'],
  ['projects','route','Порядок комнат','маршрут порядок список комнаты проекты'],
- ['bulb','mini:guide','FireLamp Mini · ESP8266','oled d1 mini nodemcu ssd1306 лента подключение'],
+ ['bulb','mini:guide','FireLamp Mini · D1 и NodeMCU','oled esp8266 esp8285 esp32-c3 esp32-s2 lolin c3 s2 d1 mini lite pro nodemcu ssd1306 лента подключение'],
  ['projects','profiles','Сравнение сборок','lite esp32 pro функции контроллеры платы'],
  ['info','helpIndex','Справка без интернета','сборки инструкция pro lite модули'],
  ['wifi','diagnose','Нет связи с лампой','проверка роутер диагностика подключение ip сеть wi-fi'],
@@ -524,7 +525,7 @@ function settings(){
  <h3>Семья</h3><div class="panel">${pick('persona:open','projects','Профили телефона','Имя, цвет и свой пульт')}${pick('household','home','Семейный дом','Войти по личной ссылке')}</div>
  <h3>Быстрый доступ</h3><div class="panel">${pick('comfort:settings','sun','Удобство управления','Размер, контраст, шаг и управление одной рукой')}${pick('layout','home','Вид меню','Вкладки и высота окна')}${pick('roomWidgets','projects','Виджеты Android','Пульты и ярлыки на рабочем столе')}${pick('tileSettings','power','Плитка Android','Свет из шторки телефона')}${pick('wiring','bulb','Схемы подключения','Плата, контакты и провода')}${pick('history','graph','Журнал сеанса','Команды и ответы пульта')}</div>
  <h3>Помощь</h3><div class="panel">${pick('tools:path','graph','Маршрут по экранам','Запись только по вашему выбору')}${pick('tools:version','info','Руководство для моей версии')}${pick('tools:check','sun','Проверка регуляторов','Проба с восстановлением')}${pick('support','config','Помощник мастера','Сборка, обслуживание, печать')}${pick('helpIndex','info','Справка без интернета','Платы, разъёмы, обновление APK')}${pick('diagnose','wifi','Нет связи с лампой','Пошаговая проверка сети')}</div>
- <h3>Подключение</h3><div class="panel">${pick('manual','wifi','Лампа по Wi-Fi','FireLamp Pro, ESP32, Lite и Mini')}${pick('familyEdit','projects','Семейные сцены','Правка по временной ссылке')}${pick('aboutLegacy','projects','Сервер Blynk Legacy','Виртуальные каналы и HTTP API')}${pick('privacy','info','Данные и камера','Хранение и разрешения')}</div><p class="help">FireLamp Remote · 1.10<br>Локальное управление и интернет-радио.</p>`;
+ <h3>Подключение</h3><div class="panel">${pick('manual','wifi','Лампа по Wi-Fi','FireLamp Pro, ESP32, Lite и Mini')}${pick('familyEdit','projects','Семейные сцены','Правка по временной ссылке')}${pick('aboutLegacy','projects','Сервер Blynk Legacy','Виртуальные каналы и HTTP API')}${pick('privacy','info','Данные и камера','Хранение и разрешения')}</div><p class="help">FireLamp Remote · 1.11<br>Локальное управление и интернет-радио.</p>`;
 }
 
 let modeTab='tv';
@@ -706,7 +707,7 @@ function projectForm(kind,p,source=null){
  const has=!!(p&&window.Native&&Native.hasSecret(p.id));
  const legacy=kind==='legacy';
  const title=legacy?'Blynk Legacy':'FireLamp';
- const form=kind==='demo'?'':`${legacy?'':'<div id="lampDiscovery" class="discovery"></div><details class="miniSetup"><summary>Mini · ESP8266, NodeMCU или D1 mini</summary><p>Подключите телефон к Wi-Fi лампы. Пароль на OLED или в мониторе USB (115200). В домашней сети введите IP вручную. Пароль owner не требуется.</p>'+btn('mini:ap','Проверить 192.168.4.1','outline')+'</details>'}<small id="shortcutPreview" aria-live="polite"></small>${input('ip',legacy?'Адрес сервера с портом':'IP-адрес лампы',p?p.base:'',48)}
+ const form=kind==='demo'?'':`${legacy?'':'<div id="lampDiscovery" class="discovery"></div><details class="miniSetup"><summary>Mini · D1, NodeMCU, C3 и S2</summary><p>Подключите телефон к Wi-Fi лампы. Пароль на OLED или в мониторе USB (115200). В домашней сети введите IP вручную. Пароль owner не требуется.</p>'+btn('mini:ap','Проверить 192.168.4.1','outline')+'</details>'}<small id="shortcutPreview" aria-live="polite"></small>${input('ip',legacy?'Адрес сервера с портом':'IP-адрес лампы',p?p.base:'',48)}
  <small>${legacy?'Например, http://192.168.1.10:8080':'Например, 192.168.1.50'}</small>
  <div class="addressTools">${window.Native?.pastedAddress?btn('pasteIp','Вставить адрес','link'):''}${btn('octets','По частям','link')}</div>
  ${SetupTools.router()}
@@ -787,9 +788,9 @@ async function probe(){
  try{
   // Never send credentials to an unconfirmed address.
   const read=async address=>{
-   const info=JSON.parse(await request('GET',address+'/state','',''));
+   let info=JSON.parse(await request('GET',address+'/state','',''));
    if(!/^FireLamp (Pro|ESP32|S3|Lite|Mini)$/.test(info?.profile))throw Error();
-   if(info.profile==='FireLamp Mini')Device.miniSnapshot(info);
+   if(info.profile==='FireLamp Mini')info=Device.miniSnapshot(info).info;
    if(address===base)profile=info;
    if(info.profile==='FireLamp Mini')return 'FireLamp Mini · '+Mini.summary(info);
    const fields=[info.profile];
@@ -822,7 +823,7 @@ async function probe(){
    secret.value='';
    $('#clockCheck').textContent='';
    const tip=$('#connectSteps small');
-   if(tip)tip.textContent='Пароль сети с OLED вводится в настройках Wi-Fi телефона.';
+   if(tip)tip.textContent='Пароль сети с OLED или из USB-монитора вводится в настройках Wi-Fi телефона.';
   }
   else if(profile)SetupTools.clock(profile);
  }
@@ -986,12 +987,12 @@ function matchBuilds(){
  const tier=Math.max(0,...Array.from(overlay.querySelectorAll('[data-tier]:checked'),el=>Number(el.dataset.tier)));
  const names=['ESP32 · Lite','ESP32 · полная','ESP32-S3 N16R8 · Pro','ESP32-S3 N16R8 · Pro Radio'];
  $('#buildOptions').innerHTML='<table><thead><tr><th>Плата и сборка</th><th>Подходит</th></tr></thead><tbody>'+
-  '<tr><td>ESP8266 · Mini</td><td>'+(!tier&&!$('input[data-nec]:checked')?'<b>Да</b>':'Нет')+'</td></tr>'+
+  '<tr><td>Mini · ESP8266, ESP8285, C3 и S2</td><td>'+(!tier&&!$('input[data-nec]:checked')?'<b>Да</b>':'Нет')+'</td></tr>'+
   names.map((name,i)=>'<tr><td>'+name+'</td><td>'+(i>=tier?'<b>Да</b>':'Нет')+'</td></tr>').join('')+'</tbody></table>';
 }
 function helpIndex(){
  sheet('Справка без интернета',pick('manual','wifi','Подключение FireLamp','Настройка Wi-Fi')+
-  pick('profiles','projects','Сравнение сборок','Pro, ESP32, Lite и Mini')+pick('mini:guide','bulb','ESP8266 и D1 mini','OLED, лента и Wi-Fi')+pick('wiring','bulb','Схемы подключения','Платы и модули')+
+  pick('profiles','projects','Сравнение сборок','Pro, ESP32, Lite и Mini')+pick('mini:guide','bulb','Mini · D1, NodeMCU, C3 и S2','OLED, лента и Wi-Fi')+pick('wiring','bulb','Схемы подключения','Платы и модули')+
   pick('pinNames','info','Обозначения контактов','S, OUT, GND, VCC, DIN и другие')+
   pick('diagnose','wifi','Нет связи с лампой','Проверка по шагам')+pick('tvHelp','sun','Лента для ТВ','Подготовка и калибровка')+
   pick('transferHelp','projects','Смена телефона','Что сохранить и указать заново')+

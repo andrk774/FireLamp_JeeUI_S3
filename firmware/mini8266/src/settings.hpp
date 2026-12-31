@@ -1,6 +1,10 @@
 #pragma once
 #include <EEPROM.h>
+#if defined(ESP8266)
 #include <coredecls.h>
+#else
+#include <esp_rom_crc.h>
+#endif
 #include "mini_logic.hpp"
 
 struct MiniConfig {
@@ -10,7 +14,7 @@ struct MiniConfig {
 };
 
 namespace mini {
-// EEPROM emulation uses one dedicated sector. Do not mount, erase or format
+// EEPROM uses a dedicated ESP8266 sector or the ESP32 NVS partition. Do not format
 // a filesystem belonging to another sketch. Never save Wi-Fi SDK settings.
 struct Stored {
     uint32_t version;
@@ -39,6 +43,15 @@ inline bool valid(const MiniConfig& cfg) {
         && (cfg.user.length() || cfg.password.isEmpty());
 }
 
+inline uint32_t checksum(const Stored& record) {
+    constexpr auto size = offsetof(Stored, checksum);
+#if defined(ESP8266)
+    return crc32(&record, size); // Preserve Mini 1.0 records.
+#else
+    return esp_rom_crc32_le(0, reinterpret_cast<const uint8_t*>(&record), size);
+#endif
+}
+
 inline bool save(const MiniConfig& cfg, uint8_t count) {
     if (!count || count > MAX_PIXELS || !valid(cfg)) return false;
     Stored record{};
@@ -51,16 +64,20 @@ inline bool save(const MiniConfig& cfg, uint8_t count) {
     cfg.prefix.toCharArray(record.prefix, sizeof(record.prefix));
     record.port = cfg.port;
     record.count = count;
-    record.checksum = crc32(&record, offsetof(Stored, checksum));
+    record.checksum = checksum(record);
     EEPROM.put(0, record);
     return EEPROM.commit();
 }
 
 inline void load(MiniConfig& cfg, MiniState& state) {
+#if defined(ESP8266)
     EEPROM.begin(sizeof(Stored));
+#else
+    if (!EEPROM.begin(sizeof(Stored))) return;
+#endif
     Stored record{};
     EEPROM.get(0, record);
-    if (record.version != RECORD_ID || record.checksum != crc32(&record, offsetof(Stored, checksum))
+    if (record.version != RECORD_ID || record.checksum != checksum(record)
             || !record.count || record.count > MAX_PIXELS) return;
     record.ssid[32] = record.pass[63] = record.host[63] = record.user[32] = 0;
     record.password[64] = record.prefix[48] = 0;

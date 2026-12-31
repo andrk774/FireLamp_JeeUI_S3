@@ -19,7 +19,7 @@ USB_BRIDGES = {
     0x1A86: {0x7523, 0x5523, 0x55D3, 0x55D4, 0x55D8},  # CH340 / CH343
     0x10C4: {0xEA60, 0xEA70, 0xEA71},  # CP210x
     0x0403: {0x6001, 0x6010, 0x6011, 0x6014},
-    0x303A: {0x1001, 0x0002, 0x4001, 0x4002},  # Espressif USB
+    0x303A: {0x1001, 0x0002, 0x4001, 0x4002, 0x80C2},  # Espressif USB, LOLIN S2 Mini
 }
 
 
@@ -35,6 +35,13 @@ LITE = Profile("ESP32", 4, "LITE", "factory-esp32_lite.bin")
 CLASSIC = Profile("ESP32", 4, "ESP32", "factory-esp32.bin")
 PRO = Profile("ESP32-S3", 16, "N16R8", "factory-esp32s3.bin")
 MINI = Profile("ESP8266", 4, "OLED", "firmware-mini8266.bin")
+D1LITE = Profile("ESP8266", 1, "D1LITE", "firmware-d1mini-lite.bin")
+D1PRO = Profile("ESP8266", 16, "D1PRO", "firmware-d1mini-pro.bin")
+C3MINI = Profile("ESP32-C3", 4, "C3MINI", "factory-c3mini.bin")
+S2MINI = Profile("ESP32-S2", 4, "S2MINI", "factory-s2mini.bin")
+MINI_TARGETS = {MINI: "mini8266", D1LITE: "d1mini-lite", D1PRO: "d1mini-pro",
+                C3MINI: "c3mini", S2MINI: "s2mini"}
+DEFAULTS = (LITE, PRO, *MINI_TARGETS)
 
 
 def select_port(ports, requested):
@@ -55,36 +62,47 @@ def select_port(ports, requested):
 
 
 def select_profile(chip, size, regular=False):
-    if chip == "ESP32" and size == "4MB":
-        return CLASSIC if regular else LITE
     if regular:
+        if chip == "ESP32" and size == "4MB":
+            return CLASSIC
         raise ValueError("Параметр --regular подходит только для обычной ESP32 с 4 МБ.")
-    if chip == "ESP8266" and size == "4MB":
-        return MINI
-    if chip == "ESP32-S3" and size == "16MB":
-        return PRO
+    # esptool identifies ESP8285 by its ESP8266 ROM. Only use DOUT at 1 MiB.
+    for profile in DEFAULTS:
+        if chip == profile.chip and size == f"{profile.capacity}MB":
+            return profile
     raise ValueError(f"Нет подходящего образа для {chip}, флеш-память {size or 'не определена'}.")
 
 
 def check_layout(profile, data):
-    if profile == MINI:
-        # Arduino ESP8266 eboot and application headers, both for 4 MiB.
-        if not 0x1008 < len(data) <= MB or any(
-            data[addr] != 0xE9 or data[addr + 3] >> 4 != 4 for addr in (0, 0x1000)
-        ):
-            raise ValueError("Неверный образ Mini для NodeMCU 4 МБ.")
+    if profile.chip == "ESP8266":
+        # Arduino elf2bin stores the same mode/size in eboot and the application.
+        # For 1m64 the reserved filesystem starts at 0xEB000, before the EEPROM.
+        mode = 3 if profile == D1LITE else 2  # DOUT or DIO
+        capacity = {1: 2, 4: 4, 16: 9}[profile.capacity]
+        limit = 0xEB000 if profile == D1LITE else MB
+        if (not 0x1018 <= len(data) <= limit or len(data) % 16
+                or struct.unpack_from("<I", data, 0x1010)[0] != len(data)
+                or any(data[addr] != 0xE9 or data[addr + 2] != mode
+                       or data[addr + 3] >> 4 != capacity for addr in (0, 0x1000))):
+            raise ValueError(f"Неверный образ Mini для {profile.label} {profile.capacity} МБ.")
         return
     if len(data) != profile.capacity * MB:
         raise ValueError("Неверный размер полного образа.")
-    s3 = profile == PRO
-    for addr in (0 if s3 else 0x1000, 0x10000):
-        if (data[addr] != 0xE9 or data[addr + 3] >> 4 != (4 if s3 else 2)
-                or struct.unpack_from("<H", data, addr + 12)[0] != (9 if s3 else 0)):
+    chip_id = {"ESP32": 0, "ESP32-S2": 2, "ESP32-C3": 5, "ESP32-S3": 9}[profile.chip]
+    boot = 0 if profile in (PRO, C3MINI) else 0x1000
+    for addr in (boot, 0x10000):
+        if (data[addr] != 0xE9 or data[addr + 3] >> 4 != (4 if profile == PRO else 2)
+                or struct.unpack_from("<H", data, addr + 12)[0] != chip_id):
             raise ValueError("Загрузчик или программа для другой модели ESP.")
-    app = 0x400000 if s3 else 0x190000
+    mini = profile in MINI_TARGETS
+    app = 0x140000 if mini else (0x400000 if profile == PRO else 0x190000)
+    fs_start = 0x10000 + 2 * app
+    fs_end = 0x3F0000 if mini else len(data)
     layout = [(1, 2, 0x9000, 0x5000, b"nvs"), (1, 0, 0xE000, 0x2000, b"otadata"),
               (0, 16, 0x10000, app, b"app0"), (0, 17, 0x10000 + app, app, b"app1"),
-              (1, 130, 0x10000 + 2 * app, len(data) - 0x10000 - 2 * app, b"spiffs")]
+              (1, 130, fs_start, fs_end - fs_start, b"spiffs")]
+    if mini:  # Arduino ESP32 default.csv
+        layout.append((1, 3, fs_end, 0x10000, b"coredump"))
     for i, expected in enumerate(layout):
         magic, kind, sub, start, size, name = struct.unpack_from("<HBBII16s", data, 0x8000 + i * 32)
         if magic != 0x50AA or (kind, sub, start, size, name.rstrip(b"\0")) != expected:
@@ -135,7 +153,7 @@ def install(tool, port, args, parent, *, root=ROOT, confirm=input):
         writing = False
         try:
             chip = esp.CHIP_NAME
-            if chip not in {"ESP32", "ESP32-S3", "ESP8266"}:
+            if not any(p.chip == chip for p in DEFAULTS):
                 raise ValueError(f"Чип {chip} не поддерживается.")
             if esp.secure_download_mode or (chip != "ESP8266" and
                     (esp.get_secure_boot_enabled() or esp.get_flash_encryption_enabled())):
@@ -146,11 +164,17 @@ def install(tool, port, args, parent, *, root=ROOT, confirm=input):
             profile = select_profile(chip, tool.detect_flash_size(esp), args.regular)
             data = load_image(profile, root)
             print(f"FireLamp {profile.label} · {chip} · {profile.capacity} МБ · {profile.filename}")
-            if profile == MINI:
-                print("Только NodeMCU ESP8266 4 МБ с OLED. Лента на D7 (GPIO13).")
+            if chip == "ESP8266":
+                board = {MINI: "NodeMCU или D1", D1LITE: "D1 mini Lite (ESP8285)",
+                         D1PRO: "D1 mini Pro"}[profile]
+                print(f"Проверьте плату {board}. Лента на D7 (GPIO13), OLED необязателен.")
                 print("Программа будет заменена. Ранее сохранённые настройки Mini могут остаться.")
             else:
-                print("WS2812B на GPIO18, 16 × 1, лимит 300 мА. Проверьте подключение до подачи питания.")
+                if profile in MINI_TARGETS:
+                    board, pin = ("C3", 4) if profile == C3MINI else ("S2", 11)
+                    print(f"Проверьте плату LOLIN {board} Mini. Лента на GPIO{pin}, OLED необязателен.")
+                else:
+                    print("WS2812B на GPIO18, 16 × 1, лимит 300 мА. Проверьте подключение до подачи питания.")
                 print("Полный образ заменит программу, настройки Wi-Fi, эффекты и другие данные.")
                 if profile == PRO:
                     print("Проверьте маркировку N16R8 на модуле перед установкой.")
@@ -170,8 +194,8 @@ def install(tool, port, args, parent, *, root=ROOT, confirm=input):
             if not args.slow:
                 esp.change_baud(460800)
             tool.attach_flash(esp)
-            if tool.detect_flash_size(esp) != f"{profile.capacity}MB":
-                raise ValueError("Объём флеш-памяти изменился. Запись отменена.")
+            if esp.CHIP_NAME != chip or tool.detect_flash_size(esp) != f"{profile.capacity}MB":
+                raise ValueError("Модель ESP или объём флеш-памяти изменились. Запись отменена.")
             print("Сохраняю резервную копию. Это может занять несколько минут.")
             previous = tool.read_flash(esp, 0, profile.capacity * MB)
             backup = save_backup(previous, profile, parent)
@@ -184,6 +208,10 @@ def install(tool, port, args, parent, *, root=ROOT, confirm=input):
             tool.verify_flash(esp, [(0, data)])
             writing = False
             print("Прошивка записана и проверена. После перезагрузки подключитесь к Wi-Fi лампы.")
+            if profile in MINI_TARGETS:
+                print("Имя сети и пароль Mini появятся на OLED или в мониторе порта на 115200 бод.")
+                print("Без экрана закройте установщик, откройте монитор порта и отправьте знак «?».")
+                print("Не публикуйте журнал с паролем. Адрес настройки — http://192.168.4.1/")
         finally:
             if writing:
                 print("Запись или проверка прервана. Оставьте нагрузку отключённой и повторите установку.")

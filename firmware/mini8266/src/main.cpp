@@ -1,8 +1,14 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <Adafruit_NeoPixel.h>
+#if defined(ESP8266)
 #include <ESP8266WiFi.h>
-#include <ESP8266WebServer.h>
+#else
+#include <WiFi.h>
+#include <esp_random.h>
+#endif
+#include "board.hpp"
+#include "mini_server.hpp"
 #include <Wire.h>
 #include <U8g2lib.h>
 
@@ -14,10 +20,10 @@ MiniConfig config;
 #include "mqtt.hpp"
 
 namespace {
-constexpr uint8_t LED_PIN = 13;  // D7 on NodeMCU
-constexpr uint8_t FLASH_BUTTON = 0;
+constexpr uint8_t LED_PIN = board::led;
+constexpr uint8_t FLASH_BUTTON = board::button;
 constexpr uint32_t WIFI_WAIT_MS = 20000;
-ESP8266WebServer server(80);
+MiniServer server(80);
 Adafruit_NeoPixel strip(MAX_PIXELS, LED_PIN, NEO_GRB + NEO_KHZ800);
 U8G2_SSD1306_128X64_NONAME_F_HW_I2C* oled = nullptr;
 uint8_t sdaPin, sclPin, address;
@@ -26,9 +32,7 @@ bool portal = false, forced = false, restart = false, flashOK = false;
 uint32_t lastOnline = 0, restartAt = 0;
 
 void detectScreen() {
-    // Probe only the two common onboard OLED buses, never the strip or boot pins.
-    constexpr uint8_t buses[][2] = {{14,12}, {12,14}, {4,5}, {5,4}};
-    for (const auto& bus : buses) {
+    for (const auto& bus : board::buses) {
         Wire.begin(bus[0], bus[1]);
         for (uint8_t addr : {0x3c, 0x3d}) {
             Wire.beginTransmission(addr);
@@ -62,7 +66,7 @@ void updateScreen(uint32_t now) {
         snprintf(line, sizeof(line), "Key: %s", portalKey);
         oled->drawStr(0, 37, line);
         oled->drawStr(0, 50, "http://192.168.4.1");
-        oled->drawStr(0, 63, flashOK ? "Setup mode" : "Need 4 MB flash");
+        oled->drawStr(0, 63, flashOK ? "Setup mode" : "Wrong flash size");
     } else {
         const bool connected = WiFi.isConnected();
         oled->drawStr(0, 11, mqttConnected() ? "FireLamp Mini + MQTT" : "FireLamp Mini");
@@ -71,9 +75,28 @@ void updateScreen(uint32_t now) {
         oled->drawStr(0, 37, line);
         snprintf(line, sizeof(line), "%u LEDs  %u min", unsigned(lamp.count), lamp.sleep(now));
         oled->drawStr(0, 50, line);
-        oled->drawStr(0, 63, "Setup: hold FLASH 3s");
+        oled->drawStr(0, 63, "Hold BOOT/FLASH 3s");
     }
     oled->sendBuffer();
+}
+
+void reportNetwork() {
+    if (portal) Serial.printf("Setup %s  Key %s  http://192.168.4.1\n", portalName, portalKey);
+    else if (WiFi.isConnected()) Serial.printf("FireLamp Mini http://%s\n", WiFi.localIP().toString().c_str());
+    else Serial.println(F("Connecting Wi-Fi..."));
+}
+
+// Native USB on C3/S2 can enumerate after setup(). Never wait for a monitor.
+// A '?' also works on boards whose USB-UART bridge cannot signal attachment.
+void serialTick() {
+    bool requested = Serial.available() && Serial.read() == '?';
+#if defined(ESP32)
+    static bool wasOpen = false;
+    const bool open = bool(Serial);
+    if (open && !wasOpen) requested = true;
+    wasOpen = open;
+#endif
+    if (requested) reportNetwork();
 }
 
 void startPortal(bool manual) {
@@ -85,11 +108,19 @@ void startPortal(bool manual) {
     // Draw 60 random bits with the radio on. No MAC-derived or shared password.
     constexpr char alphabet[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     uint8_t entropy[12];
+#if defined(ESP8266)
     ESP.random(entropy, sizeof(entropy));
+    const unsigned suffix = ESP.getChipId();
+#else
+    esp_fill_random(entropy, sizeof(entropy));
+    uint8_t mac[6]{};
+    WiFi.softAPmacAddress(mac);
+    const unsigned suffix = (unsigned(mac[3]) << 16) | (unsigned(mac[4]) << 8) | mac[5];
+#endif
     for (size_t i = 0; i < sizeof(entropy); ++i) portalKey[i] = alphabet[entropy[i] & 31];
-    snprintf(portalName, sizeof(portalName), "FireLamp-%06X", ESP.getChipId() & 0xffffffU);
+    snprintf(portalName, sizeof(portalName), "FireLamp-%06X", suffix & 0xffffffU);
     portal = WiFi.softAP(portalName, portalKey);
-    if (portal) Serial.printf("Setup %s  Key %s  http://192.168.4.1\n", portalName, portalKey);
+    if (portal) reportNetwork();
     else Serial.println(F("AP start failed"));
     lastOnline = millis();
 }
@@ -176,7 +207,11 @@ bool localRequest(bool write) {
 void stateResponse() {
     const bool setupAP = fromSetup();
     JsonDocument doc;
-    doc["fw"] = "Mini 1.0";
+    doc["fw"] = "Mini 1.1";
+    doc["chip"] = board::chip;
+    doc["flashMB"] = board::flashMB;
+    doc["flashOK"] = flashOK;
+    doc["buttonPin"] = FLASH_BUTTON;
     doc["profile"] = "FireLamp Mini";
     doc["pwr"] = lamp.power;
     doc["bright"] = lamp.brightness;
@@ -225,8 +260,13 @@ void command() {
     if (!localRequest(true)) return;
     mini::Field fields[4];
     if (!validForm(4)) return fail(400, "Проверьте поля команды");
-    for (int i = 0; i < server.args(); ++i)
-        fields[i] = {server.argName(i).c_str(), server.arg(i).c_str()};
+    // ESP32 returns String by value. Keep its backing storage through apply().
+    String keys[4], values[4];
+    for (int i = 0; i < server.args(); ++i) {
+        keys[i] = server.argName(i);
+        values[i] = server.arg(i);
+        fields[i] = {keys[i].c_str(), values[i].c_str()};
+    }
     if (!mini::apply(lamp, fields, server.args(), millis()))
         return fail(400, "Проверьте команду. Для таймера сначала включите свет");
     stateResponse();
@@ -234,7 +274,8 @@ void command() {
 
 void configure() {
     if (!localRequest(true)) return;
-    if (!flashOK) return fail(409, "Нужна плата с 4 МБ флеш-памяти");
+    if (!flashOK) return fail(409, "Проверьте объём флеш-памяти и выбранный образ Mini");
+#if defined(ESP8266)
     if (!validForm(5) || !server.hasArg("plain")) return fail(400, "Проверьте параметры");
     // The ESP8266 form parser merges URL and body fields. Accept config only
     // when all of them appear in the form body, including empty values.
@@ -244,10 +285,14 @@ void configure() {
         if (!body.startsWith(field) && body.indexOf("&" + field) < 0)
             return fail(400, "Передавайте настройки в теле запроса");
     }
+#else
+    if (!server.hasRaw() || server.raw().status != RAW_END || !validForm(5))
+        return fail(400, "Проверьте параметры");
+#endif
     const bool pixels = server.hasArg("count");
     const bool wifi = server.hasArg("ssid");
     if (!pixels && !fromSetup())
-        return fail(403, "Удерживайте FLASH 3 секунды и откройте точку доступа лампы");
+        return fail(403, "Удерживайте BOOT или FLASH 3 секунды и откройте точку доступа лампы");
     MiniConfig next = config;
     unsigned count = lamp.count;
     if (pixels) {
@@ -298,7 +343,8 @@ void configure() {
 }
 
 void startWeb() {
-    server.collectHeaders("Origin", "Content-Type", "X-FireLamp");
+    const char* headers[] = {"Origin", "Content-Type", "X-FireLamp"};
+    server.collectHeaders(headers, sizeof(headers) / sizeof(*headers));
     server.on("/", HTTP_GET, [] {
         if (!localRequest(false)) return;
         server.sendHeader(F("X-Frame-Options"), F("DENY"));
@@ -308,7 +354,11 @@ void startWeb() {
     server.on("/state", HTTP_GET, [] { if (localRequest(false)) stateResponse(); });
     server.on("/cmd", HTTP_POST, command);
     server.on("/cmd", HTTP_GET, command);
+#if defined(ESP8266)
     server.on("/config", HTTP_POST, configure);
+#else
+    server.on("/config", HTTP_POST, configure, [] { server.capture(); });
+#endif
     server.onNotFound([] { fail(404, "Адрес не найден"); });
     server.begin();
 }
@@ -320,7 +370,11 @@ void setup() {
     strip.begin();
     strip.clear();
     strip.show();
-    flashOK = ESP.getFlashChipRealSize() == 4194304;
+#if defined(ESP8266)
+    flashOK = ESP.getFlashChipRealSize() == board::bytes;
+#else
+    flashOK = ESP.getFlashChipSize() == board::bytes;
+#endif
     if (flashOK) mini::load(config, lamp);
     detectScreen();
     WiFi.persistent(false);
@@ -345,6 +399,7 @@ void loop() {
         ESP.restart();
     }
     wifiTick(millis());
+    serialTick();
     mqttTick();
     updateScreen(millis());
     yield();

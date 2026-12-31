@@ -39,6 +39,14 @@
   // Mini publishes one native snapshot. It has no WLED or Studio endpoints.
   const miniNames = new Map([['fire2012','Огонь'], ['warm','Тёплый'], ['rainbow','Радуга'],
                              ['ocean','Океан'], ['aurora','Сияние']]);
+  // Expected pins are the Mini firmware defaults, not a guess from the project name.
+  const miniBoards = Object.freeze([
+    {name:'D1 mini, R1/R2, NodeMCU',chip:'ESP8266',flashMB:4,ledPin:13,buttonPin:0,sda:4,scl:5},
+    {name:'D1 mini Lite',chip:'ESP8285',flashMB:1,ledPin:13,buttonPin:0,sda:4,scl:5},
+    {name:'D1 mini Pro',chip:'ESP8266',flashMB:16,ledPin:13,buttonPin:0,sda:4,scl:5},
+    {name:'LOLIN C3 Mini',chip:'ESP32-C3',flashMB:4,ledPin:4,buttonPin:9,sda:8,scl:10},
+    {name:'LOLIN S2 Mini',chip:'ESP32-S2',flashMB:4,ledPin:11,buttonPin:0,sda:33,scl:35}
+  ].map(Object.freeze));
   const miniProfiles = new WeakMap();
   function miniInfo(p) {
     const item = miniProfiles.get(p);
@@ -54,8 +62,14 @@
           s.effects[s.effect]===s.effect_lbl && integer(s.count,120) && s.count>0 &&
           integer(s.max,120) && s.max>=s.count && typeof s.oled==='boolean',
           'Проверьте версию прошивки FireLamp Mini');
-    const info = {};
-    for (const k of ['profile','fw','bright','brtscale','ledPin','count','max','oled','addr','sda','scl',
+    // Mini 1.0 only shipped for ESP8266 with 4 MB and had no chip metadata.
+    const legacy = s.fw==='Mini 1.0' && s.chip===undefined && s.flashMB===undefined;
+    const board = legacy ? miniBoards[0] : miniBoards.find(b=>s.chip===b.chip && s.flashMB===b.flashMB);
+    check(board && s.ledPin===board.ledPin && (s.buttonPin===undefined || s.buttonPin===board.buttonPin)
+          && (s.flashOK===undefined || typeof s.flashOK==='boolean'), 'Проверьте профиль и контакты Mini');
+    const info = {board,chip:board.chip,flashMB:board.flashMB,ledPin:board.ledPin,
+                  buttonPin:board.buttonPin,flashOK:s.flashOK!==false};
+    for (const k of ['profile','fw','bright','brtscale','count','max','oled','addr','sda','scl',
                      'limited','drive','connected','mqtt','setup','host','port','prefix','ssid','user','ip']) {
       if (['string','number','boolean'].includes(typeof s[k])) info[k]=s[k];
     }
@@ -104,11 +118,12 @@
   }
   function miniSetup(p,info=miniInfo(p)) {
     return /^http:\/\/192\.168\.4\.1(?::80)?\/?$/.test(p.base) &&
-      info?.setup===true && info.ip==='192.168.4.1';
+      info?.setup===true && info.flashOK && info.ip==='192.168.4.1';
   }
   async function configureMini(p,request,options) {
     const send=transport(p,request),info=miniInfo(p);
     check(info,'Сначала подключите FireLamp Mini');
+    check(info.flashOK,'Проверьте объём памяти и прошивку Mini');
     const valid=(s,n)=>typeof s==='string'&&!/[\x00-\x1f\x7f]/.test(s)&&new TextEncoder().encode(s).length<=n;
     if('count' in options) {
       const count=options.count;
@@ -140,7 +155,7 @@
       }
     }
     const fresh=miniSnapshot(await send('/state')).info;
-    check(miniSetup(p,fresh)&&miniInfo(p)===info,hint);
+    check(miniSetup(p,fresh)&&fresh.board===info.board&&miniInfo(p)===info,hint);
     const result=await send('/config',fields);
     check(result?.ok===true&&result.restart===true,'Лампа не подтвердила настройку');
     return {restart:true};
@@ -433,5 +448,5 @@
     };
     return {key,before,step,compatible};
   }
-  root.Device = Object.freeze({read, effects, write, controlCopy, tvInfo, ceiling, sameBrightness, firstLevel, trialStep, isMini, miniSetup, configureMini, miniSnapshot, profile:p=>miniInfo(p)||profiles.get(p)||{}});
+  root.Device = Object.freeze({read, effects, write, controlCopy, tvInfo, ceiling, sameBrightness, firstLevel, trialStep, isMini, miniSetup, configureMini, miniSnapshot, miniBoards, profile:p=>miniInfo(p)||profiles.get(p)||{}});
 })(typeof window === 'undefined' ? globalThis : window);
